@@ -46,6 +46,8 @@ export interface LanguageSnapshot {
 export interface ServiceSnapshot {
   readonly churchId: string;
   readonly running: boolean;
+  /** When Start was pressed (ms since the epoch); null while stopped. */
+  readonly startedAtMs: number | null;
   readonly source: string | null;
   readonly languages: readonly LanguageSnapshot[];
 }
@@ -109,6 +111,7 @@ export class LiveService {
   readonly #onsets = new SpeechOnsetDetector();
   #mic: MicStream | null = null;
   #running = false;
+  #startedAtMs: number | null = null;
 
   constructor(options: LiveServiceOptions) {
     this.#o = {
@@ -133,6 +136,7 @@ export class LiveService {
       this.#onMicFrame(pcm);
     });
     this.#running = true;
+    this.#startedAtMs = this.#o.now();
     // Start any languages that already have consumers waiting.
     for (const session of this.#sessions.values()) {
       if (!session.engine && !session.starting) session.starting = this.#startSession(session);
@@ -289,7 +293,7 @@ export class LiveService {
       speed: s.pacer?.speed ?? 1,
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
     }));
-    return { churchId: this.#o.churchId, running: this.#running, source: this.#source.source, languages };
+    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages };
   }
 
   #emitState(): void {
@@ -298,6 +302,7 @@ export class LiveService {
 
   async stop(): Promise<void> {
     this.#running = false;
+    this.#startedAtMs = null;
     for (const session of this.#sessions.values()) await this.#stopSession(session);
     this.#sessions.clear();
     this.#mic?.close();

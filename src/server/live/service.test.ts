@@ -37,6 +37,17 @@ describe('LiveService consumer lifecycle', () => {
     assert.equal(transport.tracks.get('en')?.closed, true);
     await service.stop();
   });
+
+  it('says when the service started, and nothing once it is stopped', async () => {
+    const { service } = make();
+    assert.equal(service.snapshot().startedAtMs, null);
+    const before = Date.now();
+    await service.start();
+    const startedAtMs = service.snapshot().startedAtMs;
+    assert.ok(startedAtMs !== null && startedAtMs >= before && startedAtMs <= Date.now());
+    await service.stop();
+    assert.equal(service.snapshot().startedAtMs, null);
+  });
 });
 
 describe('LiveService audio path', () => {

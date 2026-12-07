@@ -8,7 +8,7 @@ function fakeConn(id: string, churchId: string, role: ConnRole, language: string
   const conn: Conn = makeConn({ id, churchId, role, deviceCode: `dev-${id}`, language, send: (m) => msgs.push(m) });
   return { conn, msgs };
 }
-const snap = (churchId: string): ServiceSnapshot => ({ churchId, running: true, source: 'ro', languages: [] });
+const snap = (churchId: string): ServiceSnapshot => ({ churchId, running: true, startedAtMs: 0, source: 'ro', languages: [] });
 
 describe('RealtimeHub routing', () => {
   it('broadcasts state to every connection in the church only', () => {

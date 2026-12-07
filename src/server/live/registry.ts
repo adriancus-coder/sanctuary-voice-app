@@ -60,7 +60,7 @@ interface Entry {
 }
 
 function stoppedSnapshot(churchId: string): ServiceSnapshot {
-  return { churchId, running: false, source: null, languages: [] };
+  return { churchId, running: false, startedAtMs: null, source: null, languages: [] };
 }
 
 export class LiveServiceRegistry {
