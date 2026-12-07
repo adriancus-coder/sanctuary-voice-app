@@ -24,6 +24,8 @@ export interface ListenerInfo {
   readonly connectedAtMs: number;
   readonly problem: boolean;
   readonly diag: Record<string, unknown> | null;
+  /** The last remote test tone: whether the phone says it played, and when. */
+  readonly tone: { readonly played: boolean; readonly atMs: number } | null;
 }
 
 export type ServerMessage =
@@ -33,7 +35,8 @@ export type ServerMessage =
   | { readonly t: 'source-text'; readonly text: string; readonly final: boolean }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
   | { readonly t: 'signal-cancel'; readonly id: string }
-  | { readonly t: 'message'; readonly text: string }
+  /** A message from the team: typed text (already in the listener's language) or a built-in one the phone words itself. */
+  | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
   | { readonly t: 'song-clear' }
@@ -46,6 +49,7 @@ export type ClientMessage =
   | { readonly t: 'diag'; readonly state: Record<string, unknown> }
   | { readonly t: 'played'; readonly seq: number; readonly atMs: number }
   | { readonly t: 'problem'; readonly state: Record<string, unknown> }
+  | { readonly t: 'tone'; readonly played: boolean }
   | { readonly t: 'ping' };
 
 export interface Conn {
@@ -59,6 +63,7 @@ export interface Conn {
   /** Last diagnostics this device reported, and whether it raised a problem. */
   diag: Record<string, unknown> | null;
   problem: boolean;
+  tone: { played: boolean; atMs: number } | null;
   send(message: ServerMessage): void;
 }
 
@@ -112,6 +117,11 @@ export class RealtimeHub {
     for (const c of this.#group(churchId)) if (c.deviceCode === deviceCode) c.send(message);
   }
 
+  /** Exactly one connection. */
+  toConn(churchId: string, connId: string, message: ServerMessage): void {
+    this.#find(churchId, connId)?.send(message);
+  }
+
   countListeners(churchId: string, language?: string): number {
     let n = 0;
     for (const c of this.#group(churchId)) {
@@ -126,7 +136,7 @@ export class RealtimeHub {
     const out: ListenerInfo[] = [];
     for (const c of this.#group(churchId)) {
       if (c.role === 'operator') continue;
-      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag });
+      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, tone: c.tone });
     }
     return out;
   }

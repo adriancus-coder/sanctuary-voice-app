@@ -1,0 +1,188 @@
+/**
+ * Operator actions on the live service and on individual listeners (team only,
+ * over HTTP), plus the one public route they need: a listener's phone fetching
+ * a prepared voice cue.
+ */
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { AppContext } from '../context.ts';
+import { badRequest, notFound } from '../errors.ts';
+import { parseBody } from '../validate.ts';
+import { requireAuth, requireOwner } from '../auth/guard.ts';
+import type { ServerMessage } from '../live/realtime.ts';
+
+const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
+const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
+const SIGNAL_ID = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
+
+export const REMOTE_COMMANDS = ['reconnect', 'test-tone', 'switch-text', 'change-language', 'low-bandwidth', 'reload'] as const;
+/** Messages the phone words itself, in its own language — they need no translator. */
+export const MESSAGE_PRESETS = ['start-audio', 'volume', 'headphones'] as const;
+
+const signalsBody = z.object({
+  signals: z
+    .array(
+      z.object({
+        id: SIGNAL_ID,
+        translations: z.record(LANGUAGE, z.string().trim().min(1).max(60)).refine((t) => Object.keys(t).length > 0, 'A signal needs a text.'),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+
+const messageBody = z
+  .object({
+    deviceCode: DEVICE_CODE,
+    text: z.string().trim().min(1).max(400).optional(),
+    preset: z.enum(MESSAGE_PRESETS).optional(),
+  })
+  .refine((b) => (b.text === undefined) !== (b.preset === undefined), 'Send either a text or a built-in message.');
+
+export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/api/live/listeners', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ listeners: ctx.hub.listeners(account.churchId), state: ctx.live.snapshot(account.churchId) });
+  });
+
+  app.get('/api/live/history', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ history: ctx.deviceHistory.list(account.churchId) });
+  });
+
+  // ── Quick signals ───────────────────────────────────────────────────────
+  const signalsView = (churchId: string) => ({
+    signals: ctx.signalService.status(churchId),
+    canTranslate: ctx.signalService.canTranslate,
+    canVoice: ctx.signalService.canVoice,
+  });
+
+  app.get('/api/live/signals', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send(signalsView(account.churchId));
+  });
+
+  // The church's own list. Preparing it (translation + voice) runs in the background.
+  app.put('/api/live/signals', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(signalsBody, request.body);
+    const ids = new Set(body.signals.map((s) => s.id));
+    if (ids.size !== body.signals.length) throw badRequest('Two signals have the same id.');
+    ctx.signals.set(
+      account.churchId,
+      body.signals.map((s) => ({ id: s.id, translations: Object.fromEntries(Object.entries(s.translations).map(([k, v]) => [k.toLowerCase(), v])) })),
+    );
+    void ctx.signalService.prepare(account.churchId).catch(() => undefined);
+    return reply.send(signalsView(account.churchId));
+  });
+
+  // Prepare now and wait: the operator pressed "prepare" and wants to see the result.
+  app.post('/api/live/signals/prepare', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    await ctx.signalService.prepare(account.churchId);
+    return reply.send(signalsView(account.churchId));
+  });
+
+  // Fire a quick signal: each listener gets it in their own language, at once,
+  // bypassing the engine.
+  app.post('/api/live/signals/:id', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const id = (request.params as { id: string }).id;
+    if (!ctx.signalService.fire(account.churchId, id)) throw notFound('No such signal.');
+    return reply.send({ ok: true, id });
+  });
+
+  app.post('/api/live/signals/:id/cancel', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const id = (request.params as { id: string }).id;
+    ctx.signalService.cancel(account.churchId, id);
+    return reply.send({ ok: true });
+  });
+
+  // "Alt mesaj": typed text to everyone, translated on the spot.
+  app.post('/api/live/broadcast', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ text: z.string().trim().min(1).max(200) }), request.body);
+    const sent = await ctx.signalService.broadcast(account.churchId, body.text);
+    return reply.send({ ok: true, ...sent });
+  });
+
+  // A message to one listener's screen, in their language: either a built-in one
+  // (worded by the phone from its own strings) or typed text translated on the spot.
+  app.post('/api/live/message', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(messageBody, request.body);
+    const target = ctx.hub.listeners(account.churchId).filter((l) => l.deviceCode === body.deviceCode);
+    if (target.length === 0) throw notFound('That device is not connected.');
+    if (body.preset !== undefined) {
+      ctx.hub.toDevice(account.churchId, body.deviceCode, { t: 'message', text: null, preset: body.preset });
+      return reply.send({ ok: true });
+    }
+    const text = body.text ?? '';
+    const languages = [...new Set(target.map((l) => l.language).filter((l): l is string => l !== null))];
+    const texts = await ctx.signalService.translateFor(account.churchId, text, languages);
+    for (const conn of target) {
+      const translated = conn.language !== null ? texts[conn.language] : undefined;
+      if (translated !== undefined) ctx.hub.toConn(account.churchId, conn.connId, { t: 'message', text: translated, preset: null });
+    }
+    return reply.send({ ok: true, texts });
+  });
+
+  // ── Remote actions ──────────────────────────────────────────────────────
+  app.post('/api/live/command', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(
+      z.object({
+        target: z.union([z.literal('all'), DEVICE_CODE]),
+        command: z.enum(REMOTE_COMMANDS),
+        data: z.record(z.string(), z.unknown()).optional(),
+      }),
+      request.body,
+    );
+    if (body.command === 'change-language') {
+      const language = body.data?.['language'];
+      const offered = ctx.churchLanguages.list(account.churchId).map((l) => l.code);
+      if (typeof language !== 'string' || !offered.includes(language)) throw badRequest('Choose one of the event languages.');
+    }
+    const message: ServerMessage = { t: 'command', command: body.command, ...(body.data ? { data: body.data } : {}) };
+    if (body.target === 'all') ctx.hub.toChurch(account.churchId, message);
+    else ctx.hub.toDevice(account.churchId, body.target, message);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/live/listeners/:device/resolve', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const device = (request.params as { device: string }).device;
+    ctx.hub.resolveProblem(account.churchId, device);
+    ctx.hub.broadcastListeners(account.churchId);
+    return reply.send({ ok: true });
+  });
+
+  app.get('/api/live/blocked', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ blocked: ctx.blockedDevices.list(account.churchId) });
+  });
+
+  app.post('/api/live/block', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ deviceCode: DEVICE_CODE, blocked: z.boolean() }), request.body);
+    if (body.blocked) {
+      ctx.blockedDevices.block(account.churchId, body.deviceCode);
+      ctx.hub.toDevice(account.churchId, body.deviceCode, { t: 'command', command: 'reload' });
+    } else {
+      ctx.blockedDevices.unblock(account.churchId, body.deviceCode);
+    }
+    return reply.send({ ok: true, blocked: ctx.blockedDevices.list(account.churchId) });
+  });
+
+  // ── Public: a prepared voice cue, fetched by a listener's phone ─────────
+  app.get('/api/churches/:slug/cues/:signal/:lang', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, (request, reply) => {
+    const params = request.params as { slug: string; signal: string; lang: string };
+    const church = ctx.churches.getBySlug(params.slug);
+    const wav = church ? ctx.signalCues.wav(church.id, params.signal, params.lang) : undefined;
+    if (!wav) throw notFound('No such cue.');
+    // The address carries a version of the text, so the file never changes under it.
+    void reply.header('cache-control', 'public, max-age=31536000, immutable');
+    return reply.type('audio/wav').send(wav);
+  });
+}

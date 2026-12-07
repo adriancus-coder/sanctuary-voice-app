@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { fetchChurch, fetchBundle, requestListen, type Bundle, type ListenGrant } from './api.ts';
 import { loadPrefs, savePrefs, phoneLanguage, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
-import { ListenerAudio, requestWakeLock } from './audio.ts';
+import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
 import { bundle as bundleSignal } from './i18n.ts';
 import * as S from './state.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
@@ -29,7 +29,6 @@ export function ListenerApp(): JSX.Element {
   const audio = useRef<ListenerAudio | null>(null);
   const releaseWakeLock = useRef<(() => void) | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slug = useRef<string>(slugFromPath());
 
   useEffect(() => {
@@ -145,38 +144,62 @@ export function ListenerApp(): JSX.Element {
         bannerTimer.current = setTimeout(() => {
           S.banner.value = null;
         }, Math.max(1500, message.leavesInMs));
+        // A short buzz where the platform allows it (not on iOS), and the voice cue.
+        if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
+        if (message.audioUrl !== null) void audio.current?.playCue(message.audioUrl);
         break;
       case 'signal-cancel':
         if (S.banner.value?.id === message.id) S.banner.value = null;
         break;
       case 'message':
-        S.operatorMessage.value = message.text;
-        if (messageTimer.current !== null) clearTimeout(messageTimer.current);
-        messageTimer.current = setTimeout(() => {
-          S.operatorMessage.value = null;
-        }, 20_000);
+        // Stays until the person taps its button: nothing here disappears unread.
+        S.operatorMessage.value = { text: message.text, preset: message.preset };
+        if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
         break;
       case 'command':
-        handleCommand(message.command);
+        handleCommand(message.command, message.data ?? {});
         break;
     }
   }
 
-  function handleCommand(command: string): void {
+  function handleCommand(command: string, data: Record<string, unknown>): void {
     switch (command) {
       case 'reload':
         location.reload();
         break;
       case 'low-bandwidth':
-        S.lowBandwidth.value = true;
+        S.lowBandwidth.value = data['on'] !== false;
         break;
       case 'switch-text':
-        S.showText.value = true;
+        toggleText(true);
         break;
-      case 'reconnect':
-        realtime.current?.close();
-        realtime.current?.start();
+      case 'reconnect': {
+        // A fresh grant: both the realtime channel and the audio room are rejoined.
+        const code = S.language.value;
+        if (code !== null) void choose(code);
         break;
+      }
+      case 'change-language': {
+        const code = data['language'];
+        const offered = S.church.value?.languages.some((l) => l.code === code) ?? false;
+        if (typeof code === 'string' && offered && code !== S.language.value) void choose(code);
+        break;
+      }
+      case 'test-tone':
+        void playTestTone().then((played) => {
+          realtime.current?.send({ t: 'tone', played });
+        });
+        break;
+    }
+  }
+
+  function dismissMessage(): void {
+    const message = S.operatorMessage.value;
+    S.operatorMessage.value = null;
+    // "Start the sound" is the one thing the team cannot do remotely: its button does it.
+    if (message?.preset === 'start-audio') {
+      const a = audio.current;
+      if (a) void startAudio(a);
     }
   }
 
@@ -233,7 +256,6 @@ export function ListenerApp(): JSX.Element {
     audio.current?.close();
     releaseWakeLock.current?.();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
-    if (messageTimer.current !== null) clearTimeout(messageTimer.current);
   }
 
   // ── Render ────────────────────────────────────────────────────────────
@@ -259,7 +281,7 @@ export function ListenerApp(): JSX.Element {
   }
   // live
   if (!(S.service.value?.running ?? false)) {
-    return <Waiting onChangeLanguage={changeLanguage} />;
+    return <Waiting onChangeLanguage={changeLanguage} onDismissMessage={dismissMessage} />;
   }
   return (
     <Listen
@@ -272,6 +294,7 @@ export function ListenerApp(): JSX.Element {
       onToggleText={toggleText}
       onToggleSongVoice={toggleSongVoice}
       onProblem={reportProblem}
+      onDismissMessage={dismissMessage}
     />
   );
 }

@@ -5,7 +5,7 @@ import type { ServiceSnapshot } from './service.ts';
 
 function fakeConn(id: string, churchId: string, role: ConnRole, language: string | null): { conn: Conn; msgs: ServerMessage[] } {
   const msgs: ServerMessage[] = [];
-  const conn: Conn = { id, churchId, role, deviceCode: `dev-${id}`, language, name: null, connectedAtMs: 0, diag: null, problem: false, send: (m) => msgs.push(m) };
+  const conn: Conn = { id, churchId, role, deviceCode: `dev-${id}`, language, name: null, connectedAtMs: 0, diag: null, problem: false, tone: null, send: (m) => msgs.push(m) };
   return { conn, msgs };
 }
 const snap = (churchId: string): ServiceSnapshot => ({ churchId, running: true, source: 'ro', languages: [] });
@@ -52,7 +52,7 @@ describe('RealtimeHub routing', () => {
     assert.equal(a.msgs.length, 1);
     assert.equal(b.msgs.length, 1);
 
-    hub.toDevice('ch1', 'dev-a', { t: 'message', text: 'can you hear me?' });
+    hub.toDevice('ch1', 'dev-a', { t: 'message', text: 'can you hear me?', preset: null });
     assert.equal(a.msgs.length, 2);
     assert.equal(b.msgs.length, 1);
   });

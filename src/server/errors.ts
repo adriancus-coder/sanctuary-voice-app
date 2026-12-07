@@ -39,6 +39,9 @@ export const conflict = (message: string, code = 'conflict'): AppError => new Ap
 export const tooMany = (message = 'Too many attempts. Wait a moment and try again.'): AppError =>
   new AppError(429, 'rate_limited', message);
 
+/** A feature whose provider is not configured or did not answer. */
+export const unavailable = (message: string, code = 'unavailable'): AppError => new AppError(503, code, message);
+
 /** Maps any thrown value to a safe status + body, logging unexpected faults. */
 export function registerErrorHandler(app: FastifyInstance, options: { spaIndexFile?: string } = {}): void {
   app.setErrorHandler((err: unknown, request: FastifyRequest, reply: FastifyReply) => {

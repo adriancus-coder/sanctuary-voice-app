@@ -204,6 +204,30 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'signal_cue',
+    up: (db) => {
+      db.exec(`
+        -- A quick signal prepared in advance for one language: its text (built in,
+        -- or translated from the signal's source text) and its synthesized voice
+        -- cue. source_hash ties the row to the source text it was made from, so an
+        -- edited signal is prepared again. The cue is a synthesized fixed phrase,
+        -- not a recording of anyone.
+        CREATE TABLE signal_cue (
+          church_id   TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          signal_id   TEXT NOT NULL,
+          language    TEXT NOT NULL,
+          source_hash TEXT NOT NULL,
+          text        TEXT NOT NULL,
+          wav         BLOB,
+          duration_ms INTEGER NOT NULL DEFAULT 0,
+          created_at  TEXT NOT NULL,
+          PRIMARY KEY (church_id, signal_id, language)
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

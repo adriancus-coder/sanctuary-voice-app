@@ -6,7 +6,7 @@
  * — the whole bundle is the chosen language.
  */
 import type { JSX } from 'preact';
-import { Button, RoundButton, Pill, Switch, VoiceBars, Banner, Icon } from '../ui/index.ts';
+import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import type { EventLanguage } from './api.ts';
@@ -64,8 +64,9 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
 
 export interface WaitingProps {
   readonly onChangeLanguage: () => void;
+  readonly onDismissMessage: () => void;
 }
-export function Waiting({ onChangeLanguage }: WaitingProps): JSX.Element {
+export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): JSX.Element {
   return (
     <main class="lv lv--waiting">
       <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
@@ -79,7 +80,37 @@ export function Waiting({ onChangeLanguage }: WaitingProps): JSX.Element {
         </Pill>
         <DeviceChip />
       </div>
+      <TeamMessage onDismiss={onDismissMessage} />
+      {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/**
+ * A message from the team, with one large button. Typed messages arrive already
+ * in this language; built-in ones are worded from this language's strings. For
+ * "start the sound" the button itself starts it — the team cannot do that
+ * remotely, so this is their tool.
+ */
+function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | null {
+  const message = S.operatorMessage.value;
+  if (message === null) return null;
+  const presetKey: Record<string, string> = { 'start-audio': 'msg.startAudio', volume: 'msg.volume', headphones: 'msg.headphones' };
+  const key = message.preset !== null ? presetKey[message.preset] : undefined;
+  const text = message.text ?? (key !== undefined ? t(key) : '');
+  if (text === '') return null;
+  return (
+    <div class="lv-teammsg" role="alertdialog" aria-labelledby="lv-teammsg-label" aria-describedby="lv-teammsg-text">
+      <p class="lv-teammsg__label" id="lv-teammsg-label">
+        <Icon name="alert" size={18} /> {t('msg.fromTeam')}
+      </p>
+      <p class="lv-teammsg__text" id="lv-teammsg-text">
+        {text}
+      </p>
+      <Button variant="primary" size="lg" block onClick={onDismiss}>
+        {message.preset === 'start-audio' ? t('audio.tapToHear') : t('msg.ok')}
+      </Button>
+    </div>
   );
 }
 
@@ -96,6 +127,7 @@ export interface ListenProps {
   readonly onToggleText: (on: boolean) => void;
   readonly onToggleSongVoice: (on: boolean) => void;
   readonly onProblem: () => void;
+  readonly onDismissMessage: () => void;
 }
 
 export function Listen(props: ListenProps): JSX.Element {
@@ -133,12 +165,6 @@ export function Listen(props: ListenProps): JSX.Element {
         </div>
       )}
 
-      {S.operatorMessage.value !== null ? (
-        <Banner tone="accent" icon="alert" role="alert">
-          {S.operatorMessage.value}
-        </Banner>
-      ) : null}
-
       {S.weakConnection.value ? (
         <p class="lv-weak">{S.lowBandwidth.value ? t('lowBandwidth.on') : ''}</p>
       ) : null}
@@ -159,6 +185,7 @@ export function Listen(props: ListenProps): JSX.Element {
         </Button>
       </div>
 
+      <TeamMessage onDismiss={props.onDismissMessage} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
   );
@@ -175,15 +202,28 @@ function SpeakingArea({ muted, source, playing }: { muted: boolean; source: stri
           {S.sourceText.value ? <p class="lv-sourcetext">{S.sourceText.value}</p> : null}
         </>
       ) : (
-        <p class="lv-speakingline">{t('listen.speakingNow', { language: sourceName(source) })}</p>
+        // Until the engine has recognised the speaker's language there is nothing true to say.
+        source !== null && <p class="lv-speakingline">{t('listen.speakingNow', { language: sourceName(source) })}</p>
       )}
     </section>
   );
 }
 
+/**
+ * The speaker's language, named in the listener's own language ("norvegiană",
+ * "норвежский") by the browser's own language data; the language's name in
+ * itself is the fallback.
+ */
 function sourceName(source: string | null): string {
   if (source === null) return '';
   const base = source.toLowerCase().split('-')[0] ?? source;
+  try {
+    // Bokmål is simply "Norwegian" to someone following a service.
+    const named = new Intl.DisplayNames([bundle.value?.lang ?? 'en'], { type: 'language' }).of(base === 'nb' ? 'no' : base);
+    if (named !== undefined && named !== base) return named;
+  } catch {
+    /* an unknown code: fall through */
+  }
   const found = S.church.value?.languages.find((l) => l.code === base);
   return found?.nativeName ?? base;
 }

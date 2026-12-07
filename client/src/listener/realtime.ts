@@ -34,6 +34,7 @@ export interface ListenerInfo {
   readonly connectedAtMs: number;
   readonly problem: boolean;
   readonly diag: Record<string, unknown> | null;
+  readonly tone: { readonly played: boolean; readonly atMs: number } | null;
 }
 
 export type ServerMessage =
@@ -43,7 +44,7 @@ export type ServerMessage =
   | { readonly t: 'source-text'; readonly text: string; readonly final: boolean }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
   | { readonly t: 'signal-cancel'; readonly id: string }
-  | { readonly t: 'message'; readonly text: string }
+  | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
   | { readonly t: 'song-clear' }

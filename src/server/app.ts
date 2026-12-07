@@ -17,6 +17,7 @@ import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
 import { registerLiveRoutes } from './routes/live.ts';
+import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
@@ -49,6 +50,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerAuthRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
   registerLiveRoutes(app, ctx);
+  registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
 
   // Stop every running live service when the app closes, so engine and LiveKit

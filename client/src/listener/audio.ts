@@ -91,10 +91,79 @@ export class ListenerAudio {
     return this.#wantPlaying;
   }
 
+  /**
+   * Lowers the translation for a moment (while a voice cue speaks) and restores
+   * it. Best-effort: iOS Safari ignores an audio element's volume, so there the
+   * cue simply plays over the translation.
+   */
+  setDucked(ducked: boolean): void {
+    this.#audio.volume = ducked ? 0.2 : 1;
+  }
+
+  /**
+   * Plays a short prepared voice cue over the translation, lowered meanwhile.
+   * Only when the person has sound on: a cue never starts audio they paused.
+   * Resolves true when the cue played to its end.
+   */
+  playCue(url: string): Promise<boolean> {
+    if (!this.#wantPlaying) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const cue = new Audio(url);
+      let settled = false;
+      const finish = (played: boolean): void => {
+        if (settled) return;
+        settled = true;
+        this.setDucked(false);
+        resolve(played);
+      };
+      cue.addEventListener('ended', () => {
+        finish(true);
+      });
+      cue.addEventListener('error', () => {
+        finish(false);
+      });
+      // A cue is a second or two; never leave the translation lowered for longer.
+      setTimeout(() => {
+        finish(false);
+      }, 8000);
+      this.setDucked(true);
+      cue.play().catch(() => {
+        finish(false);
+      });
+    });
+  }
+
   close(): void {
     this.#audio.pause();
     void this.#room?.disconnect();
     this.#room = null;
+  }
+}
+
+/**
+ * Plays a one-second test tone and reports whether the browser actually ran it.
+ * "Played" means the phone's audio output accepted it — it cannot tell whether
+ * the volume is up or headphones are in.
+ */
+export async function playTestTone(): Promise<boolean> {
+  try {
+    const context = new AudioContext();
+    await context.resume();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.frequency.value = 660;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, context.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 1);
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 1);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const played = context.state === 'running';
+    void context.close();
+    return played;
+  } catch {
+    return false;
   }
 }
 

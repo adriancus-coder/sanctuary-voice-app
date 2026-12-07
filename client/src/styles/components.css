@@ -8,7 +8,9 @@
   justify-content: center;
   gap: var(--sv-space-2);
   min-height: var(--sv-touch);
-  padding: 0 var(--sv-space-5);
+  /* Block padding so a label that wraps (long translations) keeps its air. */
+  padding: var(--sv-space-2) var(--sv-space-5);
+  text-align: center;
   border: 1px solid transparent;
   border-radius: var(--sv-radius);
   font-weight: var(--sv-weight-semibold);
@@ -34,7 +36,7 @@
 }
 .sv-btn--lg {
   min-height: 60px;
-  padding: 0 var(--sv-space-6);
+  padding: var(--sv-space-3) var(--sv-space-6);
   font-size: var(--sv-text-md);
 }
 .sv-btn--primary {

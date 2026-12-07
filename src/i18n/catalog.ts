@@ -75,6 +75,12 @@ const en: Strings = {
   'problem.cancel': 'Cancel',
   // Low-bandwidth
   'lowBandwidth.on': 'Low-bandwidth mode is on',
+
+  'msg.fromTeam': 'Message from the team',
+  'msg.startAudio': 'Press the button to hear the translation.',
+  'msg.volume': 'Turn up the volume of your phone with the buttons on its side.',
+  'msg.headphones': 'Check that your headphones are connected to this phone.',
+  'msg.ok': 'Got it',
 };
 
 const ro: Strings = {
@@ -107,6 +113,12 @@ const ro: Strings = {
   'problem.sent': 'Trimis. Echipa vede acum telefonul tău.',
   'problem.cancel': 'Anulează',
   'lowBandwidth.on': 'Modul cu bandă redusă este pornit',
+
+  'msg.fromTeam': 'Mesaj de la echipă',
+  'msg.startAudio': 'Apasă butonul ca să auzi traducerea.',
+  'msg.volume': 'Dă volumul telefonului mai tare, din butoanele de pe margine.',
+  'msg.headphones': 'Verifică dacă ai căștile conectate la acest telefon.',
+  'msg.ok': 'Am înțeles',
 };
 
 const nb: Strings = {
@@ -139,6 +151,12 @@ const nb: Strings = {
   'problem.sent': 'Sendt. Teamet kan se telefonen din nå.',
   'problem.cancel': 'Avbryt',
   'lowBandwidth.on': 'Lavbåndbredde-modus er på',
+
+  'msg.fromTeam': 'Melding fra teamet',
+  'msg.startAudio': 'Trykk på knappen for å høre oversettelsen.',
+  'msg.volume': 'Skru opp volumet på telefonen med knappene på siden.',
+  'msg.headphones': 'Sjekk at hodetelefonene er koblet til denne telefonen.',
+  'msg.ok': 'Greit',
 };
 
 const ru: Strings = {
@@ -171,6 +189,12 @@ const ru: Strings = {
   'problem.sent': 'Отправлено. Теперь команда видит ваш телефон.',
   'problem.cancel': 'Отмена',
   'lowBandwidth.on': 'Режим низкой пропускной способности включён',
+
+  'msg.fromTeam': 'Сообщение от команды',
+  'msg.startAudio': 'Нажмите кнопку, чтобы слышать перевод.',
+  'msg.volume': 'Сделайте звук телефона громче кнопками сбоку.',
+  'msg.headphones': 'Проверьте, что наушники подключены к этому телефону.',
+  'msg.ok': 'Понятно',
 };
 
 export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru };

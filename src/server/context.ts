@@ -22,6 +22,7 @@ import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
 import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore } from './live/operator-store.ts';
+import { SignalCueStore, SignalService } from './live/signal-service.ts';
 import { GeminiTextTranslator, type TextTranslator } from './ai/text.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 
@@ -46,6 +47,8 @@ export interface AppContext {
   readonly blockedDevices: BlockedDeviceStore;
   readonly deviceHistory: DeviceHistoryStore;
   readonly signals: ChurchSignalStore;
+  readonly signalCues: SignalCueStore;
+  readonly signalService: SignalService;
   /** Text translation and speech synthesis; null when no engine key is configured. */
   readonly translator: TextTranslator | null;
   readonly voice: VoiceSynth | null;
@@ -80,12 +83,17 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.transportFactory ? { transportFactory: overrides.transportFactory } : {}),
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
   });
+  const churches = new ChurchStore(db);
+  const churchLanguages = new ChurchLanguageStore(db);
+  const signals = new ChurchSignalStore(db);
+  const signalCues = new SignalCueStore(db);
+  const signalService = new SignalService({ signals, cues: signalCues, languages: churchLanguages, churches, hub, translator, voice, log });
   return {
     config,
     db,
     log,
-    churches: new ChurchStore(db),
-    churchLanguages: new ChurchLanguageStore(db),
+    churches,
+    churchLanguages,
     churchSettings: new ChurchSettingsStore(db),
     interfaceStrings: new InterfaceStringStore(db),
     accounts: new AccountStore(db),
@@ -100,7 +108,9 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     live,
     blockedDevices: new BlockedDeviceStore(db),
     deviceHistory: new DeviceHistoryStore(db),
-    signals: new ChurchSignalStore(db),
+    signals,
+    signalCues,
+    signalService,
     translator,
     voice,
   };

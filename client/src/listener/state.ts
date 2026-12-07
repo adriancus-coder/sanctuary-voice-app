@@ -41,7 +41,12 @@ export const sourceText = signal<string>('');
 export const song = signal<SongView | null>(null);
 
 export const banner = signal<SignalBanner | null>(null);
-export const operatorMessage = signal<string | null>(null);
+/** A message from the team: typed text already in this language, or a built-in one worded from the bundle. */
+export interface TeamMessage {
+  readonly text: string | null;
+  readonly preset: string | null;
+}
+export const operatorMessage = signal<TeamMessage | null>(null);
 export const problemSent = signal(false);
 
 /** The per-language state for the language this phone is listening to. */

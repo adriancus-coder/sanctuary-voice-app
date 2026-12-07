@@ -146,6 +146,8 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       account.churchId,
       body.languages.map((l) => ({ code: l.code, nativeName: l.nativeName ?? null })),
     );
+    // New languages need their quick signals prepared; this runs in the background.
+    void ctx.signalService.prepare(account.churchId).catch(() => undefined);
     return reply.send({ languages: languages.map(withDisplayName) });
   });
 
