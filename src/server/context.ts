@@ -1,27 +1,61 @@
 /**
  * The application context: the long-lived objects every request handler needs.
- * It is built once at startup and handed to `buildApp`. Later stages add stores
- * (accounts, sessions, live services) to this object; routes read them from it
- * rather than reaching for module-level singletons, which keeps the whole app
- * constructible in a test with an in-memory database.
+ * It is built once at startup and handed to `buildApp`. Routes read stores and
+ * services from here rather than reaching for module-level singletons, which
+ * keeps the whole app constructible in a test with an in-memory database and
+ * injected fakes (an in-memory mailer, a fake WebAuthn verifier).
  */
 import type { Config } from './config.ts';
 import type { DB } from './db/db.ts';
 import type { Logger } from './logger.ts';
 import { ChurchStore } from './churches/churches.ts';
+import { AccountStore } from './auth/accounts.ts';
+import { SessionStore } from './auth/sessions.ts';
+import { PasskeyStore } from './auth/passkeys.ts';
+import { InvitationStore } from './auth/invitations.ts';
+import { PasswordResetStore } from './auth/reset.ts';
+import { ChallengeStore } from './auth/challenges.ts';
+import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts';
+import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 
 export interface AppContext {
   readonly config: Config;
   readonly db: DB;
   readonly log: Logger;
   readonly churches: ChurchStore;
+  readonly accounts: AccountStore;
+  readonly sessions: SessionStore;
+  readonly passkeys: PasskeyStore;
+  readonly invitations: InvitationStore;
+  readonly resets: PasswordResetStore;
+  readonly challenges: ChallengeStore;
+  readonly webauthn: WebAuthnService;
+  readonly mailer: Mailer;
 }
 
-export function createContext(input: { config: Config; db: DB; log: Logger }): AppContext {
+export interface ContextOverrides {
+  readonly mailer?: Mailer;
+  readonly webauthn?: WebAuthnService;
+}
+
+export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
+  const { config, db, log } = input;
+  const mailer =
+    overrides.mailer ??
+    (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : new MemoryMailer(log));
+  const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl });
   return {
-    config: input.config,
-    db: input.db,
-    log: input.log,
-    churches: new ChurchStore(input.db),
+    config,
+    db,
+    log,
+    churches: new ChurchStore(db),
+    accounts: new AccountStore(db),
+    sessions: new SessionStore(db),
+    passkeys: new PasskeyStore(db),
+    invitations: new InvitationStore(db),
+    resets: new PasswordResetStore(db),
+    challenges: new ChallengeStore(db),
+    webauthn,
+    mailer,
   };
 }

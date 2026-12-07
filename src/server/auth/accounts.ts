@@ -1,0 +1,124 @@
+/**
+ * Team accounts. An account belongs to exactly one church and has a role:
+ * `owner` (full control, including the team and settings) or `operator` (runs
+ * services). The first account of a church is its owner, created at first run.
+ * Listeners are never accounts.
+ */
+import type { DB } from '../db/db.ts';
+import { conflict } from '../errors.ts';
+import { newId, nowIso } from '../ids.ts';
+import { normaliseEmail } from './tokens.ts';
+
+export type Role = 'owner' | 'operator';
+
+export interface Account {
+  readonly id: string;
+  readonly churchId: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: Role;
+  readonly hasPassword: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly disabledAt: string | null;
+}
+
+interface AccountRow {
+  id: string;
+  church_id: string;
+  email: string;
+  email_lower: string;
+  display_name: string;
+  role: Role;
+  password_hash: string | null;
+  created_at: string;
+  updated_at: string;
+  disabled_at: string | null;
+}
+
+const toAccount = (r: AccountRow): Account => ({
+  id: r.id,
+  churchId: r.church_id,
+  email: r.email,
+  displayName: r.display_name,
+  role: r.role,
+  hasPassword: r.password_hash !== null,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  disabledAt: r.disabled_at,
+});
+
+export class AccountStore {
+  readonly #db: DB;
+  constructor(db: DB) {
+    this.#db = db;
+  }
+
+  create(input: { churchId: string; email: string; displayName: string; role: Role; passwordHash?: string | null }): Account {
+    const email = input.email.trim();
+    const emailLower = normaliseEmail(email);
+    if (this.getByEmail(emailLower)) throw conflict('An account with that email already exists.', 'email_taken');
+    const now = nowIso();
+    const id = newId('acc');
+    this.#db
+      .prepare(
+        `INSERT INTO account (id, church_id, email, email_lower, display_name, role, password_hash, created_at, updated_at)
+         VALUES (@id, @churchId, @email, @emailLower, @displayName, @role, @passwordHash, @now, @now)`,
+      )
+      .run({ id, churchId: input.churchId, email, emailLower, displayName: input.displayName.trim(), role: input.role, passwordHash: input.passwordHash ?? null, now });
+    const created = this.getById(id);
+    if (!created) throw new Error('account insert failed');
+    return created;
+  }
+
+  getById(id: string): Account | undefined {
+    const row = this.#db.prepare('SELECT * FROM account WHERE id = ?').get(id) as AccountRow | undefined;
+    return row ? toAccount(row) : undefined;
+  }
+
+  getByEmail(email: string): Account | undefined {
+    const row = this.#db.prepare('SELECT * FROM account WHERE email_lower = ?').get(normaliseEmail(email)) as AccountRow | undefined;
+    return row ? toAccount(row) : undefined;
+  }
+
+  /** The stored password hash, for verification only (never surfaced on Account). */
+  passwordHashOf(id: string): string | null {
+    const row = this.#db.prepare('SELECT password_hash FROM account WHERE id = ?').get(id) as { password_hash: string | null } | undefined;
+    return row?.password_hash ?? null;
+  }
+
+  listByChurch(churchId: string): Account[] {
+    const rows = this.#db.prepare('SELECT * FROM account WHERE church_id = ? ORDER BY created_at ASC').all(churchId) as AccountRow[];
+    return rows.map(toAccount);
+  }
+
+  countOwners(churchId: string): number {
+    const row = this.#db.prepare("SELECT COUNT(*) AS n FROM account WHERE church_id = ? AND role = 'owner' AND disabled_at IS NULL").get(churchId) as { n: number };
+    return row.n;
+  }
+
+  setPassword(id: string, passwordHash: string | null): void {
+    this.#db.prepare('UPDATE account SET password_hash = ?, updated_at = ? WHERE id = ?').run(passwordHash, nowIso(), id);
+  }
+
+  setRole(id: string, role: Role): Account {
+    this.#db.prepare('UPDATE account SET role = ?, updated_at = ? WHERE id = ?').run(role, nowIso(), id);
+    const a = this.getById(id);
+    if (!a) throw conflict('That account no longer exists.', 'not_found');
+    return a;
+  }
+
+  setDisabled(id: string, disabled: boolean): Account {
+    this.#db.prepare('UPDATE account SET disabled_at = ?, updated_at = ? WHERE id = ?').run(disabled ? nowIso() : null, nowIso(), id);
+    const a = this.getById(id);
+    if (!a) throw conflict('That account no longer exists.', 'not_found');
+    return a;
+  }
+
+  rename(id: string, displayName: string): Account {
+    this.#db.prepare('UPDATE account SET display_name = ?, updated_at = ? WHERE id = ?').run(displayName.trim(), nowIso(), id);
+    const a = this.getById(id);
+    if (!a) throw conflict('That account no longer exists.', 'not_found');
+    return a;
+  }
+}

@@ -35,6 +35,95 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 2,
+    name: 'accounts',
+    up: (db) => {
+      db.exec(`
+        -- Team members. Listeners never have an account; only the team does.
+        CREATE TABLE account (
+          id            TEXT PRIMARY KEY,
+          church_id     TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          email         TEXT NOT NULL,
+          email_lower   TEXT NOT NULL UNIQUE,
+          display_name  TEXT NOT NULL,
+          role          TEXT NOT NULL CHECK (role IN ('owner', 'operator')),
+          password_hash TEXT,
+          created_at    TEXT NOT NULL,
+          updated_at    TEXT NOT NULL,
+          disabled_at   TEXT
+        ) STRICT;
+        CREATE INDEX idx_account_church ON account(church_id);
+
+        -- WebAuthn passkeys. Several per account, each named and removable.
+        CREATE TABLE passkey (
+          id            TEXT PRIMARY KEY,
+          account_id    TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+          credential_id TEXT NOT NULL UNIQUE,
+          public_key    BLOB NOT NULL,
+          counter       INTEGER NOT NULL,
+          transports    TEXT,
+          device_type   TEXT,
+          backed_up     INTEGER NOT NULL DEFAULT 0,
+          name          TEXT NOT NULL,
+          created_at    TEXT NOT NULL,
+          last_used_at  TEXT
+        ) STRICT;
+        CREATE INDEX idx_passkey_account ON passkey(account_id);
+
+        -- Short, revocable sessions. Only the SHA-256 of the token is stored.
+        CREATE TABLE session (
+          id           TEXT PRIMARY KEY,
+          account_id   TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+          token_hash   TEXT NOT NULL UNIQUE,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          user_agent   TEXT,
+          ip           TEXT,
+          revoked_at   TEXT
+        ) STRICT;
+        CREATE INDEX idx_session_account ON session(account_id);
+
+        -- Email invitations. No self-signup: an account is born from one of these
+        -- or from the very first run.
+        CREATE TABLE invitation (
+          id          TEXT PRIMARY KEY,
+          church_id   TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          email       TEXT NOT NULL,
+          email_lower TEXT NOT NULL,
+          role        TEXT NOT NULL CHECK (role IN ('owner', 'operator')),
+          token_hash  TEXT NOT NULL UNIQUE,
+          invited_by  TEXT REFERENCES account(id) ON DELETE SET NULL,
+          created_at  TEXT NOT NULL,
+          expires_at  TEXT NOT NULL,
+          accepted_at TEXT
+        ) STRICT;
+        CREATE INDEX idx_invitation_church ON invitation(church_id);
+        -- At most one pending invitation per email per church.
+        CREATE UNIQUE INDEX idx_invitation_pending ON invitation(church_id, email_lower) WHERE accepted_at IS NULL;
+
+        CREATE TABLE password_reset (
+          id         TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at    TEXT
+        ) STRICT;
+
+        -- Transient WebAuthn challenges, referenced by an id kept in a cookie.
+        CREATE TABLE webauthn_challenge (
+          id         TEXT PRIMARY KEY,
+          kind       TEXT NOT NULL CHECK (kind IN ('register', 'authenticate')),
+          account_id TEXT REFERENCES account(id) ON DELETE CASCADE,
+          challenge  TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

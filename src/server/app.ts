@@ -10,6 +10,8 @@ import rateLimit from '@fastify/rate-limit';
 import type { AppContext } from './context.ts';
 import { registerErrorHandler } from './errors.ts';
 import { registerHealthRoutes } from './routes/health.ts';
+import { registerAuthRoutes } from './routes/auth.ts';
+import { registerTeamRoutes } from './routes/team.ts';
 
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
@@ -27,6 +29,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
 
   registerErrorHandler(app);
   registerHealthRoutes(app, ctx);
+  registerAuthRoutes(app, ctx);
+  registerTeamRoutes(app, ctx);
 
   return app;
 }

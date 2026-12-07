@@ -1,0 +1,121 @@
+/**
+ * Team and church-settings routes under /api/team. Viewing the team is open to
+ * any signed-in member; changing it — inviting, roles, disabling, revoking
+ * sessions and passkeys, renaming the church — is owner-only. The last active
+ * owner cannot be removed, demoted or disabled, so a church is never left
+ * without one.
+ */
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { AppContext } from '../context.ts';
+import { badRequest, conflict, notFound } from '../errors.ts';
+import { parseBody } from '../validate.ts';
+import { requireAuth, requireOwner } from '../auth/guard.ts';
+import { isEmail, normaliseEmail } from '../auth/tokens.ts';
+import { invitationEmail } from '../mail/templates.ts';
+
+export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/api/team/members', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const members = ctx.accounts.listByChurch(account.churchId).map((m) => ({
+      id: m.id,
+      email: m.email,
+      displayName: m.displayName,
+      role: m.role,
+      disabled: m.disabledAt !== null,
+      hasPassword: m.hasPassword,
+      passkeyCount: ctx.passkeys.countForAccount(m.id),
+      isSelf: m.id === account.id,
+    }));
+    return reply.send({ members });
+  });
+
+  app.patch('/api/team/church', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(z.object({ name: z.string().min(2).max(80) }), request.body);
+    const church = ctx.churches.rename(account.churchId, body.name);
+    return reply.send({ church: { id: church.id, slug: church.slug, name: church.name } });
+  });
+
+  app.post('/api/team/invitations', async (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(z.object({ email: z.string().refine(isEmail, 'Enter a valid email address.'), role: z.enum(['owner', 'operator']) }), request.body);
+    const email = normaliseEmail(body.email);
+    const existing = ctx.accounts.getByEmail(email);
+    if (existing?.churchId === account.churchId) throw conflict('That person is already on the team.', 'already_member');
+    if (existing) throw conflict('That email already has an account.', 'email_taken');
+    const { token, invitation } = ctx.invitations.create({ churchId: account.churchId, email: body.email, role: body.role, invitedBy: account.id });
+    const church = ctx.churches.getById(account.churchId);
+    const acceptUrl = `${ctx.config.publicBaseUrl}/team/invite?token=${encodeURIComponent(token)}`;
+    let emailed = true;
+    try {
+      await ctx.mailer.send(invitationEmail({ to: body.email, churchName: church?.name ?? 'your church', inviterName: account.displayName, acceptUrl }));
+    } catch (err) {
+      emailed = false;
+      ctx.log.error('invitation email failed', { err: String(err) });
+    }
+    return reply.status(201).send({
+      invitation: { id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt },
+      emailed,
+    });
+  });
+
+  app.get('/api/team/invitations', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const pending = ctx.invitations.listPending(account.churchId).map((i) => ({ id: i.id, email: i.email, role: i.role, createdAt: i.createdAt, expiresAt: i.expiresAt }));
+    return reply.send({ invitations: pending });
+  });
+
+  app.delete('/api/team/invitations/:id', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const { id } = request.params as { id: string };
+    ctx.invitations.revoke(id, account.churchId);
+    return reply.send({ ok: true });
+  });
+
+  app.patch('/api/team/members/:id', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const { id } = request.params as { id: string };
+    const target = ctx.accounts.getById(id);
+    if (!target) throw notFound('That team member was not found.');
+    if (target.churchId !== account.churchId) throw notFound('That team member was not found.');
+    const body = parseBody(z.object({ role: z.enum(['owner', 'operator']).optional(), disabled: z.boolean().optional() }), request.body);
+
+    const willBeOwner = body.role ?? target.role;
+    const willBeDisabled = body.disabled ?? target.disabledAt !== null;
+    const wasActiveOwner = target.role === 'owner' && target.disabledAt === null;
+    const losesOwnership = wasActiveOwner && (willBeOwner !== 'owner' || willBeDisabled);
+    if (losesOwnership && ctx.accounts.countOwners(account.churchId) <= 1) {
+      throw conflict('This is the only owner. Make someone else an owner first.', 'last_owner');
+    }
+
+    let updated = target;
+    if (body.role !== undefined) updated = ctx.accounts.setRole(id, body.role);
+    if (body.disabled !== undefined) {
+      updated = ctx.accounts.setDisabled(id, body.disabled);
+      if (body.disabled) ctx.sessions.revokeAllForAccount(id); // disabling signs them out
+    }
+    return reply.send({ member: { id: updated.id, role: updated.role, disabled: updated.disabledAt !== null } });
+  });
+
+  app.post('/api/team/members/:id/revoke-sessions', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const { id } = request.params as { id: string };
+    const target = ctx.accounts.getById(id);
+    if (!target) throw notFound('That team member was not found.');
+    if (target.churchId !== account.churchId) throw notFound('That team member was not found.');
+    const revoked = ctx.sessions.revokeAllForAccount(id);
+    return reply.send({ revoked });
+  });
+
+  app.delete('/api/team/members/:id/passkeys', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const { id } = request.params as { id: string };
+    const target = ctx.accounts.getById(id);
+    if (!target) throw notFound('That team member was not found.');
+    if (target.churchId !== account.churchId) throw notFound('That team member was not found.');
+    if (!target.hasPassword) throw badRequest('That member has no password, so removing their passkeys would lock them out. Reset their password first.');
+    const removed = ctx.passkeys.removeAllForAccount(id);
+    return reply.send({ removed });
+  });
+}
