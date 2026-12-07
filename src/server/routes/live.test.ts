@@ -1,0 +1,154 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { WebSocket } from 'ws';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
+import { MockEngine } from '../../engine-test/mock-engine.ts';
+import { FakeClock } from '../../engine-test/fake-clock.ts';
+import { MockTransport } from '../live/transport.ts';
+import type { ServiceSnapshot } from '../live/service.ts';
+import type { ServerMessage } from '../live/realtime.ts';
+
+function makeJar() {
+  const store = new Map<string, string>();
+  return {
+    capture(res: LightMyRequestResponse): void {
+      for (const c of res.cookies as { name: string; value: string }[]) {
+        if (c.value === '') store.delete(c.name);
+        else store.set(c.name, c.value);
+      }
+    },
+    header: () => [...store].map(([k, v]) => `${k}=${v}`).join('; '),
+  };
+}
+const inj = (app: FastifyInstance, jar: ReturnType<typeof makeJar>, method: 'GET' | 'POST', url: string, payload?: object) =>
+  app.inject({ method, url, headers: { cookie: jar.header() }, ...(payload !== undefined ? { payload } : {}) }).then((res) => {
+    jar.capture(res);
+    return res;
+  });
+
+const OWNER = { churchName: 'Betania', email: 'owner@betania.no', displayName: 'Noah', password: 'owner-password-1' };
+
+/** Mock live seams shared by a test so it can inspect the transport. */
+function mockLive(): LiveOverrides & { transport: MockTransport } {
+  const transport = new MockTransport();
+  const clock = new FakeClock();
+  const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+  return {
+    transport,
+    engineFactory: () => engine,
+    transportFactory: () => transport,
+    pumpScheduler: { start: () => () => undefined },
+  };
+}
+
+async function owner(t: TestApp) {
+  const jar = makeJar();
+  await inj(t.app, jar, 'POST', '/api/auth/first-run', OWNER);
+  return jar;
+}
+function churchSlug(t: TestApp): string {
+  const church = t.ctx.churches.list()[0];
+  assert.ok(church);
+  return church.slug;
+}
+
+describe('live routes: operator control', () => {
+  it('requires a signed-in operator to start', async () => {
+    const t = await freshApp({}, mockLive());
+    const res = await inj(t.app, makeJar(), 'POST', '/api/live/start');
+    assert.equal(res.statusCode, 401);
+    await t.app.close();
+  });
+
+  it('starts, reports state, and stops the service', async () => {
+    const t = await freshApp({}, mockLive());
+    const jar = await owner(t);
+
+    const start = await inj(t.app, jar, 'POST', '/api/live/start');
+    assert.equal(start.statusCode, 200);
+    assert.equal(start.json<{ state: ServiceSnapshot }>().state.running, true);
+
+    const state = await inj(t.app, jar, 'GET', '/api/live/state');
+    assert.equal(state.json<{ state: ServiceSnapshot }>().state.running, true);
+
+    const stop = await inj(t.app, jar, 'POST', '/api/live/stop');
+    assert.equal(stop.json<{ state: ServiceSnapshot }>().state.running, false);
+    await t.app.close();
+  });
+
+  it('mints an operator LiveKit token scoped to the church room', async () => {
+    const t = await freshApp({}, mockLive());
+    const jar = await owner(t);
+    const res = await inj(t.app, jar, 'GET', '/api/live/operator-token');
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ livekit: { token: string; room: string; url: string } }>();
+    assert.ok(body.livekit.token.length > 10);
+    assert.ok(body.livekit.room.startsWith('church_'));
+    await t.app.close();
+  });
+});
+
+describe('live routes: listener token', () => {
+  it('exchanges a language for a listener token and a realtime path', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    const slug = churchSlug(t);
+
+    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en' } });
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ deviceCode: string; livekit: { track: string }; realtimePath: string }>();
+    assert.match(body.deviceCode, /^[0-9A-Za-z]{4,}$/);
+    assert.equal(body.livekit.track, 'tr_en');
+    assert.match(body.realtimePath, /role=listener/);
+    assert.match(body.realtimePath, /language=en/);
+    await t.app.close();
+  });
+
+  it('returns 404 for an unknown church address', async () => {
+    const t = await freshApp({}, mockLive());
+    const res = await t.app.inject({ method: 'POST', url: '/api/churches/no-such-church/listen', payload: { language: 'en' } });
+    assert.equal(res.statusCode, 404);
+    await t.app.close();
+  });
+});
+
+describe('live realtime channel (WebSocket)', () => {
+  it('registers a listener as a consumer while connected and drops it on close', async () => {
+    const live = mockLive();
+    const t = await freshApp({}, live);
+    const jar = await owner(t);
+    const slug = churchSlug(t);
+    await inj(t.app, jar, 'POST', '/api/live/start'); // service must run for a consumer to start a session
+
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=ABCD`);
+    const received: ServerMessage[] = [];
+    ws.on('message', (data) => received.push(JSON.parse((data as Buffer).toString('utf8')) as ServerMessage));
+    await once(ws, 'open');
+
+    // The handshake sends hello + current state immediately.
+    await waitFor(() => received.some((m) => m.t === 'hello'));
+    assert.ok(received.some((m) => m.t === 'state'));
+
+    // Connecting registers the consumer, which opens the 'en' language session.
+    await waitFor(() => t.ctx.live.snapshot(t.ctx.churches.list()[0]?.id ?? '').languages.some((l) => l.language === 'en'));
+    assert.ok(live.transport.tracks.has('en'));
+
+    ws.close();
+    await once(ws, 'close');
+    await waitFor(() => t.ctx.live.snapshot(t.ctx.churches.list()[0]?.id ?? '').languages.length === 0);
+    await t.app.close();
+  });
+});
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) throw new Error('condition not met in time');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}

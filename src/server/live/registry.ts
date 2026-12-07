@@ -1,0 +1,180 @@
+/**
+ * One live service per church, created on demand and torn down when it stops.
+ *
+ * The registry is the seam between the HTTP/WebSocket layer and `LiveService`:
+ * routes ask it to start/stop a church's service and to add or drop a consumer;
+ * it owns the pump timer that drives output frames and wires every service event
+ * onto the app's realtime hub so listeners and operators see state and text.
+ *
+ * The engine and media transport are supplied by factories so the whole thing is
+ * driven in tests by a mock engine and an in-memory transport with a manual
+ * pump; in production the defaults build the Gemini engine and the LiveKit worker
+ * transport from config.
+ */
+import type { Engine } from '../../engine-test/types.ts';
+import { GeminiLiveTranslateEngine } from '../../engine-test/engines/gemini.ts';
+import type { Config } from '../config.ts';
+import type { Logger } from '../logger.ts';
+import { LiveService, type ConsumerKind, type ServiceSnapshot } from './service.ts';
+import type { MediaTransport } from './transport.ts';
+import { createLiveKitTransport } from './transport-livekit.ts';
+import { requireLiveKit } from './livekit.ts';
+import { RealtimeHub } from './realtime.ts';
+
+/** Default source languages the speaker may use; the engine auto-detects between them. */
+export const DEFAULT_SOURCE_CANDIDATES = ['ro', 'nb'] as const;
+const DEFAULT_FRAME_MS = 20;
+
+export interface PumpScheduler {
+  /** Begins calling `fn` every `ms`; returns a function that stops it. */
+  start(fn: () => void, ms: number): () => void;
+}
+
+const intervalScheduler: PumpScheduler = {
+  start(fn, ms) {
+    const timer = setInterval(fn, ms);
+    timer.unref();
+    return () => {
+      clearInterval(timer);
+    };
+  },
+};
+
+export type EngineFactory = (churchId: string) => Engine;
+export type TransportFactory = (churchId: string) => MediaTransport;
+
+export interface RegistryOptions {
+  readonly config: Config;
+  readonly log: Logger;
+  readonly hub: RealtimeHub;
+  readonly engineFactory?: EngineFactory;
+  readonly transportFactory?: TransportFactory;
+  readonly scheduler?: PumpScheduler;
+  readonly sourceCandidates?: readonly string[];
+  readonly frameMs?: number;
+}
+
+interface Entry {
+  readonly service: LiveService;
+  stopPump: () => void;
+}
+
+function stoppedSnapshot(churchId: string): ServiceSnapshot {
+  return { churchId, running: false, source: null, languages: [] };
+}
+
+export class LiveServiceRegistry {
+  readonly #config: Config;
+  readonly #log: Logger;
+  readonly #hub: RealtimeHub;
+  readonly #engineFactory: EngineFactory;
+  readonly #transportFactory: TransportFactory;
+  readonly #scheduler: PumpScheduler;
+  readonly #sourceCandidates: readonly string[];
+  readonly #frameMs: number;
+  readonly #entries = new Map<string, Entry>();
+  /** Starts in flight, so concurrent start requests for one church share one. */
+  readonly #starting = new Map<string, Promise<void>>();
+
+  constructor(options: RegistryOptions) {
+    this.#config = options.config;
+    this.#log = options.log;
+    this.#hub = options.hub;
+    this.#engineFactory = options.engineFactory ?? (() => new GeminiLiveTranslateEngine({ echoTargetLanguage: false }));
+    this.#transportFactory = options.transportFactory ?? ((churchId) => createLiveKitTransport({ config: requireLiveKit(this.#config.livekit), churchId, log: this.#log }));
+    this.#scheduler = options.scheduler ?? intervalScheduler;
+    this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
+    this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
+  }
+
+  isRunning(churchId: string): boolean {
+    return this.#entries.get(churchId)?.service.running ?? false;
+  }
+
+  snapshot(churchId: string): ServiceSnapshot {
+    return this.#entries.get(churchId)?.service.snapshot() ?? stoppedSnapshot(churchId);
+  }
+
+  async start(churchId: string): Promise<ServiceSnapshot> {
+    const existing = this.#entries.get(churchId);
+    if (existing) return existing.service.snapshot();
+    const inflight = this.#starting.get(churchId);
+    if (inflight) {
+      await inflight;
+      return this.snapshot(churchId);
+    }
+    const promise = this.#create(churchId);
+    this.#starting.set(churchId, promise);
+    try {
+      await promise;
+    } finally {
+      this.#starting.delete(churchId);
+    }
+    return this.snapshot(churchId);
+  }
+
+  async #create(churchId: string): Promise<void> {
+    // Build the transport first: its factory throws 503 when LiveKit is absent,
+    // so a misconfigured server fails the Start request cleanly before anything
+    // else is allocated.
+    const transport = this.#transportFactory(churchId);
+    const engine = this.#engineFactory(churchId);
+    const service = new LiveService({
+      churchId,
+      engine,
+      transport,
+      sourceCandidates: this.#sourceCandidates,
+      frameMs: this.#frameMs,
+      events: {
+        onState: (snapshot) => {
+          this.#hub.broadcastState(churchId, snapshot);
+        },
+        onText: (e) => {
+          this.#hub.sendText(churchId, e.language, e.text, e.final);
+        },
+        onSourceText: (e) => {
+          this.#hub.sendSourceText(churchId, e.text, e.final);
+        },
+        onNotice: (e) => {
+          this.#log.info('live notice', { churchId, language: e.language ?? null, level: e.level, message: e.message });
+        },
+      },
+    });
+    await service.start();
+    const stopPump = this.#scheduler.start(() => {
+      service.pump();
+    }, this.#frameMs);
+    this.#entries.set(churchId, { service, stopPump });
+    this.#log.info('live service started', { churchId });
+  }
+
+  async stop(churchId: string): Promise<ServiceSnapshot> {
+    const entry = this.#entries.get(churchId);
+    if (!entry) return stoppedSnapshot(churchId);
+    this.#entries.delete(churchId);
+    entry.stopPump();
+    await entry.service.stop();
+    this.#log.info('live service stopped', { churchId });
+    return stoppedSnapshot(churchId);
+  }
+
+  /**
+   * Registers a consumer for a language. If the service is not running the
+   * consumer is still recorded (the session opens as soon as Start is pressed and
+   * the service is running), so the caller may add a consumer before or after
+   * Start without racing.
+   */
+  async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind): Promise<void> {
+    const entry = this.#entries.get(churchId);
+    if (!entry) return;
+    await entry.service.addConsumer(language, consumerId, kind);
+  }
+
+  removeConsumer(churchId: string, language: string, consumerId: string): void {
+    this.#entries.get(churchId)?.service.removeConsumer(language, consumerId);
+  }
+
+  async stopAll(): Promise<void> {
+    await Promise.all([...this.#entries.keys()].map((id) => this.stop(id)));
+  }
+}

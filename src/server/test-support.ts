@@ -14,7 +14,7 @@ import type {
 import { loadConfig, type Config } from './config.ts';
 import { openDatabase } from './db/db.ts';
 import { createLogger } from './logger.ts';
-import { createContext, type AppContext } from './context.ts';
+import { createContext, type AppContext, type ContextOverrides } from './context.ts';
 import { buildApp } from './app.ts';
 import { MemoryMailer } from './mail/mailer.ts';
 import type { VerifiedRegistration, WebAuthnService } from './auth/webauthn.ts';
@@ -26,9 +26,17 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
     COOKIE_SECRET: 'test-cookie-secret-0123456789',
     PUBLIC_BASE_URL: 'https://next.sanctuaryvoice.com',
     LOG_LEVEL: 'silent',
+    // Dummy LiveKit credentials: enough to mint and sign tokens in tests; no real
+    // room is contacted (the live tests inject an in-memory transport).
+    LIVEKIT_URL: 'wss://test.livekit.cloud',
+    LIVEKIT_API_KEY: 'test-livekit-key',
+    LIVEKIT_API_SECRET: 'test-livekit-secret-0123456789',
     ...overrides,
   });
 }
+
+/** Live-path seams a test can inject: a mock engine, an in-memory transport, a manual pump. */
+export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler'>;
 
 /**
  * A fake WebAuthn verifier: it accepts whatever response the client sends and
@@ -61,21 +69,21 @@ export interface TestApp {
   readonly webauthn: FakeWebAuthn;
 }
 
-export async function freshApp(overrides: Record<string, string> = {}): Promise<TestApp> {
+export async function freshApp(overrides: Record<string, string> = {}, live: LiveOverrides = {}): Promise<TestApp> {
   const config = testConfig(overrides);
   const db = openDatabase(':memory:');
   const log = createLogger({ level: 'silent' });
   const mailer = new MemoryMailer();
   const webauthn = new FakeWebAuthn();
-  const ctx = createContext({ config, db, log }, { mailer, webauthn });
+  const ctx = createContext({ config, db, log }, { mailer, webauthn, ...live });
   const app = await buildApp(ctx);
   await app.ready();
   return { app, ctx, mailer, webauthn };
 }
 
-export function freshContext(overrides: Record<string, string> = {}): AppContext {
+export function freshContext(overrides: Record<string, string> = {}, live: LiveOverrides = {}): AppContext {
   const config = testConfig(overrides);
   const db = openDatabase(':memory:');
   const log = createLogger({ level: 'silent' });
-  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn() });
+  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), ...live });
 }

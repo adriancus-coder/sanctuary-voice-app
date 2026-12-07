@@ -7,11 +7,13 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import websocket from '@fastify/websocket';
 import type { AppContext } from './context.ts';
 import { registerErrorHandler } from './errors.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
+import { registerLiveRoutes } from './routes/live.ts';
 
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
@@ -26,11 +28,19 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     max: 100,
     timeWindow: '1 minute',
   });
+  await app.register(websocket);
 
   registerErrorHandler(app);
   registerHealthRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
+  registerLiveRoutes(app, ctx);
+
+  // Stop every running live service when the app closes, so engine and LiveKit
+  // connections are not left open on shutdown.
+  app.addHook('onClose', async () => {
+    await ctx.live.stopAll();
+  });
 
   return app;
 }

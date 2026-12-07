@@ -17,6 +17,8 @@ import { PasswordResetStore } from './auth/reset.ts';
 import { ChallengeStore } from './auth/challenges.ts';
 import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts';
 import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
+import { RealtimeHub } from './live/realtime.ts';
+import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -31,11 +33,17 @@ export interface AppContext {
   readonly challenges: ChallengeStore;
   readonly webauthn: WebAuthnService;
   readonly mailer: Mailer;
+  readonly hub: RealtimeHub;
+  readonly live: LiveServiceRegistry;
 }
 
 export interface ContextOverrides {
   readonly mailer?: Mailer;
   readonly webauthn?: WebAuthnService;
+  /** Live-path seams, injected so tests drive a mock engine + in-memory transport with a manual pump. */
+  readonly engineFactory?: EngineFactory;
+  readonly transportFactory?: TransportFactory;
+  readonly pumpScheduler?: PumpScheduler;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -44,6 +52,15 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     overrides.mailer ??
     (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : new MemoryMailer(log));
   const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl });
+  const hub = new RealtimeHub();
+  const live = new LiveServiceRegistry({
+    config,
+    log,
+    hub,
+    ...(overrides.engineFactory ? { engineFactory: overrides.engineFactory } : {}),
+    ...(overrides.transportFactory ? { transportFactory: overrides.transportFactory } : {}),
+    ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
+  });
   return {
     config,
     db,
@@ -57,5 +74,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     challenges: new ChallengeStore(db),
     webauthn,
     mailer,
+    hub,
+    live,
   };
 }

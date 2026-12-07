@@ -1,0 +1,81 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { MockEngine } from '../../engine-test/mock-engine.ts';
+import { FakeClock } from '../../engine-test/fake-clock.ts';
+import { LiveService, type ServiceSnapshot } from './service.ts';
+import { MockTransport } from './transport.ts';
+
+function make(detected = 'ro-RO') {
+  const clock = new FakeClock();
+  const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: detected });
+  const transport = new MockTransport();
+  const states: ServiceSnapshot[] = [];
+  const texts: { language: string; text: string }[] = [];
+  const service = new LiveService({
+    churchId: 'ch_1',
+    engine,
+    transport,
+    sourceCandidates: ['ro', 'nb'],
+    events: { onState: (s) => states.push(s), onText: (t) => texts.push({ language: t.language, text: t.text }) },
+  });
+  return { clock, engine, transport, service, states, texts };
+}
+const micFrame = (ms = 100) => new Int16Array(Math.round((ms / 1000) * 16000));
+
+describe('LiveService consumer lifecycle', () => {
+  it('starts no engine session until a language has a consumer, and stops it when the last leaves', async () => {
+    const { service, transport } = make();
+    await service.start();
+    assert.equal(service.snapshot().languages.length, 0);
+
+    await service.addConsumer('en', 'dev-1', 'listener');
+    assert.equal(service.snapshot().languages.find((l) => l.language === 'en')?.active, true);
+    assert.ok(transport.tracks.has('en'));
+
+    service.removeConsumer('en', 'dev-1');
+    assert.equal(service.snapshot().languages.length, 0);
+    assert.equal(transport.tracks.get('en')?.closed, true);
+    await service.stop();
+  });
+});
+
+describe('LiveService audio path', () => {
+  it('feeds the mic to the engine and paces translated audio onto the language track', async () => {
+    const { clock, service, transport, texts } = make();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+
+    transport.pushMic(micFrame(100));
+    await clock.advance(200); // let the mock engine deliver after its delay
+
+    const en = service.snapshot().languages.find((l) => l.language === 'en');
+    assert.ok(en && en.lagMs > 0, 'translated audio should be queued');
+
+    for (let i = 0; i < 6; i++) service.pump(); // 6 × 20 ms = 120 ms ≥ the 100 ms produced
+    assert.ok((transport.tracks.get('en')?.frames.length ?? 0) >= 6);
+    assert.ok(texts.some((t) => t.language === 'en'));
+    await service.stop();
+  });
+});
+
+describe('LiveService same-language muting', () => {
+  it('mutes a target equal to the detected source and publishes no audio for it', async () => {
+    const { clock, service, transport } = make('ro-RO');
+    await service.start();
+    await service.addConsumer('ro', 'dev-ro', 'listener');
+    await service.addConsumer('en', 'dev-en', 'listener');
+
+    transport.pushMic(micFrame(100));
+    await clock.advance(200);
+
+    const snap = service.snapshot();
+    assert.equal(snap.source?.toLowerCase().startsWith('ro'), true);
+    assert.equal(snap.languages.find((l) => l.language === 'ro')?.muted, true);
+    assert.equal(snap.languages.find((l) => l.language === 'en')?.muted, false);
+
+    for (let i = 0; i < 6; i++) service.pump();
+    assert.equal(transport.tracks.get('ro')?.frames.length ?? 0, 0, 'muted language publishes nothing');
+    assert.ok((transport.tracks.get('en')?.frames.length ?? 0) > 0);
+    await service.stop();
+  });
+});
