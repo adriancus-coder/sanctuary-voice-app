@@ -257,6 +257,59 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 7,
+    name: 'worship_bridge',
+    up: (db) => {
+      db.exec(`
+        -- The bridge to the church's worship app. Only hashes of codes and tokens
+        -- are kept, never the values. No song text and no translated text is
+        -- stored here (songs are translated in memory for the service only).
+
+        -- A short code the team reads out or types into the worship app: 'pair'
+        -- pairs the church once, 'connect' connects one event without pairing.
+        CREATE TABLE bridge_code (
+          code_hash  TEXT PRIMARY KEY,
+          church_id  TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          kind       TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at    TEXT
+        ) STRICT;
+
+        -- A worship-app church paired with this church (long-lived, revocable).
+        CREATE TABLE bridge_pairing (
+          id           TEXT PRIMARY KEY,
+          church_id    TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          token_hash   TEXT NOT NULL UNIQUE,
+          worship_name TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          last_seen_at TEXT,
+          revoked_at   TEXT
+        ) STRICT;
+        CREATE INDEX bridge_pairing_church ON bridge_pairing (church_id);
+
+        -- One worship event's connection (about 12 hours, revocable from either side).
+        CREATE TABLE bridge_token (
+          id           TEXT PRIMARY KEY,
+          church_id    TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          pairing_id   TEXT REFERENCES bridge_pairing(id) ON DELETE SET NULL,
+          token_hash   TEXT NOT NULL UNIQUE,
+          event_name   TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT NOT NULL,
+          last_seen_at TEXT,
+          revoked_at   TEXT
+        ) STRICT;
+        CREATE INDEX bridge_token_church ON bridge_token (church_id);
+
+        -- Whether live translation text is also sent to the worship app's
+        -- translation screens (which keeps every language translating while it
+        -- is connected).
+        ALTER TABLE church_settings ADD COLUMN bridge_text INTEGER NOT NULL DEFAULT 1;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

@@ -112,6 +112,8 @@ interface LanguageSession {
   msSinceMark: number;
 }
 
+const ENTRIES_PER_FLOW = 1_000_000;
+
 export class LiveService {
   readonly #o: Required<Omit<LiveServiceOptions, 'events'>> & { events: LiveServiceEvents };
   readonly #sessions = new Map<string, LanguageSession>();
@@ -121,6 +123,8 @@ export class LiveService {
   readonly #sourceFlow = new ParagraphFlow();
   #mic: MicStream | null = null;
   #running = false;
+  /** Each language session numbers its paragraphs in its own range, so a number is never reused within a service. */
+  #flowsOpened = 0;
   #startedAtMs: number | null = null;
 
   constructor(options: LiveServiceOptions) {
@@ -168,7 +172,7 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow(), markSeq: 0, msSinceMark: MARK_EVERY_MS };
+      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
       this.#sessions.set(language, session);
     }
     session.consumers.add(consumerId);

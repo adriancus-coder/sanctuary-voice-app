@@ -153,6 +153,9 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         void ctx.live.addConsumer(church.id, conn.language, conn.id, kind).catch((err: unknown) => {
           ctx.log.warn('live addConsumer failed', { churchId: church.id, language: conn.language, error: String(err) });
         });
+        // Joining in the middle of a song: show the section being sung.
+        const song = ctx.songs.currentFor(church.id, conn.language);
+        if (song) conn.send(song);
       }
     } else {
       // An operator wants the current roster right away.
@@ -178,6 +181,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
             ctx.log.warn('live resubscribe failed', { churchId: church.id, language: next, error: String(err) });
           });
           conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
+          conn.send(ctx.songs.currentFor(church.id, next) ?? { t: 'song-clear' });
           ctx.hub.broadcastListeners(church.id);
           break;
         }

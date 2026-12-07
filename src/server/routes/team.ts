@@ -163,6 +163,8 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     );
     // New languages need their quick signals prepared; this runs in the background.
     void ctx.signalService.prepare(account.churchId).catch(() => undefined);
+    // A connected worship app learns the new language list.
+    ctx.bridge.refresh(account.churchId);
     return reply.send({ languages: languages.map(withDisplayName) });
   });
 

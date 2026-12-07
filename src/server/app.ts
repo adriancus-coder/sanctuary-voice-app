@@ -20,6 +20,7 @@ import { registerTeamRoutes } from './routes/team.ts';
 import { registerLiveRoutes } from './routes/live.ts';
 import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
+import { registerBridgeRoutes } from './routes/bridge.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
@@ -53,10 +54,25 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerLiveRoutes(app, ctx);
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
+  registerBridgeRoutes(app, ctx);
+
+  // The worship app's server connects with Socket.IO on this same HTTP server.
+  // Every websocket upgrade passes through Fastify's router (our own websocket
+  // routes live there), so the `/socket.io/` upgrades are taken out here, before
+  // any route runs, and handed to Socket.IO.
+  ctx.bridge.open();
+  app.addHook('onRequest', async (request, reply) => {
+    const raw = request.raw;
+    if (raw.headers.upgrade?.toLowerCase() !== 'websocket' || raw.url?.startsWith('/socket.io/') !== true) return undefined;
+    reply.hijack();
+    ctx.bridge.handleUpgrade(raw, raw.socket);
+    return reply;
+  });
 
   // Listener diagnostics are kept 30 days: delete older ones at startup and daily.
   const prune = (): void => {
     try {
+      ctx.bridgeStore.prune();
       const removed = pruneListenerData({ diagnostics: ctx.diagnostics, deviceHistory: ctx.deviceHistory });
       if (removed.diagnostics + removed.devices > 0) ctx.log.info('pruned listener diagnostics', removed);
     } catch (err) {
@@ -71,6 +87,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   // connections are not left open on shutdown.
   app.addHook('onClose', async () => {
     clearInterval(pruneTimer);
+    await ctx.bridge.close();
     await ctx.live.stopAll();
   });
 

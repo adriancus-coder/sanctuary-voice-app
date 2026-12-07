@@ -26,6 +26,9 @@ import { DelayTracker } from './live/delay.ts';
 import { SignalCueStore, SignalService } from './live/signal-service.ts';
 import { GeminiTextTranslator, type TextTranslator } from './ai/text.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
+import { BridgeStore } from './bridge/store.ts';
+import { SongService } from './bridge/songs.ts';
+import { BridgeHub } from './bridge/hub.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -56,6 +59,10 @@ export interface AppContext {
   /** Text translation and speech synthesis; null when no engine key is configured. */
   readonly translator: TextTranslator | null;
   readonly voice: VoiceSynth | null;
+  /** The bridge to the worship app: what is stored, the songs in memory, the live socket. */
+  readonly bridgeStore: BridgeStore;
+  readonly songs: SongService;
+  readonly bridge: BridgeHub;
 }
 
 export interface ContextOverrides {
@@ -92,13 +99,18 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const signals = new ChurchSignalStore(db);
   const signalCues = new SignalCueStore(db);
   const signalService = new SignalService({ signals, cues: signalCues, languages: churchLanguages, churches, hub, translator, voice, log });
+  const churchSettings = new ChurchSettingsStore(db);
+  const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
+  const bridgeStore = new BridgeStore(db);
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug });
+  const bridge = new BridgeHub({ store: bridgeStore, songs, live, log, languagesOf, sendsText: (churchId) => churchSettings.get(churchId).bridgeText });
   return {
     config,
     db,
     log,
     churches,
     churchLanguages,
-    churchSettings: new ChurchSettingsStore(db),
+    churchSettings,
     interfaceStrings: new InterfaceStringStore(db),
     accounts: new AccountStore(db),
     sessions: new SessionStore(db),
@@ -119,5 +131,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     signalService,
     translator,
     voice,
+    bridgeStore,
+    songs,
+    bridge,
   };
 }

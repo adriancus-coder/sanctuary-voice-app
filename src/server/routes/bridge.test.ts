@@ -1,0 +1,326 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { WebSocket } from 'ws';
+import { io, type Socket } from 'socket.io-client';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
+import { MockEngine } from '../../engine-test/mock-engine.ts';
+import { FakeClock } from '../../engine-test/fake-clock.ts';
+import { MockTransport } from '../live/transport.ts';
+import { MockTextTranslator } from '../ai/text.ts';
+import { MockVoiceSynth } from '../ai/voice.ts';
+import type { ServerMessage } from '../live/realtime.ts';
+
+function makeJar() {
+  const store = new Map<string, string>();
+  return {
+    capture(res: LightMyRequestResponse): void {
+      for (const c of res.cookies as { name: string; value: string }[]) {
+        if (c.value === '') store.delete(c.name);
+        else store.set(c.name, c.value);
+      }
+    },
+    header: () => [...store].map(([k, v]) => `${k}=${v}`).join('; '),
+  };
+}
+type Jar = ReturnType<typeof makeJar>;
+const inj = (app: FastifyInstance, jar: Jar, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object) =>
+  app.inject({ method, url, headers: { cookie: jar.header() }, ...(payload !== undefined ? { payload } : {}) }).then((res) => {
+    jar.capture(res);
+    return res;
+  });
+/** A call the worship app's server makes: no cookie, a bearer token. */
+const wire = (app: FastifyInstance, method: 'GET' | 'POST', url: string, token: string | null, payload?: object) =>
+  app.inject({ method, url, headers: token !== null ? { authorization: `Bearer ${token}` } : {}, ...(payload !== undefined ? { payload } : {}) });
+
+interface Stand extends LiveOverrides {
+  transport: MockTransport;
+  clock: FakeClock;
+  translator: MockTextTranslator;
+  voice: MockVoiceSynth;
+}
+function stand(): Stand {
+  const transport = new MockTransport();
+  const clock = new FakeClock();
+  const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+  return {
+    transport,
+    clock,
+    translator: new MockTextTranslator(),
+    voice: new MockVoiceSynth(),
+    engineFactory: () => engine,
+    transportFactory: () => transport,
+    pumpScheduler: { start: () => () => undefined },
+  };
+}
+
+const OWNER = { churchName: 'Betania', email: 'o@b.no', displayName: 'Noah', password: 'owner-password-1' };
+async function setup(t: TestApp, languages: string[]): Promise<{ jar: Jar; slug: string; churchId: string }> {
+  const jar = makeJar();
+  await inj(t.app, jar, 'POST', '/api/auth/first-run', OWNER);
+  await inj(t.app, jar, 'PUT', '/api/team/languages', { languages: languages.map((code) => ({ code })) });
+  const church = t.ctx.churches.list()[0];
+  assert.ok(church);
+  return { jar, slug: church.slug, churchId: church.id };
+}
+async function port(t: TestApp): Promise<number> {
+  if (!t.app.server.listening) await t.app.listen({ port: 0, host: '127.0.0.1' });
+  return (t.app.server.address() as AddressInfo).port;
+}
+async function listener(t: TestApp, slug: string, lang: string, device: string): Promise<{ ws: WebSocket; received: ServerMessage[] }> {
+  const ws = new WebSocket(`ws://127.0.0.1:${String(await port(t))}/api/live/ws?church=${slug}&role=listener&language=${lang}&device=${device}`);
+  const received: ServerMessage[] = [];
+  ws.on('message', (d) => received.push(JSON.parse((d as Buffer).toString('utf8')) as ServerMessage));
+  await once(ws, 'open');
+  await waitFor(() => received.some((m) => m.t === 'hello'));
+  return { ws, received };
+}
+async function waitFor(p: () => boolean, ms = 3000): Promise<void> {
+  const start = Date.now();
+  while (!p()) {
+    if (Date.now() - start > ms) throw new Error('condition not met in time');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+interface Grant { ok: true; bridgeToken: string; svEventId: string; targetLanguages: string[]; expiresAt: number }
+interface Got { event: string; payload: unknown }
+
+/** Pairs like the worship app does and returns its tokens. */
+async function pairAndConnect(t: TestApp, jar: Jar): Promise<{ pairingToken: string; grant: Grant }> {
+  const code = (await inj(t.app, jar, 'POST', '/api/bridge/pair-code')).json<{ code: string }>().code;
+  const pair = await wire(t.app, 'POST', '/api/bridge/pair', null, { code, churchName: 'Betania Worship' });
+  assert.equal(pair.statusCode, 200);
+  const pairingToken = pair.json<{ pairingToken: string }>().pairingToken;
+  const events = (await wire(t.app, 'GET', '/api/bridge/events', pairingToken)).json<{ events: { svEventId: string }[] }>().events;
+  const connect = await wire(t.app, 'POST', '/api/bridge/connect', pairingToken, { svEventId: events[0]?.svEventId, worshipEventName: 'Duminică' });
+  assert.equal(connect.statusCode, 200);
+  return { pairingToken, grant: connect.json<Grant>() };
+}
+/** The worship app's socket: Socket.IO, namespace /bridge, websocket only, token in the handshake. */
+async function bridgeSocket(t: TestApp, token: string): Promise<{ socket: Socket; got: Got[] }> {
+  const socket = io(`http://127.0.0.1:${String(await port(t))}/bridge`, { auth: { token }, transports: ['websocket'], reconnection: false, forceNew: true });
+  const got: Got[] = [];
+  socket.onAny((event: string, payload: unknown) => got.push({ event, payload }));
+  return { socket, got };
+}
+const SHA = (n: number): string => String(n).repeat(64).slice(0, 64);
+
+describe('worship bridge: pairing and the events list', () => {
+  it('pairs once with a one-time code, lists the single service and connects', async () => {
+    const t = await freshApp({}, stand());
+    const { jar, churchId } = await setup(t, ['nb', 'en']);
+
+    const made = await inj(t.app, jar, 'POST', '/api/bridge/pair-code');
+    assert.equal(made.statusCode, 200);
+    const code = made.json<{ code: string }>().code;
+    assert.match(code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,8}$/);
+
+    const pair = await wire(t.app, 'POST', '/api/bridge/pair', null, { code: code.toLowerCase(), churchName: 'Betania Worship' });
+    assert.equal(pair.statusCode, 200);
+    const paired = pair.json<{ ok: boolean; pairingToken: string; svOrgId: string; svOrgName: string; expiresAt: null }>();
+    assert.deepEqual([paired.ok, paired.svOrgId, paired.svOrgName, paired.expiresAt], [true, churchId, 'Betania', null]);
+
+    // The code works once.
+    const again = await wire(t.app, 'POST', '/api/bridge/pair', null, { code, churchName: 'x' });
+    assert.deepEqual([again.statusCode, again.json<{ error: string }>().error], [400, 'code_used']);
+    const wrong = await wire(t.app, 'POST', '/api/bridge/pair', null, { code: 'ZZZZZZ', churchName: 'x' });
+    assert.deepEqual([wrong.statusCode, wrong.json()], [404, { ok: false, error: 'invalid_code' }]);
+
+    // Before the service starts the church's one event is planned; live once it runs.
+    const planned = (await wire(t.app, 'GET', '/api/bridge/events', paired.pairingToken)).json<{ events: { svEventId: string; name: string; status: string; targetLanguages: string[]; startsAt: number }[] }>();
+    assert.equal(planned.events.length, 1);
+    assert.deepEqual([planned.events[0]?.svEventId, planned.events[0]?.name, planned.events[0]?.status, planned.events[0]?.targetLanguages], [churchId, 'Betania', 'planned', ['nb', 'en']]);
+    assert.equal(typeof planned.events[0]?.startsAt, 'number');
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const live = (await wire(t.app, 'GET', '/api/bridge/events', paired.pairingToken)).json<{ events: { status: string }[] }>();
+    assert.equal(live.events[0]?.status, 'live');
+
+    const unknown = await wire(t.app, 'POST', '/api/bridge/connect', paired.pairingToken, { svEventId: 'something-else', worshipEventName: 'x' });
+    assert.deepEqual([unknown.statusCode, unknown.json<{ error: string }>().error], [404, 'unknown_event']);
+    const connect = await wire(t.app, 'POST', '/api/bridge/connect', paired.pairingToken, { svEventId: churchId, worshipEventName: 'Duminică' });
+    const grant = connect.json<Grant>();
+    assert.deepEqual([grant.ok, grant.svEventId, grant.targetLanguages], [true, churchId, ['nb', 'en']]);
+    assert.ok(grant.bridgeToken.length >= 32);
+    assert.ok(grant.expiresAt > Date.now());
+
+    const status = await wire(t.app, 'GET', '/api/bridge/status', grant.bridgeToken);
+    assert.deepEqual([status.statusCode, status.json<{ connected: boolean }>().connected], [200, true]);
+
+    // The team sees the pairing and the connection; tokens are never shown.
+    const team = await inj(t.app, jar, 'GET', '/api/team/bridge');
+    const view = team.json<{ pairings: { worshipName: string }[]; connections: { eventName: string; online: boolean }[]; online: boolean }>();
+    assert.deepEqual(view.pairings.map((p) => p.worshipName), ['Betania Worship']);
+    assert.deepEqual(view.connections.map((c) => [c.eventName, c.online]), [['Duminică', false]]);
+    assert.ok(!team.body.includes(grant.bridgeToken) && !team.body.includes(paired.pairingToken));
+
+    // Unpaired from the worship side: the pairing token stops, the open event connection stays.
+    assert.equal((await wire(t.app, 'POST', '/api/bridge/unpair', paired.pairingToken)).statusCode, 200);
+    const after = await wire(t.app, 'GET', '/api/bridge/events', paired.pairingToken);
+    assert.deepEqual([after.statusCode, after.json()], [401, { ok: false, error: 'unpaired' }]);
+    assert.equal((await wire(t.app, 'GET', '/api/bridge/status', grant.bridgeToken)).statusCode, 200);
+
+    assert.equal((await wire(t.app, 'POST', '/api/bridge/revoke', grant.bridgeToken, { bridgeToken: grant.bridgeToken })).statusCode, 200);
+    assert.equal((await wire(t.app, 'GET', '/api/bridge/status', grant.bridgeToken)).statusCode, 401);
+    await t.app.close();
+  });
+
+  it('connects one event with a typed code, and only an owner can make a pairing code', async () => {
+    const t = await freshApp({}, stand());
+    const { jar, churchId } = await setup(t, ['en']);
+    assert.equal((await inj(t.app, makeJar(), 'POST', '/api/bridge/pair-code')).statusCode, 401);
+
+    const code = (await inj(t.app, jar, 'POST', '/api/team/bridge/connect-code')).json<{ code: string }>().code;
+    // A connection code does not pair, and the other way round.
+    assert.equal((await wire(t.app, 'POST', '/api/bridge/pair', null, { code, churchName: 'x' })).statusCode, 404);
+    const exchange = await wire(t.app, 'POST', '/api/bridge/exchange', null, { code });
+    assert.equal(exchange.statusCode, 200);
+    assert.equal(exchange.json<Grant>().svEventId, churchId);
+    assert.equal((await wire(t.app, 'POST', '/api/bridge/exchange', null, { code })).json<{ error: string }>().error, 'code_used');
+    assert.equal((await wire(t.app, 'GET', '/api/bridge/events', 'not-a-token')).statusCode, 401);
+    await t.app.close();
+  });
+});
+
+describe('worship bridge: the /bridge socket', () => {
+  it('refuses a socket without a valid token and greets a valid one with bridge.ready', async () => {
+    const t = await freshApp({}, stand());
+    const { jar, churchId } = await setup(t, ['nb', 'en']);
+    const { grant } = await pairAndConnect(t, jar);
+
+    const bad = await bridgeSocket(t, 'nope');
+    const refused = await new Promise<Error>((resolve) => bad.socket.once('connect_error', resolve));
+    assert.equal(refused.message, 'unauthorized');
+    bad.socket.close();
+
+    const good = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => good.got.some((g) => g.event === 'bridge.ready'));
+    assert.deepEqual(good.got[0], { event: 'bridge.ready', payload: { svEventId: churchId, targetLanguages: ['nb', 'en'] } });
+    assert.equal(t.ctx.bridge.isConnected(churchId), true);
+
+    // A language change reaches the worship app at once.
+    await inj(t.app, jar, 'PUT', '/api/team/languages', { languages: [{ code: 'en' }, { code: 'ru' }] });
+    await waitFor(() => good.got.filter((g) => g.event === 'bridge.ready').length === 2);
+    assert.deepEqual((good.got.at(-1)?.payload as { targetLanguages: string[] }).targetLanguages, ['en', 'ru']);
+
+    // Disconnected by the team: the socket closes and the token is dead.
+    const view = (await inj(t.app, jar, 'GET', '/api/team/bridge')).json<{ connections: { id: string; online: boolean }[] }>();
+    const [open] = view.connections;
+    assert.ok(open?.online);
+    await inj(t.app, jar, 'POST', '/api/team/bridge/disconnect', { connectionId: open.id });
+    await waitFor(() => !good.socket.connected);
+    assert.equal(t.ctx.bridge.isConnected(churchId), false);
+    assert.equal((await wire(t.app, 'GET', '/api/bridge/status', grant.bridgeToken)).statusCode, 401);
+
+    // Our own websocket route still works next to Socket.IO.
+    const phone = await listener(t, t.ctx.churches.list()[0]?.slug ?? '', 'en', 'ABCD');
+    phone.ws.close();
+    await t.app.close();
+  });
+
+  it('shows the song to listeners in their language, reads it once, and sends the section to the worship app', async () => {
+    const s = stand();
+    const t = await freshApp({}, s);
+    const { jar, slug, churchId } = await setup(t, ['ro', 'nb', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const { grant } = await pairAndConnect(t, jar);
+    const en = await listener(t, slug, 'en', 'AAAA');
+    const ro = await listener(t, slug, 'ro', 'BBBB');
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+
+    const verse = { hash: SHA(1), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare\nCând privesc eu lumea' };
+    const chorus = { hash: SHA(2), title: 'Ce mare ești Tu', label: 'Refren', text: 'Atunci Îți cânt\nMântuitorul meu' };
+    worship.socket.emit('setlist.sections', [verse, chorus]);
+    await waitFor(() => t.ctx.songs.status(churchId).translated === 2);
+    // Each section is translated as text once per language (labels aside).
+    const songCalls = () => s.translator.calls.filter((c) => c.kind === 'song');
+    assert.equal(songCalls().length, 2);
+
+    worship.socket.emit('song.current', { ...verse, lang: 'ro', nextLabel: 'Refren', nextHash: chorus.hash });
+    await waitFor(() => en.received.some((m) => m.t === 'song' && m.audioUrl !== null));
+    const song = en.received.findLast((m) => m.t === 'song');
+    assert.ok(song?.t === 'song');
+    assert.equal(song.title, 'Ce mare ești Tu');
+    assert.equal(song.section, '[en] Strofa 1');
+    assert.equal(song.text, `[en] ${verse.text}`);
+    assert.equal(song.nextLabel, '[en] Refren');
+    assert.equal(song.nextLine, '[en] Atunci Îți cânt');
+    assert.equal(song.audioUrl, `/api/churches/${slug}/songs/${verse.hash}/en`);
+
+    // The voice was prepared and can be fetched by the phone.
+    const wav = await t.app.inject({ method: 'GET', url: song.audioUrl });
+    assert.equal(wav.statusCode, 200);
+    assert.equal(wav.headers['content-type'], 'audio/wav');
+    assert.equal(wav.rawPayload.subarray(0, 4).toString('latin1'), 'RIFF');
+    assert.equal((await t.app.inject({ method: 'GET', url: `/api/churches/${slug}/songs/${SHA(9)}/en` })).statusCode, 404);
+
+    // Nothing for the language the song is sung in.
+    assert.equal(ro.received.some((m) => m.t === 'song'), false);
+    assert.equal(t.ctx.songs.wav(churchId, verse.hash, 'ro'), undefined);
+
+    // The worship app's translation screens get the translated section, once, for every other language.
+    await waitFor(() => worship.got.some((g) => g.event === 'translation.final'));
+    const finals = () => worship.got.filter((g) => g.event === 'translation.final').map((g) => g.payload as { id: string; translations: Record<string, string> });
+    assert.deepEqual(finals()[0]?.translations, { nb: `[nb] ${verse.text}`, en: `[en] ${verse.text}` });
+    worship.socket.emit('song.current', { ...verse, lang: 'ro', nextLabel: 'Refren', nextHash: chorus.hash });
+
+    // The next section: cached, so no new translation call.
+    worship.socket.emit('song.current', { ...chorus, lang: 'ro' });
+    await waitFor(() => finals().length === 2);
+    assert.equal(finals()[1]?.translations['en'], `[en] ${chorus.text}`);
+    assert.equal(songCalls().length, 2);
+
+    // Someone who opens the page in the middle of the song sees it too.
+    const late = await listener(t, slug, 'nb', 'CCCC');
+    await waitFor(() => late.received.some((m) => m.t === 'song'));
+
+    worship.socket.emit('song.clear');
+    await waitFor(() => en.received.some((m) => m.t === 'song-clear'));
+    assert.equal(t.ctx.songs.status(churchId).current, null);
+
+    // When the worship app leaves, nothing of its songs is kept.
+    worship.socket.close();
+    await waitFor(() => !t.ctx.bridge.isConnected(churchId));
+    assert.equal(t.ctx.songs.status(churchId).sections, 0);
+    for (const c of [en, ro, late]) c.ws.close();
+    await t.app.close();
+  });
+
+  it('sends the live speech translation as partial and final text, and counts as a consumer of every language', async () => {
+    const s = stand();
+    const t = await freshApp({}, s);
+    const { jar, churchId } = await setup(t, ['nb', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const { grant } = await pairAndConnect(t, jar);
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+
+    // No listener anywhere: the worship app alone keeps both languages translating.
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.length === 2);
+
+    s.transport.pushMic(new Int16Array(1600).fill(4000));
+    await s.clock.advance(200);
+    await waitFor(() => worship.got.some((g) => g.event === 'translation.final'));
+    const finals = worship.got.filter((g) => g.event === 'translation.final').map((g) => g.payload as { id: string; translations: Record<string, string> });
+    const languages = new Set(finals.flatMap((f) => Object.keys(f.translations)));
+    assert.deepEqual([...languages].sort(), ['en', 'nb']);
+    // Ids are per language, so one language's line never overwrites another's.
+    assert.equal(new Set(finals.map((f) => f.id)).size, finals.length);
+    assert.ok(finals.every((f) => typeof f.id === 'string' && Object.values(f.translations).every((text) => text.length > 0)));
+
+    // Text switched off by the team: the worship app stops being a consumer.
+    const off = await inj(t.app, jar, 'PATCH', '/api/team/bridge', { sendText: false });
+    assert.equal(off.statusCode, 200);
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.length === 0);
+    const before = worship.got.length;
+    s.transport.pushMic(new Int16Array(1600).fill(4000));
+    await s.clock.advance(200);
+    assert.equal(worship.got.length, before);
+
+    worship.socket.close();
+    await t.app.close();
+  });
+});

@@ -28,7 +28,12 @@ export class ParagraphFlow {
   #turn = '';
   /** How much of the turn has already been closed as paragraphs. */
   #closed = 0;
-  #entry = 1;
+  #entry: number;
+
+  /** `firstEntry` lets a later flow for the same language carry on numbering instead of starting over. */
+  constructor(firstEntry = 1) {
+    this.#entry = firstEntry;
+  }
 
   onFragment(fragment: string): ParagraphPiece[] {
     if (fragment.length === 0) return [];
