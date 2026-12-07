@@ -27,6 +27,8 @@
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk';
 import { firstEnv, optionalEnv } from '../../lib/env.ts';
 import { resamplePcm16 } from '../audio.ts';
+import { proxyHostPort } from '../proxy.ts';
+import { CONNECT_TIMEOUT_MS, withTimeout } from '../timeout.ts';
 import type { CostEstimate, Engine, EngineSession, EngineSupportReport, LanguageCode, LanguageSupport, SessionListener, SessionOptions, UsageStats } from '../types.ts';
 import { INPUT_SAMPLE_RATE } from '../types.ts';
 
@@ -157,24 +159,40 @@ export class AzureLiveInterpreterEngine implements Engine {
     return { usdPerHour: inputUsd + outputUsd, lines };
   }
 
-  openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
+  async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
     const key = firstEnv(this.credentialEnvVars);
     const endpoint = this.endpoint();
     if (key === undefined || endpoint === undefined) {
-      return Promise.reject(new Error(`Azure: set ${this.credentialEnvVars.join(' or ')} and ${this.endpointEnvVars.join(' or ')} (or ${this.regionEnvVars.join(' or ')})`));
+      throw new Error(`Azure: set ${this.credentialEnvVars.join(' or ')} and ${this.endpointEnvVars.join(' or ')} (or ${this.regionEnvVars.join(' or ')})`);
     }
     const voice = this.#options.voices?.[options.target] ?? AZURE_DEFAULT_VOICES[options.target] ?? optionalEnv(`AZURE_VOICE_${options.target.toUpperCase()}`);
-    if (voice === undefined) return Promise.reject(new Error(`Azure: no voice configured for target ${options.target}`));
+    if (voice === undefined) throw new Error(`Azure: no voice configured for target ${options.target}`);
 
     const config = sdk.SpeechTranslationConfig.fromEndpoint(new URL(endpoint), key);
     config.addTargetLanguage(options.target);
     config.voiceName = voice;
+    // Route the Speech SDK's WebSocket through this environment's outbound proxy
+    // (if one is configured); the SDK does not read HTTPS_PROXY on its own.
+    const proxy = proxyHostPort();
+    if (proxy !== undefined) {
+      config.setProxy(proxy.host, proxy.port);
+      listener({ type: 'note', text: 'routing the Speech WebSocket through the configured HTTPS proxy' });
+    }
     const autoDetect = sdk.AutoDetectSourceLanguageConfig.fromOpenRange();
     const push = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(INPUT_SAMPLE_RATE, 16, 1));
     const audioConfig = sdk.AudioConfig.fromStreamInput(push);
     const recognizer = sdk.TranslationRecognizer.FromConfig(config, autoDetect, audioConfig);
 
-    const state = { stopped: false, restarts: 0, stoppedResolvers: [] as (() => void)[], formatNoted: false, lastLanguage: '' };
+    const state = {
+      stopped: false,
+      connected: false,
+      restarts: 0,
+      stoppedResolvers: [] as (() => void)[],
+      formatNoted: false,
+      lastLanguage: '',
+      lastCancel: undefined as string | undefined,
+      rejectConnect: undefined as ((err: Error) => void) | undefined,
+    };
 
     const emitAudio = (raw: ArrayBuffer): void => {
       let pcm: Buffer = Buffer.from(raw);
@@ -223,8 +241,15 @@ export class AzureLiveInterpreterEngine implements Engine {
     recognizer.canceled = (_s, e) => {
       if (e.reason === sdk.CancellationReason.Error) {
         const message = `canceled: code=${String(e.errorCode)} ${e.errorDetails}`;
+        state.lastCancel = message;
         listener({ type: 'error', message });
         listener({ type: 'drop', reason: message });
+        // A cancellation before the first successful connect is a connection
+        // failure: reject the handshake so the connect timeout need not elapse.
+        if (!state.connected) {
+          state.rejectConnect?.(new Error(`Azure: ${message}`));
+          return;
+        }
         if (!state.stopped && state.restarts < 3) {
           state.restarts++;
           recognizer.startContinuousRecognitionAsync(
@@ -282,9 +307,11 @@ export class AzureLiveInterpreterEngine implements Engine {
       },
     };
 
-    return new Promise<EngineSession>((resolve, reject) => {
+    const connectPromise = new Promise<EngineSession>((resolve, reject) => {
+      state.rejectConnect = reject;
       recognizer.startContinuousRecognitionAsync(
         () => {
+          state.connected = true;
           resolve(session);
         },
         (err) => {
@@ -292,5 +319,19 @@ export class AzureLiveInterpreterEngine implements Engine {
         },
       );
     });
+    try {
+      return await withTimeout(
+        connectPromise,
+        CONNECT_TIMEOUT_MS,
+        () =>
+          new Error(
+            `Azure: did not connect within ${String(CONNECT_TIMEOUT_MS / 1000)}s` +
+              (state.lastCancel !== undefined ? ` (${state.lastCancel})` : ' — no sessionStarted and no cancellation (check the proxy, region/endpoint and key)'),
+          ),
+      );
+    } catch (err) {
+      void session.close().catch(() => undefined);
+      throw err;
+    }
   }
 }

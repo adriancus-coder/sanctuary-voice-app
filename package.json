@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
+    "https-proxy-agent": "^7.0.6",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
   }
 }

@@ -20,6 +20,8 @@
  */
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session, type UsageMetadata } from '@google/genai';
 import { firstEnv } from '../../lib/env.ts';
+import { routeGlobalAgentThroughProxy } from '../proxy.ts';
+import { CONNECT_TIMEOUT_MS, withTimeout } from '../timeout.ts';
 import type { CostEstimate, Engine, EngineSession, EngineSupportReport, LanguageCode, LanguageSupport, SessionListener, SessionOptions, TokenUsage, UsageStats } from '../types.ts';
 
 export const GEMINI_MODEL = 'gemini-4-live-translate';
@@ -119,6 +121,10 @@ export class GeminiLiveTranslateEngine implements Engine {
   async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
     const apiKey = firstEnv(this.credentialEnvVars);
     if (apiKey === undefined) throw new Error(`Gemini: set ${this.credentialEnvVars.join(' or ')}`);
+    // Point the Live WebSocket at this environment's outbound proxy, if one is
+    // configured: the SDK's ws client is created without an agent option, so it
+    // falls back to Node's global agent that this routes through the proxy.
+    if (routeGlobalAgentThroughProxy() !== undefined) listener({ type: 'note', text: 'routing the Live WebSocket through the configured HTTPS proxy' });
     // The Live API needs v1beta; SDK >= 3 defaults to v1.
     const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
     const engineOptions = this.#options;
@@ -127,6 +133,7 @@ export class GeminiLiveTranslateEngine implements Engine {
       session: null as Session | null,
       connecting: null as Promise<Session> | null,
       resumptionHandle: undefined as string | undefined,
+      connected: false,
       ended: false,
       closedByUs: false,
       lastMessageAt: performance.now(),
@@ -134,6 +141,9 @@ export class GeminiLiveTranslateEngine implements Engine {
       outputTurn: '',
       inputTurn: '',
       reconnects: 0,
+      lastCloseCode: undefined as number | undefined,
+      lastCloseReason: undefined as string | undefined,
+      lastError: undefined as string | undefined,
     };
 
     const handleMessage = (message: LiveServerMessage): void => {
@@ -198,12 +208,17 @@ export class GeminiLiveTranslateEngine implements Engine {
           },
           onmessage: handleMessage,
           onerror: (e: unknown) => {
+            state.lastError = describeError(e);
             listener({ type: 'error', message: describeError(e) });
           },
           onclose: (e) => {
+            state.lastCloseCode = e.code;
+            state.lastCloseReason = e.reason;
             if (state.closedByUs) return;
             listener({ type: 'drop', reason: `closed by server (${String(e.code)} ${e.reason || 'no reason'})` });
-            if (!state.ended) void reconnect('close');
+            // Reconnect only once the first connection has succeeded; a close
+            // during the initial handshake is surfaced to the connect timeout.
+            if (state.connected && !state.ended) void reconnect('close');
           },
         },
       });
@@ -238,9 +253,39 @@ export class GeminiLiveTranslateEngine implements Engine {
       session.sendRealtimeInput({ audio: { data: chunk.toString('base64'), mimeType: 'audio/pcm;rate=16000' } });
     };
 
-    state.connecting = connect();
-    state.session = await state.connecting;
-    state.connecting = null;
+    const connecting = connect();
+    state.connecting = connecting;
+    try {
+      state.session = await withTimeout(
+        connecting,
+        CONNECT_TIMEOUT_MS,
+        () =>
+          new Error(
+            `Gemini: WebSocket did not open within ${String(CONNECT_TIMEOUT_MS / 1000)}s` +
+              (state.lastCloseCode !== undefined
+                ? ` (last close ${String(state.lastCloseCode)} ${state.lastCloseReason ?? ''})`
+                : state.lastError !== undefined
+                  ? ` (last error: ${state.lastError})`
+                  : ' — no open and no error (check the proxy and the API key)'),
+          ),
+      );
+    } catch (err) {
+      state.ended = true;
+      void connecting.then(
+        (s) => {
+          try {
+            s.close();
+          } catch {
+            /* ignore */
+          }
+        },
+        () => undefined,
+      );
+      throw err;
+    } finally {
+      state.connecting = null;
+    }
+    state.connected = true;
 
     return {
       outputSampleRate: OUTPUT_SAMPLE_RATE,
