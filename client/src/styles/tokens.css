@@ -1,0 +1,137 @@
+/*
+ * Sanctuary Voice design tokens — the single source of the brief's authoritative
+ * visual language. Colour is split into two worlds, selected by a `data-theme`
+ * on any ancestor (usually <html>, but the style guide nests both):
+ *
+ *   dark  — listener and line-out screens. The screen stays on in the room, so
+ *           the surface is deep indigo and the content glows rather than shouts.
+ *   light — team screens (operator, sign-in, settings): a calm working surface.
+ *
+ * Non-colour tokens (type scale, spacing, radii, motion) are shared. Components
+ * reference the semantic tokens (--sv-bg, --sv-accent, ...) and never the raw
+ * hexes, so a screen is themed purely by its data-theme.
+ */
+
+:root {
+  /* Type — Golos Text carries the interface; Literata is the reading voice for
+     translated text that is meant to be read (and read aloud). Self-hosted. */
+  --sv-font-ui: 'Golos Text Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sv-font-read: 'Literata Variable', Georgia, 'Times New Roman', serif;
+
+  /* A quiet modular scale (~1.2). Display is capped so a heading never dominates
+     a phone held at arm's length. */
+  --sv-text-xs: 0.78rem;
+  --sv-text-sm: 0.875rem;
+  --sv-text-base: 1rem;
+  --sv-text-md: 1.125rem;
+  --sv-text-lg: 1.35rem;
+  --sv-text-xl: 1.65rem;
+  --sv-text-2xl: 2.1rem;
+  --sv-text-3xl: 2.75rem;
+  --sv-text-display: 3.75rem;
+
+  --sv-weight-regular: 400;
+  --sv-weight-medium: 520;
+  --sv-weight-semibold: 600;
+  --sv-weight-bold: 700;
+
+  --sv-leading-tight: 1.15;
+  --sv-leading-snug: 1.3;
+  --sv-leading-normal: 1.5;
+  --sv-leading-read: 1.65; /* serif reading text gets more air */
+
+  --sv-tracking-tight: -0.02em;
+  --sv-tracking-normal: 0;
+
+  /* Spacing — an 8px rhythm with a couple of half-steps for tight groups. */
+  --sv-space-1: 0.25rem;
+  --sv-space-2: 0.5rem;
+  --sv-space-3: 0.75rem;
+  --sv-space-4: 1rem;
+  --sv-space-5: 1.5rem;
+  --sv-space-6: 2rem;
+  --sv-space-7: 2.5rem;
+  --sv-space-8: 3.5rem;
+
+  /* Radii — cards and buttons 16–20, pills 22 (from the brief). */
+  --sv-radius-sm: 12px;
+  --sv-radius: 18px;
+  --sv-radius-lg: 20px;
+  --sv-radius-pill: 22px;
+  --sv-radius-round: 999px;
+
+  /* The smallest a tappable control may be. */
+  --sv-touch: 44px;
+
+  /* Motion — one exponential ease-out, honoured or disabled by preference. */
+  --sv-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sv-dur-fast: 120ms;
+  --sv-dur: 220ms;
+  --sv-dur-slow: 420ms;
+
+  /* The accent is constant across both worlds — the one amber the whole product
+     speaks with — as is the ink that sits on it. */
+  --sv-accent: #f5b83d;
+  --sv-accent-strong: #e0a62c;
+  --sv-on-accent: #15193a;
+
+  color-scheme: light dark;
+}
+
+/* ---- Dark world: listener and line-out ---------------------------------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --sv-bg: #15193a;
+  --sv-surface: #1f2550; /* raised */
+  --sv-surface-2: #2c3368; /* track */
+  --sv-text: #ffffff;
+  --sv-text-muted: #a9afd6;
+  --sv-off: #565c8a; /* switched-off control */
+
+  --sv-border: #2c3368;
+  --sv-border-strong: #3a4280;
+  --sv-field: #1a1f45;
+
+  --sv-ok: #6ee7b7;
+  --sv-problem: #ffb4ab;
+  --sv-problem-tint: #3a2140;
+  --sv-warning: #ffd27a;
+
+  --sv-focus: #ffd27a;
+  --sv-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+  --sv-shadow-sm: 0 4px 14px -8px rgba(0, 0, 0, 0.55);
+
+  --sv-selection-bg: rgba(245, 184, 61, 0.35);
+  --sv-selection-fg: #ffffff;
+  --sv-scroll-thumb: #3a4280;
+  --sv-scroll-track: #1a1f45;
+}
+
+/* ---- Light world: team screens ------------------------------------------ */
+[data-theme='light'] {
+  color-scheme: light;
+  --sv-bg: #f3f4f8; /* ground */
+  --sv-surface: #ffffff; /* surface */
+  --sv-surface-2: #eef0f6; /* a quiet track on the light ground */
+  --sv-text: #15193a; /* ink */
+  --sv-text-muted: #565c7a;
+  --sv-off: #a6abc4;
+
+  --sv-border: #e3e6f0;
+  --sv-border-strong: #c5c9dc;
+  --sv-field: #ffffff;
+
+  --sv-ok: #1f7a5c;
+  --sv-problem: #b3362b;
+  --sv-problem-tint: #fbedeb;
+  --sv-warning: #8a5a00;
+
+  --sv-focus: #15193a;
+  --sv-shadow: 0 18px 40px -24px rgba(21, 25, 58, 0.35);
+  --sv-shadow-sm: 0 6px 16px -12px rgba(21, 25, 58, 0.3);
+
+  --sv-selection-bg: rgba(245, 184, 61, 0.4);
+  --sv-selection-fg: #15193a;
+  --sv-scroll-thumb: #c5c9dc;
+  --sv-scroll-track: #eef0f6;
+}

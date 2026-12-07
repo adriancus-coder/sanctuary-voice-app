@@ -1,0 +1,358 @@
+/* Base component styles. Every value comes from a token; nothing is themed here
+   directly, so a component is dark or light purely by its data-theme ancestor. */
+
+/* ---- Button ------------------------------------------------------------- */
+.sv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sv-space-2);
+  min-height: var(--sv-touch);
+  padding: 0 var(--sv-space-5);
+  border: 1px solid transparent;
+  border-radius: var(--sv-radius);
+  font-weight: var(--sv-weight-semibold);
+  font-size: var(--sv-text-base);
+  letter-spacing: var(--sv-tracking-tight);
+  cursor: pointer;
+  transition:
+    transform var(--sv-dur-fast) var(--sv-ease),
+    background-color var(--sv-dur-fast) var(--sv-ease),
+    border-color var(--sv-dur-fast) var(--sv-ease);
+}
+.sv-btn:active {
+  transform: translateY(1px) scale(0.99);
+}
+.sv-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.sv-btn--block {
+  display: flex;
+  width: 100%;
+}
+.sv-btn--lg {
+  min-height: 60px;
+  padding: 0 var(--sv-space-6);
+  font-size: var(--sv-text-md);
+}
+.sv-btn--primary {
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  box-shadow: var(--sv-shadow-sm);
+}
+.sv-btn--primary:hover:not(:disabled) {
+  background: var(--sv-accent-strong);
+}
+.sv-btn--secondary {
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  border-color: var(--sv-border-strong);
+}
+.sv-btn--secondary:hover:not(:disabled) {
+  background: var(--sv-surface-2);
+}
+.sv-btn--outline {
+  background: transparent;
+  color: var(--sv-text);
+  border-color: var(--sv-border-strong);
+}
+.sv-btn--outline:hover:not(:disabled) {
+  background: var(--sv-surface-2);
+}
+.sv-btn--danger {
+  background: transparent;
+  color: var(--sv-problem);
+  border-color: var(--sv-problem);
+}
+.sv-btn--danger:hover:not(:disabled) {
+  background: var(--sv-problem-tint);
+}
+.sv-btn--ghost {
+  background: transparent;
+  color: var(--sv-text-muted);
+}
+.sv-btn--ghost:hover:not(:disabled) {
+  color: var(--sv-text);
+  background: var(--sv-surface-2);
+}
+
+/* ---- Round play/pause (the 96px listener control) ----------------------- */
+.sv-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--sv-radius-round);
+  border: none;
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  cursor: pointer;
+  box-shadow: var(--sv-shadow);
+  transition:
+    transform var(--sv-dur) var(--sv-ease),
+    background-color var(--sv-dur-fast) var(--sv-ease);
+}
+.sv-round:hover {
+  background: var(--sv-accent-strong);
+}
+.sv-round:active {
+  transform: scale(0.95);
+}
+
+/* ---- Card --------------------------------------------------------------- */
+.sv-card {
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-lg);
+  padding: var(--sv-space-5);
+  box-shadow: var(--sv-shadow-sm);
+}
+.sv-card__title {
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+  margin-bottom: var(--sv-space-4);
+  color: var(--sv-text);
+}
+
+/* ---- Pill --------------------------------------------------------------- */
+.sv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  min-height: 40px;
+  padding: 0 var(--sv-space-4);
+  border-radius: var(--sv-radius-pill);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font-weight: var(--sv-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--sv-dur-fast) var(--sv-ease);
+}
+.sv-pill:hover {
+  background: var(--sv-surface);
+}
+.sv-pill.is-active {
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  border-color: transparent;
+}
+
+/* ---- Switch ------------------------------------------------------------- */
+.sv-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-4);
+  min-height: var(--sv-touch);
+  cursor: pointer;
+}
+.sv-switch.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sv-switch__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sv-switch__label {
+  font-weight: var(--sv-weight-medium);
+}
+.sv-switch__hint {
+  font-size: var(--sv-text-sm);
+  color: var(--sv-text-muted);
+}
+.sv-switch__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.sv-switch__track {
+  flex: none;
+  width: 52px;
+  height: 32px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-off);
+  padding: 3px;
+  transition: background-color var(--sv-dur) var(--sv-ease);
+}
+.sv-switch__knob {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--sv-radius-round);
+  background: #fff;
+  transition: transform var(--sv-dur) var(--sv-ease);
+}
+.sv-switch__input:checked ~ .sv-switch__track {
+  background: var(--sv-accent);
+}
+.sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob {
+  transform: translateX(20px);
+}
+.sv-switch__input:focus-visible ~ .sv-switch__track {
+  outline: 3px solid var(--sv-focus);
+  outline-offset: 2px;
+}
+
+/* ---- Text field --------------------------------------------------------- */
+.sv-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.sv-field__label {
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-medium);
+  color: var(--sv-text-muted);
+}
+.sv-field__input {
+  min-height: var(--sv-touch);
+  padding: 0 var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-field);
+  color: var(--sv-text);
+  transition: border-color var(--sv-dur-fast) var(--sv-ease);
+}
+.sv-field__input::placeholder {
+  color: var(--sv-off);
+}
+.sv-field__input:hover {
+  border-color: var(--sv-text-muted);
+}
+.sv-field.has-error .sv-field__input {
+  border-color: var(--sv-problem);
+}
+.sv-field__hint {
+  font-size: var(--sv-text-sm);
+  color: var(--sv-text-muted);
+}
+.sv-field__error {
+  font-size: var(--sv-text-sm);
+  color: var(--sv-problem);
+}
+
+/* ---- Level meter -------------------------------------------------------- */
+.sv-meter {
+  width: 100%;
+  height: 12px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-surface-2);
+  overflow: hidden;
+}
+.sv-meter__fill {
+  height: 100%;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-accent);
+  transition: width 90ms linear;
+}
+.sv-meter--ok .sv-meter__fill {
+  background: var(--sv-ok);
+}
+
+/* ---- Voice bars --------------------------------------------------------- */
+.sv-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 56px;
+}
+.sv-bars--sm {
+  height: 28px;
+  gap: 3px;
+}
+.sv-bars--lg {
+  height: 88px;
+  gap: 7px;
+}
+.sv-bars__bar {
+  display: block;
+  width: 7px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-accent);
+  height: 30%;
+  transform-origin: center;
+  transition:
+    height var(--sv-dur) var(--sv-ease),
+    background-color var(--sv-dur) var(--sv-ease);
+}
+.sv-bars--sm .sv-bars__bar {
+  width: 4px;
+}
+.sv-bars--lg .sv-bars__bar {
+  width: 9px;
+}
+.sv-bars.is-paused .sv-bars__bar {
+  height: 14%;
+  background: var(--sv-off);
+}
+.sv-bars.is-active .sv-bars__bar {
+  animation: sv-bar 900ms var(--sv-ease) infinite alternate;
+  animation-delay: calc(var(--i) * -140ms);
+}
+@keyframes sv-bar {
+  0% {
+    height: 18%;
+  }
+  100% {
+    height: 92%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No movement: active bars hold a steady amber mid-height instead. */
+  .sv-bars.is-active .sv-bars__bar {
+    animation: none;
+    height: 55%;
+  }
+}
+
+/* ---- Banner ------------------------------------------------------------- */
+.sv-banner {
+  display: flex;
+  gap: var(--sv-space-3);
+  padding: var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-border);
+  background: var(--sv-surface);
+}
+.sv-banner__icon {
+  flex: none;
+  display: inline-flex;
+}
+.sv-banner__title {
+  font-weight: var(--sv-weight-semibold);
+}
+.sv-banner__text {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  margin-top: 2px;
+}
+.sv-banner--accent {
+  border-color: var(--sv-accent);
+  background: color-mix(in srgb, var(--sv-accent) 12%, var(--sv-surface));
+}
+.sv-banner--accent .sv-banner__icon {
+  color: var(--sv-accent-strong);
+}
+.sv-banner--ok {
+  border-color: var(--sv-ok);
+}
+.sv-banner--ok .sv-banner__icon {
+  color: var(--sv-ok);
+}
+.sv-banner--problem {
+  border-color: var(--sv-problem);
+  background: var(--sv-problem-tint);
+}
+.sv-banner--problem .sv-banner__icon {
+  color: var(--sv-problem);
+}
+.sv-banner--warning .sv-banner__icon {
+  color: var(--sv-warning);
+}

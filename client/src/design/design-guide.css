@@ -1,0 +1,134 @@
+/* Layout for the design-system style guide only (not shipped to app screens). */
+.dg {
+  min-height: 100dvh;
+  background: #0f1230;
+}
+.dg-intro {
+  padding: var(--sv-space-7) var(--sv-space-6);
+  background: var(--sv-bg);
+  color: var(--sv-text);
+}
+.dg-intro h1 {
+  font-size: var(--sv-text-2xl);
+}
+.dg-intro p {
+  max-width: 65ch;
+  margin-top: var(--sv-space-3);
+  color: var(--sv-text-muted);
+}
+.dg-intro code,
+.dg-swatch code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+}
+.dg-worlds {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+@media (min-width: 960px) {
+  .dg-worlds {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.dg-world {
+  background: var(--sv-bg);
+  color: var(--sv-text);
+  padding: var(--sv-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-6);
+}
+.dg-world__head h2 {
+  font-size: var(--sv-text-xl);
+}
+.dg-world__head p {
+  color: var(--sv-text-muted);
+  margin-top: var(--sv-space-1);
+}
+.dg-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+}
+.dg-label {
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+  color: var(--sv-text-muted);
+  padding-bottom: var(--sv-space-2);
+  border-bottom: 1px solid var(--sv-border);
+}
+.dg-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--sv-space-3);
+}
+.dg-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.dg-swatch__chip {
+  height: 56px;
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+.dg-swatch__meta {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--sv-text-xs);
+  color: var(--sv-text-muted);
+}
+.dg-display {
+  font-size: var(--sv-text-3xl);
+  font-weight: var(--sv-weight-bold);
+  letter-spacing: var(--sv-tracking-tight);
+}
+.dg-heading {
+  font-size: var(--sv-text-xl);
+  font-weight: var(--sv-weight-semibold);
+}
+.dg-read {
+  font-size: var(--sv-text-md);
+  max-width: 60ch;
+}
+.dg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-3);
+  align-items: center;
+}
+.dg-row--mid {
+  align-items: center;
+}
+.dg-stack {
+  display: flex;
+  gap: var(--sv-space-3);
+  flex-wrap: wrap;
+}
+.dg-stack--wide {
+  flex-direction: column;
+  max-width: 420px;
+}
+.dg-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sv-space-4);
+}
+.dg-muted {
+  color: var(--sv-text-muted);
+  margin-bottom: var(--sv-space-3);
+}
+.dg-meterrow {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  color: var(--sv-text-muted);
+}
+.dg-meterrow .sv-meter {
+  flex: 1;
+}

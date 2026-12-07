@@ -21,5 +21,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "eslint.config.js"]
+  "include": ["src/**/*.ts", "eslint.config.js", "vite.config.ts"],
+  "exclude": ["client", "node_modules"]
 }

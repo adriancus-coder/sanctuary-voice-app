@@ -1,0 +1,129 @@
+/*
+ * Base element styles and the browser surfaces a design system usually forgets:
+ * selection, caret, scrollbars, focus ring, tap highlight. They are themed from
+ * the palette so no part of the page ships a browser default.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--sv-font-ui);
+  font-size: var(--sv-text-base);
+  line-height: var(--sv-leading-normal);
+  font-weight: var(--sv-weight-regular);
+  color: var(--sv-text);
+  background: var(--sv-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-synthesis-weight: none;
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+  letter-spacing: var(--sv-tracking-tight);
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+/* Icons are drawn stroke icons; keep SVGs crisp and inheriting currentColor. */
+svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* ---- Browser surfaces, themed ------------------------------------------- */
+::selection {
+  background: var(--sv-selection-bg);
+  color: var(--sv-selection-fg);
+}
+
+:root {
+  caret-color: var(--sv-accent);
+  accent-color: var(--sv-accent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sv-scroll-thumb) var(--sv-scroll-track);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--sv-scroll-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--sv-scroll-thumb);
+  border-radius: var(--sv-radius-round);
+  border: 2px solid var(--sv-scroll-track);
+}
+
+/* A single, visible, keyboard-only focus ring — never removed, never default. */
+:focus-visible {
+  outline: 3px solid var(--sv-focus);
+  outline-offset: 2px;
+  border-radius: var(--sv-radius-sm);
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Remove the grey mobile tap flash; our controls show their own press state. */
+button,
+a,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Reduced motion: honour the preference everywhere, with no exceptions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Translated text that is meant to be read uses the serif reading voice. */
+.sv-read {
+  font-family: var(--sv-font-read);
+  line-height: var(--sv-leading-read);
+}
