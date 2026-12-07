@@ -59,13 +59,13 @@ export interface ListenerInfo {
 export type ServerMessage =
   | { readonly t: 'hello'; readonly deviceCode: string; readonly language: string | null }
   | { readonly t: 'state'; readonly service: ServiceSnapshot }
-  | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean }
-  | { readonly t: 'source-text'; readonly text: string; readonly final: boolean }
+  | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean; readonly entry: number }
+  | { readonly t: 'source-text'; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
   | { readonly t: 'signal-cancel'; readonly id: string }
   | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
-  | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
+  | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null }
   | { readonly t: 'song-clear' }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   | { readonly t: 'pong'; readonly c: number; readonly s: number }

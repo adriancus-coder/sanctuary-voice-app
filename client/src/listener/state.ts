@@ -13,6 +13,42 @@ export interface SongView {
   readonly section: string;
   readonly text: string;
   readonly nextLabel: string | null;
+  /** The first line of the section that follows, already in this language. */
+  readonly nextLine: string | null;
+}
+
+/** A finished paragraph of text. */
+export interface Paragraph {
+  readonly entry: number;
+  readonly text: string;
+}
+/** The paragraph being spoken right now; everything from `freshFrom` on has only just arrived. */
+export interface Progress {
+  readonly entry: number;
+  readonly text: string;
+  readonly freshFrom: number;
+}
+export interface TextFlow {
+  readonly paragraphs: readonly Paragraph[];
+  readonly progress: Progress | null;
+}
+export const EMPTY_FLOW: TextFlow = { paragraphs: [], progress: null };
+/** How many finished paragraphs a phone keeps on screen. */
+const KEEP_PARAGRAPHS = 40;
+
+/** Adds one piece from the server to a flow of text. */
+export function addToFlow(flow: TextFlow, piece: { text: string; final: boolean; entry: number }): TextFlow {
+  if (piece.final) {
+    const others = flow.paragraphs.filter((p) => p.entry !== piece.entry);
+    const paragraphs = [...others, { entry: piece.entry, text: piece.text }].slice(-KEEP_PARAGRAPHS);
+    return { paragraphs, progress: flow.progress !== null && flow.progress.entry <= piece.entry ? null : flow.progress };
+  }
+  const before = flow.progress !== null && flow.progress.entry === piece.entry ? flow.progress : null;
+  const grew = before !== null && piece.text.length > before.text.length;
+  return {
+    paragraphs: flow.paragraphs,
+    progress: { entry: piece.entry, text: piece.text, freshFrom: before === null ? 0 : grew ? before.text.length : before.freshFrom },
+  };
 }
 export interface SignalBanner {
   readonly id: string;
@@ -36,8 +72,11 @@ export const awaitingTap = signal(false);
 
 export const showText = signal(false);
 export const songVoice = signal(true);
-export const transcript = signal<string>('');
-export const sourceText = signal<string>('');
+/** Reading text size, in steps around the default (0). */
+export const textSize = signal(0);
+export const transcript = signal<TextFlow>(EMPTY_FLOW);
+/** The speaker's own words, shown when they speak this phone's language. */
+export const sourceFlow = signal<TextFlow>(EMPTY_FLOW);
 export const song = signal<SongView | null>(null);
 
 export const banner = signal<SignalBanner | null>(null);

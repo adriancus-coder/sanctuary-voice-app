@@ -54,6 +54,15 @@ export interface RegistryOptions {
   readonly frameMs?: number;
 }
 
+/** What a follower of the live services is told. Every callback is optional. */
+export interface LiveTap {
+  onStarted?(churchId: string): void;
+  onStopped?(churchId: string): void;
+  onState?(churchId: string, snapshot: ServiceSnapshot): void;
+  onText?(churchId: string, e: { language: string; text: string; final: boolean; entry: number }): void;
+  onSourceText?(churchId: string, e: { text: string; final: boolean; entry: number }): void;
+}
+
 interface Entry {
   readonly service: LiveService;
   stopPump: () => void;
@@ -73,6 +82,7 @@ export class LiveServiceRegistry {
   readonly #sourceCandidates: readonly string[];
   readonly #frameMs: number;
   readonly #entries = new Map<string, Entry>();
+  readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
   readonly #starting = new Map<string, Promise<void>>();
 
@@ -85,6 +95,11 @@ export class LiveServiceRegistry {
     this.#scheduler = options.scheduler ?? intervalScheduler;
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
+  }
+
+  /** Lets another part of the server (the worship bridge) follow every church's live service. */
+  tap(tap: LiveTap): void {
+    this.#taps.push(tap);
   }
 
   isRunning(churchId: string): boolean {
@@ -128,12 +143,15 @@ export class LiveServiceRegistry {
       events: {
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);
+          for (const tap of this.#taps) tap.onState?.(churchId, snapshot);
         },
         onText: (e) => {
-          this.#hub.sendText(churchId, e.language, e.text, e.final);
+          this.#hub.sendText(churchId, e.language, e.text, e.final, e.entry);
+          for (const tap of this.#taps) tap.onText?.(churchId, e);
         },
         onSourceText: (e) => {
-          this.#hub.sendSourceText(churchId, e.text, e.final);
+          this.#hub.sendSourceText(churchId, e.text, e.final, e.entry);
+          for (const tap of this.#taps) tap.onSourceText?.(churchId, e);
         },
         onMark: (e) => {
           this.#hub.toLanguage(churchId, e.language, { t: 'mark', seq: e.seq, atMs: e.atMs });
@@ -149,6 +167,7 @@ export class LiveServiceRegistry {
     }, this.#frameMs);
     this.#entries.set(churchId, { service, stopPump });
     this.#log.info('live service started', { churchId });
+    for (const tap of this.#taps) tap.onStarted?.(churchId);
   }
 
   async stop(churchId: string): Promise<ServiceSnapshot> {
@@ -158,6 +177,7 @@ export class LiveServiceRegistry {
     entry.stopPump();
     await entry.service.stop();
     this.#log.info('live service stopped', { churchId });
+    for (const tap of this.#taps) tap.onStopped?.(churchId);
     return stoppedSnapshot(churchId);
   }
 

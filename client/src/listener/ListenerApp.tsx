@@ -25,6 +25,9 @@ function applyBundle(b: Bundle): void {
   document.documentElement.dir = b.dir;
 }
 
+/** A sung section read aloud can take a while; past this the translation comes back up regardless. */
+const SONG_VOICE_MAX_MS = 60_000;
+
 export function ListenerApp(): JSX.Element {
   const realtime = useRef<RealtimeClient | null>(null);
   const audio = useRef<ListenerAudio | null>(null);
@@ -100,6 +103,7 @@ export function ListenerApp(): JSX.Element {
       S.deviceCode.value = prefs.code;
       S.showText.value = prefs.text;
       S.songVoice.value = prefs.songVoice;
+      S.textSize.value = prefs.textSize;
 
       const offered = new Set(info.languages.map((l) => l.code));
       const uiLang = prefs.language ?? (info.interfaceLocales.includes(phoneLanguage()) ? phoneLanguage() : 'en');
@@ -179,16 +183,20 @@ export function ListenerApp(): JSX.Element {
         S.service.value = message.service;
         break;
       case 'text':
-        if (message.language === S.language.value) S.transcript.value = message.text;
+        if (message.language === S.language.value) S.transcript.value = S.addToFlow(S.transcript.value, message);
         break;
       case 'source-text':
-        S.sourceText.value = message.text;
+        S.sourceFlow.value = S.addToFlow(S.sourceFlow.value, message);
         break;
       case 'song':
-        S.song.value = { title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel };
+        S.song.value = { title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel, nextLine: message.nextLine };
+        // The voice reads the section once, as it starts — unless the person turned that off.
+        audio.current?.stopCue();
+        if (S.songVoice.value && message.audioUrl !== null) void audio.current?.playCue(message.audioUrl, SONG_VOICE_MAX_MS);
         break;
       case 'song-clear':
         S.song.value = null;
+        audio.current?.stopCue();
         break;
       case 'signal':
         S.banner.value = { id: message.id, text: message.text };
@@ -278,6 +286,8 @@ export function ListenerApp(): JSX.Element {
     S.playing.value = false;
     S.awaitingTap.value = false;
     S.song.value = null;
+    S.transcript.value = S.EMPTY_FLOW;
+    S.sourceFlow.value = S.EMPTY_FLOW;
     S.phase.value = 'choose';
   }
 
@@ -288,6 +298,12 @@ export function ListenerApp(): JSX.Element {
   function toggleSongVoice(on: boolean): void {
     S.songVoice.value = on;
     savePrefs(slug.current, { ...loadPrefs(slug.current), songVoice: on });
+    if (!on) audio.current?.stopCue();
+  }
+  function changeTextSize(step: number): void {
+    const size = Math.max(-2, Math.min(4, S.textSize.value + step));
+    S.textSize.value = size;
+    savePrefs(slug.current, { ...loadPrefs(slug.current), textSize: size });
   }
 
   function reportProblem(): void {
@@ -350,6 +366,7 @@ export function ListenerApp(): JSX.Element {
       onChangeLanguage={changeLanguage}
       onToggleText={toggleText}
       onToggleSongVoice={toggleSongVoice}
+      onTextSize={changeTextSize}
       onProblem={reportProblem}
       onDismissMessage={dismissMessage}
     />

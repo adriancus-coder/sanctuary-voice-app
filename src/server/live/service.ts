@@ -23,6 +23,7 @@ import { AudioPacer, type PacingEvent } from './pacing.ts';
 import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
+import { ParagraphFlow } from './paragraphs.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
@@ -53,8 +54,14 @@ export interface ServiceSnapshot {
 }
 
 export interface LiveServiceEvents {
-  onText?(e: { language: string; text: string; final: boolean }): void;
-  onSourceText?(e: { text: string; final: boolean }): void;
+  /**
+   * Translated text as paragraphs. While a paragraph is being spoken, `text` is
+   * the whole paragraph so far (`final: false`); when it closes, the same
+   * `entry` number arrives once more with the finished text (`final: true`).
+   */
+  onText?(e: { language: string; text: string; final: boolean; entry: number }): void;
+  /** The speaker's own words, in the same paragraph form. */
+  onSourceText?(e: { text: string; final: boolean; entry: number }): void;
   onState?(snapshot: ServiceSnapshot): void;
   onNotice?(e: { language?: string; message: string; level: 'info' | 'warn' }): void;
   /** A timing mark: translated audio for this language was handed to the media path at `atMs`. */
@@ -100,6 +107,7 @@ interface LanguageSession {
   connected: boolean;
   muted: boolean;
   readonly latency: FirstAudioLatency;
+  readonly flow: ParagraphFlow;
   markSeq: number;
   msSinceMark: number;
 }
@@ -109,6 +117,8 @@ export class LiveService {
   readonly #sessions = new Map<string, LanguageSession>();
   readonly #source = new SourceLanguageState();
   readonly #onsets = new SpeechOnsetDetector();
+  /** The speaker's words arrive once per language session; one paragraph flow keeps a single copy. */
+  readonly #sourceFlow = new ParagraphFlow();
   #mic: MicStream | null = null;
   #running = false;
   #startedAtMs: number | null = null;
@@ -158,7 +168,7 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), markSeq: 0, msSinceMark: MARK_EVERY_MS };
+      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow(), markSeq: 0, msSinceMark: MARK_EVERY_MS };
       this.#sessions.set(language, session);
     }
     session.consumers.add(consumerId);
@@ -211,6 +221,11 @@ export class LiveService {
     }
   }
 
+  #leadSession(): LanguageSession | undefined {
+    for (const session of this.#sessions.values()) if (session.engine !== null) return session;
+    return undefined;
+  }
+
   #onEngineEvent(session: LanguageSession, event: SessionEvent): void {
     switch (event.type) {
       case 'open':
@@ -222,10 +237,16 @@ export class LiveService {
         session.pacer?.push(bufferToInt16(event.pcm));
         break;
       case 'text':
-        if (event.final || event.text.trim().length > 0) this.#o.events.onText?.({ language: session.language, text: event.text, final: event.final });
+        for (const p of event.final ? session.flow.onTurnEnd(event.text) : session.flow.onFragment(event.text)) {
+          this.#o.events.onText?.({ language: session.language, ...p });
+        }
         break;
       case 'source_text':
-        this.#o.events.onSourceText?.({ text: event.text, final: event.final });
+        // Every session transcribes the same speaker; only the first live one is listened to.
+        if (this.#leadSession() !== session) break;
+        for (const p of event.final ? this.#sourceFlow.onTurnEnd(event.text) : this.#sourceFlow.onFragment(event.text)) {
+          this.#o.events.onSourceText?.(p);
+        }
         break;
       case 'language':
         if (this.#source.setSource(event.code)) this.#recomputeMutes();

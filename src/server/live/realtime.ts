@@ -37,14 +37,14 @@ export interface ListenerInfo {
 export type ServerMessage =
   | { readonly t: 'hello'; readonly deviceCode: string; readonly language: string | null }
   | { readonly t: 'state'; readonly service: ServiceSnapshot }
-  | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean }
-  | { readonly t: 'source-text'; readonly text: string; readonly final: boolean }
+  | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean; readonly entry: number }
+  | { readonly t: 'source-text'; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
   | { readonly t: 'signal-cancel'; readonly id: string }
   /** A message from the team: typed text (already in the listener's language) or a built-in one the phone words itself. */
   | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
-  | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
+  | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null }
   | { readonly t: 'song-clear' }
   // Operator-facing (listeners ignore these):
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
@@ -112,14 +112,14 @@ export class RealtimeHub {
   }
 
   /** Translation text goes to listeners on that language, plus every operator view. */
-  sendText(churchId: string, language: string, text: string, final: boolean): void {
+  sendText(churchId: string, language: string, text: string, final: boolean, entry: number): void {
     for (const c of this.#group(churchId)) {
-      if (c.role === 'operator' || c.language === language) c.send({ t: 'text', language, text, final });
+      if (c.role === 'operator' || c.language === language) c.send({ t: 'text', language, text, final, entry });
     }
   }
 
-  sendSourceText(churchId: string, text: string, final: boolean): void {
-    for (const c of this.#group(churchId)) c.send({ t: 'source-text', text, final });
+  sendSourceText(churchId: string, text: string, final: boolean, entry: number): void {
+    for (const c of this.#group(churchId)) c.send({ t: 'source-text', text, final, entry });
   }
 
   toChurch(churchId: string, message: ServerMessage): void {

@@ -15,6 +15,7 @@ export interface ListenerAudioHandlers {
 }
 
 export class ListenerAudio {
+  #cue: HTMLAudioElement | null = null;
   readonly #audio: HTMLAudioElement;
   readonly #handlers: ListenerAudioHandlers;
   #room: Room | null = null;
@@ -143,15 +144,22 @@ export class ListenerAudio {
    * Only when the person has sound on: a cue never starts audio they paused.
    * Resolves true when the cue played to its end.
    */
-  playCue(url: string): Promise<boolean> {
+  playCue(url: string, maxMs = 8000): Promise<boolean> {
     if (!this.#wantPlaying) return Promise.resolve(false);
+    this.stopCue();
     return new Promise((resolve) => {
       const cue = new Audio(url);
+      this.#cue = cue;
       let settled = false;
       const finish = (played: boolean): void => {
         if (settled) return;
         settled = true;
-        this.setDucked(false);
+        // A newer cue may already have taken over; only the current one restores the volume.
+        if (this.#cue === cue) {
+          this.#cue = null;
+          this.setDucked(false);
+        }
+        cue.pause();
         resolve(played);
       };
       cue.addEventListener('ended', () => {
@@ -160,10 +168,10 @@ export class ListenerAudio {
       cue.addEventListener('error', () => {
         finish(false);
       });
-      // A cue is a second or two; never leave the translation lowered for longer.
+      // Never leave the translation lowered for longer than the cue can last.
       setTimeout(() => {
         finish(false);
-      }, 8000);
+      }, maxMs);
       this.setDucked(true);
       cue.play().catch(() => {
         finish(false);
@@ -171,7 +179,17 @@ export class ListenerAudio {
     });
   }
 
+  /** Cuts a cue short (a new song section, the song ended, the person paused). */
+  stopCue(): void {
+    const cue = this.#cue;
+    if (!cue) return;
+    this.#cue = null;
+    cue.pause();
+    this.setDucked(false);
+  }
+
   close(): void {
+    this.stopCue();
     this.#audio.pause();
     void this.#room?.disconnect();
     this.#room = null;

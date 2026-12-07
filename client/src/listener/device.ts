@@ -10,9 +10,11 @@ export interface DevicePrefs {
   language: string | null;
   text: boolean;
   songVoice: boolean;
+  /** Reading text size, in steps around the default. */
+  textSize: number;
 }
 
-const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, text: false, songVoice: true };
+const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, text: false, songVoice: true, textSize: 0 };
 
 function key(slug: string): string {
   return `sv.listener.${slug}`;
@@ -29,6 +31,7 @@ export function loadPrefs(slug: string): DevicePrefs {
       language: typeof parsed.language === 'string' ? parsed.language : null,
       text: parsed.text === true,
       songVoice: parsed.songVoice !== false,
+      textSize: typeof parsed.textSize === 'number' && Number.isFinite(parsed.textSize) ? Math.max(-2, Math.min(4, Math.round(parsed.textSize))) : 0,
     };
   } catch {
     return { ...DEFAULTS };

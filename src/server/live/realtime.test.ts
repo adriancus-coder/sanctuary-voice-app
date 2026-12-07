@@ -35,8 +35,8 @@ describe('RealtimeHub routing', () => {
     hub.add(ru.conn);
     hub.add(op.conn);
 
-    hub.sendText('ch1', 'en', 'Hello', false);
-    assert.deepEqual(en.msgs, [{ t: 'text', language: 'en', text: 'Hello', final: false }]);
+    hub.sendText('ch1', 'en', 'Hello', false, 1);
+    assert.deepEqual(en.msgs, [{ t: 'text', language: 'en', text: 'Hello', final: false, entry: 1 }]);
     assert.equal(ru.msgs.length, 0);
     assert.equal(op.msgs.length, 1);
   });
@@ -48,7 +48,7 @@ describe('RealtimeHub routing', () => {
     hub.add(a.conn);
     hub.add(b.conn);
 
-    hub.sendSourceText('ch1', 'salut', true);
+    hub.sendSourceText('ch1', 'salut', true, 1);
     assert.equal(a.msgs.length, 1);
     assert.equal(b.msgs.length, 1);
 

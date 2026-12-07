@@ -6,6 +6,7 @@
  * — the whole bundle is the chosen language.
  */
 import type { JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
@@ -126,6 +127,7 @@ export interface ListenProps {
   readonly onChangeLanguage: () => void;
   readonly onToggleText: (on: boolean) => void;
   readonly onToggleSongVoice: (on: boolean) => void;
+  readonly onTextSize: (step: number) => void;
   readonly onProblem: () => void;
   readonly onDismissMessage: () => void;
 }
@@ -136,6 +138,8 @@ export function Listen(props: ListenProps): JSX.Element {
   const langState = S.currentLanguageState();
   const muted = langState?.muted ?? false;
   const source = S.service.value?.source ?? null;
+
+  if (S.showText.value) return <Read {...props} running={running} playing={playing} muted={muted} />;
 
   return (
     <main class="lv lv--listen">
@@ -153,7 +157,7 @@ export function Listen(props: ListenProps): JSX.Element {
         {languageName()}
       </Pill>
 
-      {S.song.value ? <Song /> : <SpeakingArea muted={muted} source={source} playing={playing} />}
+      {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} />}
 
       {S.awaitingTap.value ? (
         <Button variant="primary" size="lg" block class="lv-taphear" onClick={props.onTapToHear}>
@@ -169,11 +173,10 @@ export function Listen(props: ListenProps): JSX.Element {
         <p class="lv-weak">{S.lowBandwidth.value ? t('lowBandwidth.on') : ''}</p>
       ) : null}
 
-      {S.showText.value ? <Transcript /> : null}
-
       <div class="lv-switches">
         <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
-        <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />
+        {/* During a song the same choice sits right under the lyrics. */}
+        {S.song.value ? null : <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />}
       </div>
 
       <p class="lv-note">{t('listen.screenStaysOn')}</p>
@@ -199,7 +202,7 @@ function SpeakingArea({ muted, source, playing }: { muted: boolean; source: stri
       {muted ? (
         <>
           <p class="lv-speakingline">{t('listen.yourLanguage')}</p>
-          {S.sourceText.value ? <p class="lv-sourcetext">{S.sourceText.value}</p> : null}
+          {latestText(S.sourceFlow.value) !== '' ? <p class="lv-sourcetext">{latestText(S.sourceFlow.value)}</p> : null}
         </>
       ) : (
         // Until the engine has recognised the speaker's language there is nothing true to say.
@@ -228,17 +231,141 @@ function sourceName(source: string | null): string {
   return found?.nativeName ?? base;
 }
 
-function Transcript(): JSX.Element {
+/** The newest text of a flow: what is being said now, else the last finished paragraph. */
+function latestText(flow: S.TextFlow): string {
+  return flow.progress?.text ?? flow.paragraphs[flow.paragraphs.length - 1]?.text ?? '';
+}
+
+/**
+ * Listen and read (SPEC screen 3): the text flows up the screen — earlier
+ * paragraphs muted, the current one white, what has only just arrived in amber —
+ * above a small player bar.
+ */
+function Read(props: ListenProps & { running: boolean; playing: boolean; muted: boolean }): JSX.Element {
+  const { playing, muted } = props;
+  const size = S.textSize.value;
   return (
-    <section class="lv-transcript" lang={S.language.value ?? undefined} dir={bundle.value?.dir ?? 'ltr'}>
-      <p class="lv-transcript__text">{S.transcript.value}</p>
-    </section>
+    <main class="lv lv--read" style={{ '--lv-read-scale': String(1 + size * 0.14) }}>
+      <header class="lv-top">
+        <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+        {props.running ? (
+          <span class="lv-live">
+            <span class="lv-live__dot" aria-hidden="true" />
+            {t('live')}
+          </span>
+        ) : null}
+      </header>
+
+      <div class="lv-readtools">
+        <Button
+          variant="ghost"
+          icon="text"
+          onClick={() => {
+            props.onToggleText(false);
+          }}
+        >
+          {t('read.hideText')}
+        </Button>
+        <div class="lv-readtools__size">
+          <button
+            type="button"
+            class="lv-sizebtn"
+            aria-label={t('read.smaller')}
+            disabled={size <= -2}
+            onClick={() => {
+              props.onTextSize(-1);
+            }}
+          >
+            <span aria-hidden="true">A</span>
+          </button>
+          <button
+            type="button"
+            class="lv-sizebtn lv-sizebtn--larger"
+            aria-label={t('read.larger')}
+            disabled={size >= 4}
+            onClick={() => {
+              props.onTextSize(1);
+            }}
+          >
+            <span aria-hidden="true">A</span>
+          </button>
+        </div>
+      </div>
+
+      {S.song.value ? (
+        <div class="lv-readarea">
+          <Song onToggleSongVoice={props.onToggleSongVoice} />
+        </div>
+      ) : (
+        <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
+      )}
+
+      <footer class="lv-playerbar">
+        <VoiceBars active={playing && !muted} size="sm" />
+        <div class="lv-playerbar__text">
+          <span class="lv-playerbar__line">{playing ? t('read.listeningIn', { language: sourceName(S.language.value) }) : t('listen.heading.off')}</span>
+          <DeviceChip />
+        </div>
+        <RoundButton
+          class="lv-playerbar__button"
+          icon={playing && !S.awaitingTap.value ? 'pause' : 'play'}
+          label={playing && !S.awaitingTap.value ? t('listen.pause') : S.awaitingTap.value ? t('audio.tapToHear') : t('listen.play')}
+          onClick={S.awaitingTap.value ? props.onTapToHear : props.onTogglePlay}
+        />
+      </footer>
+
+      <TeamMessage onDismiss={props.onDismissMessage} />
+      {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
+    </main>
   );
 }
 
-function Song(): JSX.Element {
+function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  /** Follow the newest text unless the person scrolled up to re-read something. */
+  const follow = useRef(true);
+  const progress = flow.progress;
+  const last = flow.paragraphs[flow.paragraphs.length - 1];
+
+  useEffect(() => {
+    const el = box.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [flow, S.textSize.value]);
+
+  return (
+    <div
+      class="lv-flow"
+      ref={box}
+      lang={S.language.value ?? undefined}
+      dir={bundle.value?.dir ?? 'ltr'}
+      tabIndex={0}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      }}
+    >
+      {note !== null ? <p class="lv-flow__note">{note}</p> : null}
+      {flow.paragraphs.map((p) => (
+        <p key={p.entry} class={progress === null && p === last ? 'lv-flow__p is-current' : 'lv-flow__p'}>
+          {p.text}
+        </p>
+      ))}
+      {progress !== null ? (
+        <p class="lv-flow__p is-current">
+          {progress.text.slice(0, progress.freshFrom)}
+          <span class="lv-flow__fresh">{progress.text.slice(progress.freshFrom)}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Song (SPEC screen 4): the translated section, what comes next, and whether the voice reads it. */
+function Song({ onToggleSongVoice }: { onToggleSongVoice: (on: boolean) => void }): JSX.Element {
   const s = S.song.value;
   if (!s) return <></>;
+  // "The voice reads the verses — once, at the start of the verse": a label and its explanation.
+  const [voiceLabel, voiceHint] = t('song.voiceReadsVerses').split(' — ');
   return (
     <section class="lv-song">
       <p class="lv-song__label">
@@ -246,10 +373,18 @@ function Song(): JSX.Element {
       </p>
       <h2 class="lv-song__title">{s.title}</h2>
       <p class="lv-song__section">{s.section}</p>
-      <p class="lv-song__text" lang={S.language.value ?? undefined}>
+      <p class="lv-song__text" lang={S.language.value ?? undefined} dir={bundle.value?.dir ?? 'ltr'}>
         {s.text}
       </p>
-      {s.nextLabel !== null ? <p class="lv-song__next">{t('song.next', { section: s.nextLabel })}</p> : null}
+      {s.nextLabel !== null ? (
+        <div class="lv-song__next">
+          <p>{t('song.next', { section: s.nextLabel })}</p>
+          {s.nextLine !== null ? <p class="lv-song__nextline">{s.nextLine}</p> : null}
+        </div>
+      ) : null}
+      <div class="lv-song__voice">
+        <Switch checked={S.songVoice.value} onChange={onToggleSongVoice} label={voiceLabel ?? ''} {...(voiceHint !== undefined ? { hint: voiceHint.charAt(0).toLocaleUpperCase() + voiceHint.slice(1) } : {})} />
+      </div>
     </section>
   );
 }
