@@ -1,6 +1,13 @@
 node_modules/
 dist/
 out/
+data/
+client/dist/
+coverage/
+android/app/build/
+android/.gradle/
+*.keystore
+*.jks
 .env
 .env.*
 !.env.example

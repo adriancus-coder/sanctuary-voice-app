@@ -1,0 +1,142 @@
+/**
+ * Application configuration, read from the process environment only and
+ * validated once at startup. Secrets are never read from files or hard-coded.
+ *
+ * `loadConfig` is a pure function of its `env` argument so it can be unit
+ * tested; the running server builds a frozen singleton from `process.env`.
+ *
+ * Several integrations (LiveKit, the translation engine, email) are optional at
+ * this layer: the server must boot without them so the foundation and the team
+ * screens work in development. Each one is surfaced as a `features` flag, and
+ * the feature that needs it fails loudly — never silently — when it is missing.
+ */
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+
+export type NodeEnv = 'development' | 'test' | 'production';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().min(1).default('0.0.0.0'),
+  PORT: z.coerce.number().int().min(0).max(65_535).default(8080),
+
+  /** Absolute or relative path to the SQLite file; ':memory:' for an ephemeral DB. */
+  DATABASE_PATH: z.string().min(1).default('./data/sanctuary.db'),
+
+  /**
+   * Public origin the service is reached at, e.g. https://next.sanctuaryvoice.com.
+   * Used to build listener links and QR codes and as the WebAuthn origin. In
+   * development it defaults to http://localhost:<PORT>.
+   */
+  PUBLIC_BASE_URL: z.url().optional(),
+
+  /**
+   * WebAuthn Relying Party ID. Fixed to the registrable domain so passkeys made
+   * on a test subdomain keep working in production (see Stage 2).
+   */
+  RP_ID: z.string().min(1).default('sanctuaryvoice.com'),
+
+  /** Secret used to sign cookies. A random one is generated in dev/test if unset. */
+  COOKIE_SECRET: z.string().min(16).optional(),
+
+  LIVEKIT_URL: z.string().min(1).optional(),
+  LIVEKIT_API_KEY: z.string().min(1).optional(),
+  LIVEKIT_API_SECRET: z.string().min(1).optional(),
+
+  /** The engine SDK reads GEMINI_API_KEY or GOOGLE_API_KEY (the latter wins). */
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GOOGLE_API_KEY: z.string().min(1).optional(),
+
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(1).default('Sanctuary Voice <no-reply@sanctuaryvoice.com>'),
+
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+});
+
+export type RawConfig = z.infer<typeof schema>;
+
+export interface Config {
+  readonly nodeEnv: NodeEnv;
+  readonly isProduction: boolean;
+  readonly host: string;
+  readonly port: number;
+  readonly databasePath: string;
+  readonly publicBaseUrl: string;
+  readonly rpId: string;
+  readonly cookieSecret: string;
+  readonly logLevel: RawConfig['LOG_LEVEL'];
+  readonly emailFrom: string;
+  readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
+  readonly gemini?: { readonly apiKey: string };
+  readonly resend?: { readonly apiKey: string };
+  readonly features: {
+    readonly liveAudio: boolean;
+    readonly email: boolean;
+    readonly engine: boolean;
+  };
+}
+
+/** Thrown when the environment is invalid; the message lists every problem. */
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+function randomSecret(): string {
+  // 32 bytes of randomness, hex-encoded. Only used when COOKIE_SECRET is unset
+  // in development or test; production requires an explicit value (see below).
+  return randomBytes(32).toString('hex');
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) => `  ${i.path.join('.') || '(root)'}: ${i.message}`).join('\n');
+    throw new ConfigError(`Invalid environment:\n${problems}`);
+  }
+  const c = parsed.data;
+  const isProduction = c.NODE_ENV === 'production';
+
+  const publicBaseUrl = (c.PUBLIC_BASE_URL ?? `http://localhost:${String(c.PORT)}`).replace(/\/+$/, '');
+
+  let cookieSecret = c.COOKIE_SECRET;
+  if (cookieSecret === undefined) {
+    if (isProduction) throw new ConfigError('COOKIE_SECRET is required in production (at least 16 characters).');
+    cookieSecret = randomSecret();
+  }
+
+  const livekit =
+    c.LIVEKIT_URL && c.LIVEKIT_API_KEY && c.LIVEKIT_API_SECRET
+      ? { url: c.LIVEKIT_URL, apiKey: c.LIVEKIT_API_KEY, apiSecret: c.LIVEKIT_API_SECRET }
+      : undefined;
+  if (!livekit && (c.LIVEKIT_URL ?? c.LIVEKIT_API_KEY ?? c.LIVEKIT_API_SECRET)) {
+    throw new ConfigError('LiveKit needs all of LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none.');
+  }
+
+  const geminiKey = c.GOOGLE_API_KEY ?? c.GEMINI_API_KEY;
+  const gemini = geminiKey !== undefined ? { apiKey: geminiKey } : undefined;
+  const resend = c.RESEND_API_KEY !== undefined ? { apiKey: c.RESEND_API_KEY } : undefined;
+
+  return Object.freeze({
+    nodeEnv: c.NODE_ENV,
+    isProduction,
+    host: c.HOST,
+    port: c.PORT,
+    databasePath: c.DATABASE_PATH,
+    publicBaseUrl,
+    rpId: c.RP_ID,
+    cookieSecret,
+    logLevel: c.LOG_LEVEL,
+    emailFrom: c.EMAIL_FROM,
+    ...(livekit ? { livekit } : {}),
+    ...(gemini ? { gemini } : {}),
+    ...(resend ? { resend } : {}),
+    features: Object.freeze({
+      liveAudio: livekit !== undefined,
+      email: resend !== undefined,
+      engine: gemini !== undefined,
+    }),
+  });
+}

@@ -2,7 +2,7 @@
   "name": "sanctuary-voice-next",
   "version": "0.0.1",
   "private": true,
-  "description": "Sanctuary Voice \u2014 next generation (clean rewrite). Live interpretation of church services.",
+  "description": "Sanctuary Voice — next generation (clean rewrite). Live interpretation of church services.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -16,14 +16,24 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.19.4",
     "eslint": "^10.16.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
     "@google/genai": "^3.7.0",
+    "@simplewebauthn/server": "^13.3.3",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.8",
     "https-proxy-agent": "^7.0.6",
-    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
+    "livekit-server-sdk": "^2.20.1",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "zod": "^4.6.7"
   }
 }
