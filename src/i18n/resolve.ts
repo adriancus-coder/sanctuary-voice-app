@@ -31,9 +31,23 @@ export function format(template: string, params: Record<string, string | number>
   });
 }
 
-/** The native name shown on a language's own button; falls back to the code upper-cased. */
+/**
+ * A language's name in itself, for its own button ("Norsk", "Українська"). The
+ * listener languages come from the catalog; any other from the platform's
+ * language data, capitalised the way that language capitalises; the code
+ * upper-cased is the last resort.
+ */
 export function nativeName(lang: string): string {
-  return LANGUAGE_NATIVE_NAME[lang] ?? LANGUAGE_NATIVE_NAME[lang.toLowerCase().split('-')[0] ?? ''] ?? lang.toUpperCase();
+  const base = lang.toLowerCase().split('-')[0] ?? '';
+  const known = LANGUAGE_NATIVE_NAME[lang] ?? LANGUAGE_NATIVE_NAME[base];
+  if (known !== undefined) return known;
+  try {
+    const name = new Intl.DisplayNames([base], { type: 'language' }).of(base);
+    if (name !== undefined && name.toLowerCase() !== base) return name.charAt(0).toLocaleUpperCase(base) + name.slice(1);
+  } catch {
+    /* not a language the platform knows */
+  }
+  return lang.toUpperCase();
 }
 
 /** The "Listen to the translation" line in a given language (English fallback). */

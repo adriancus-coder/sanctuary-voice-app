@@ -17,6 +17,7 @@ import { notFound } from '../errors.ts';
 import { LISTENER_LOCALES } from '../../i18n/catalog.ts';
 import { resolveBundle, nativeName, listenLine } from '../../i18n/resolve.ts';
 import { directionOf } from '../../i18n/catalog.ts';
+import { resolveTeamBundle } from '../../i18n/team-catalog.ts';
 import { isValidLanguage } from '../churches/language-code.ts';
 
 const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
@@ -39,6 +40,15 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       languages,
       interfaceLocales,
     });
+  });
+
+  // The team interface's strings (ro, en, nb; English fallback). Public: they are
+  // only labels, and the sign-in screen needs them before anyone is signed in.
+  app.get('/api/i18n/team/:lang', PUBLIC_LIMIT, (request, reply) => {
+    const lang = (request.params as { lang: string }).lang;
+    if (!isValidLanguage(lang)) throw notFound('Unknown language.');
+    void reply.header('cache-control', 'public, max-age=60');
+    return reply.send(resolveTeamBundle(lang));
   });
 
   app.get('/api/i18n/:lang', PUBLIC_LIMIT, (request, reply) => {
