@@ -9,9 +9,13 @@
  */
 import { Room, RoomEvent, Track, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
 
+export type AudioLink = 'connected' | 'reconnecting' | 'disconnected';
+
 export interface ListenerAudioHandlers {
   onPlayingChange?(playing: boolean): void;
   onError?(message: string): void;
+  /** The audio connection's own state (the room reconnects by itself; "disconnected" means it gave up). */
+  onLink?(link: AudioLink): void;
 }
 
 export class ListenerAudio {
@@ -24,6 +28,8 @@ export class ListenerAudio {
   #track: RemoteTrack | null = null;
   /** The previous reading of the receiver's counters, to turn totals into recent figures. */
   #lastStats: { delay: number; emitted: number; bytes: number } | null = null;
+  /** For the level meter: an analyser on the track being played. */
+  #meter: { context: AudioContext; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; trackId: string } | null = null;
 
   constructor(handlers: ListenerAudioHandlers = {}) {
     this.#handlers = handlers;
@@ -51,13 +57,47 @@ export class ListenerAudio {
         if (this.#wantPlaying) void this.#audio.play().catch(() => undefined);
       }
     });
+    room.on(RoomEvent.Reconnecting, () => this.#handlers.onLink?.('reconnecting'));
+    room.on(RoomEvent.Reconnected, () => this.#handlers.onLink?.('connected'));
+    room.on(RoomEvent.Disconnected, () => this.#handlers.onLink?.('disconnected'));
     try {
       await room.connect(url, token, { autoSubscribe: false });
+      this.#handlers.onLink?.('connected');
       for (const participant of room.remoteParticipants.values()) {
         for (const pub of participant.trackPublications.values()) this.#maybeSubscribe(pub);
       }
     } catch (err) {
       this.#handlers.onError?.(String(err));
+      this.#handlers.onLink?.('disconnected');
+    }
+  }
+
+  /**
+   * How loud the track is right now, 0..1 (−60 dB and below is 0, full scale is
+   * 1). For a level meter; 0 while nothing is attached.
+   */
+  level(): number {
+    const media = this.#track?.mediaStreamTrack;
+    if (!media) return 0;
+    try {
+      if (this.#meter?.trackId !== media.id) {
+        void this.#meter?.context.close().catch(() => undefined);
+        const context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 1024;
+        context.createMediaStreamSource(new MediaStream([media])).connect(analyser);
+        this.#meter = { context, analyser, samples: new Float32Array(analyser.fftSize), trackId: media.id };
+      }
+      const { context, analyser, samples } = this.#meter;
+      if (context.state === 'suspended') void context.resume().catch(() => undefined);
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const s of samples) sum += s * s;
+      const rms = Math.sqrt(sum / samples.length);
+      if (rms <= 0) return 0;
+      return Math.max(0, Math.min(1, 1 + (20 * Math.log10(rms)) / 60));
+    } catch {
+      return 0;
     }
   }
 
@@ -194,6 +234,8 @@ export class ListenerAudio {
     void this.#room?.disconnect();
     this.#room = null;
     this.#track = null;
+    void this.#meter?.context.close().catch(() => undefined);
+    this.#meter = null;
   }
 }
 

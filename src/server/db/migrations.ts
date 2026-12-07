@@ -310,6 +310,18 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 8,
+    name: 'line_out_key',
+    up: (db) => {
+      db.exec(`
+        -- The key inside the church's line-out links (the page a sound desk
+        -- opens to feed the mixer). A share link, so it is kept as it is; the
+        -- owner can replace it, which ends the old links.
+        ALTER TABLE church_settings ADD COLUMN line_out_key TEXT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

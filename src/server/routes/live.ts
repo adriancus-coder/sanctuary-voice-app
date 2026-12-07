@@ -40,6 +40,8 @@ const wsQuery = z.object({
   language: LANGUAGE.optional(),
   device: DEVICE_CODE.optional(),
   name: z.string().min(1).max(40).optional(),
+  /** The key from a line-out link; required for the line-out role. */
+  key: z.string().max(64).optional(),
 });
 
 function consumerKind(role: ConnRole): ConsumerKind | null {
@@ -122,6 +124,12 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         socket.close(1008, 'not authorised');
         return;
       }
+    }
+
+    // A line-out keeps a language translating with nobody listening, so it needs the team's link.
+    if (query.role === 'line-out' && !ctx.churchSettings.isLineOutKey(church.id, query.key)) {
+      socket.close(1008, 'not authorised');
+      return;
     }
 
     const deviceCode = query.device ?? newDeviceCode();

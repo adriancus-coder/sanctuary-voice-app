@@ -3,6 +3,7 @@
  * the buttons on the choose-language screen) and its live settings (voice preset,
  * listener limit). Both are church-scoped, like everything else.
  */
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DB } from '../db/db.ts';
 import { nowIso } from '../ids.ts';
 import { assertValidLanguage } from './language-code.ts';
@@ -103,5 +104,27 @@ export class ChurchSettingsStore {
       )
       .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, now: nowIso() });
     return next;
+  }
+
+  /** The key in this church's line-out links; made on first use. */
+  lineOutKey(churchId: string): string {
+    const row = this.#db.prepare('SELECT line_out_key FROM church_settings WHERE church_id = ?').get(churchId) as { line_out_key: string | null } | undefined;
+    return row?.line_out_key ?? this.resetLineOutKey(churchId);
+  }
+
+  /** Replaces the key: links handed out before stop working. */
+  resetLineOutKey(churchId: string): string {
+    const key = randomBytes(12).toString('base64url');
+    this.update(churchId, {}); // makes sure the settings row exists
+    this.#db.prepare('UPDATE church_settings SET line_out_key = ?, updated_at = ? WHERE church_id = ?').run(key, nowIso(), churchId);
+    return key;
+  }
+
+  /** Whether `key` opens this church's line-out. Compared without leaking where it differs. */
+  isLineOutKey(churchId: string, key: string | undefined): boolean {
+    if (key === undefined || key.length === 0) return false;
+    const expected = Buffer.from(this.lineOutKey(churchId));
+    const given = Buffer.from(key);
+    return expected.length === given.length && timingSafeEqual(expected, given);
   }
 }

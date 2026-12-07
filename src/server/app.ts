@@ -21,6 +21,7 @@ import { registerLiveRoutes } from './routes/live.ts';
 import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
 import { registerBridgeRoutes } from './routes/bridge.ts';
+import { registerLineOutRoutes } from './routes/lineout.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
@@ -55,6 +56,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
   registerBridgeRoutes(app, ctx);
+  registerLineOutRoutes(app, ctx);
 
   // The worship app's server connects with Socket.IO on this same HTTP server.
   // Every websocket upgrade passes through Fastify's router (our own websocket

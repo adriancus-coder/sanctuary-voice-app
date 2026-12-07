@@ -1,0 +1,104 @@
+/**
+ * Screen 7 — line-out (dark world). One column, read from across a sound desk:
+ * the language is the largest thing on the screen, then the level, then the
+ * three facts that answer "is it working".
+ */
+.lo {
+  min-height: 100dvh;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: var(--sv-space-6) var(--sv-space-4) var(--sv-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-6);
+}
+.lo--center {
+  justify-content: center;
+}
+.lo__label {
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+}
+.lo__language {
+  margin: var(--sv-space-1) 0 0;
+  font-size: clamp(3rem, 15vw, 5.5rem);
+  font-weight: var(--sv-weight-bold);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.lo__question {
+  margin: var(--sv-space-2) 0 0;
+  font-size: var(--sv-text-xl);
+  font-weight: var(--sv-weight-semibold);
+  line-height: 1.25;
+}
+.lo__languages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+}
+.lo__signal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+}
+.lo__signal .sv-meter {
+  height: 20px;
+}
+.lo__status {
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  min-height: 2.6em; /* two lines, so the rows below do not jump */
+}
+.lo__status.is-sending {
+  color: var(--sv-accent);
+}
+.lo__rows {
+  margin: 0;
+  background: var(--sv-surface);
+  border-radius: var(--sv-radius);
+  padding: var(--sv-space-1) var(--sv-space-4);
+}
+.lo__rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sv-space-1) var(--sv-space-4);
+  padding: var(--sv-space-3) 0;
+  border-bottom: 1px solid var(--sv-surface-2);
+}
+.lo__rows > div:last-child {
+  border-bottom: 0;
+}
+.lo__rows dt {
+  color: var(--sv-text-muted);
+}
+.lo__rows dd {
+  margin: 0;
+  font-weight: var(--sv-weight-semibold);
+  text-align: end;
+}
+.lo__hint {
+  margin: 0;
+  color: var(--sv-text-muted);
+  max-width: 60ch;
+}
+.lo__problem {
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  line-height: 1.35;
+}
+.lo__actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}

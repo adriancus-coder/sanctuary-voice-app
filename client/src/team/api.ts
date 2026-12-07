@@ -86,6 +86,10 @@ export interface BridgeView {
   readonly canVoice: boolean;
   readonly sendText: boolean;
 }
+/** The line-out links: one per event language, with its QR code. */
+export interface LineOutLinks {
+  readonly outputs: readonly { readonly code: string; readonly name: string; readonly url: string; readonly address: string; readonly svg: string }[];
+}
 export interface BridgeCode {
   readonly code: string;
   readonly expiresAt: string;
@@ -154,6 +158,8 @@ export const api = {
   bridgeConnectCode: () => call<BridgeCode>('POST', '/api/team/bridge/connect-code'),
   bridgeUnpair: (pairingId: string) => call<{ ok: boolean }>('POST', '/api/team/bridge/unpair', { pairingId }),
   bridgeDisconnect: (connectionId: string) => call<{ ok: boolean }>('POST', '/api/team/bridge/disconnect', { connectionId }),
+  lineOut: () => call<LineOutLinks>('GET', '/api/team/line-out'),
+  resetLineOut: () => call<LineOutLinks>('POST', '/api/team/line-out/reset'),
   blocked: () => call<{ blocked: string[] }>('GET', '/api/live/blocked'),
   block: (deviceCode: string, blocked: boolean) => call<{ ok: boolean; blocked: string[] }>('POST', '/api/live/block', { deviceCode, blocked }),
 };

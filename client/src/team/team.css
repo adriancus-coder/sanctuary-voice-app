@@ -1086,3 +1086,27 @@
   gap: var(--sv-space-1);
   overflow-wrap: anywhere;
 }
+
+/* ---- Line-out links ------------------------------------------------------- */
+.tm-outlink {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.tm-outqr {
+  flex: 1 1 100%;
+  width: min(15rem, 100%);
+  padding: var(--sv-space-2);
+  background: #ffffff;
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-sm);
+}
+.tm-outqr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* A link that looks like a button (opens the line-out page) carries no underline. */
+a.sv-btn {
+  text-decoration: none;
+}

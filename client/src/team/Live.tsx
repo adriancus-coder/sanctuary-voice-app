@@ -9,6 +9,7 @@ import { Button, Card, Icon, Pill, TextField } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { MicCard } from './Before.tsx';
 import { SongsCard } from './Worship.tsx';
+import { LineOutCard } from './LineOutLinks.tsx';
 import { delayOf } from './delay.ts';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
@@ -505,7 +506,7 @@ export interface LiveProps {
 
 export function Live({ account, service, roster, languages, mic }: LiveProps): JSX.Element {
   const listeners = roster.filter((p) => p.role === 'listener');
-  const outputs = roster.filter((p) => p.role === 'line-out').length;
+  const outputs = roster.filter((p) => p.role === 'line-out');
   return (
     <div class="tm-live">
       <Signals />
@@ -514,9 +515,7 @@ export function Live({ account, service, roster, languages, mic }: LiveProps): J
           <MicCard mic={mic} live speaking={service.source} />
           <LanguagesCard service={service} languages={languages} listeners={listeners} />
           <SongsCard />
-          <Card title={t('lineout.title')}>
-            <p class={outputs > 0 ? 'tm-status is-ok' : 'tm-muted'}>{outputs > 0 ? tCount('outputs', outputs) : t('lineout.none')}</p>
-          </Card>
+          <LineOutCard outputs={outputs} />
         </div>
         <ListenersCard account={account} service={service} languages={languages} listeners={listeners} />
       </div>
