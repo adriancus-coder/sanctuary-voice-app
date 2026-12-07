@@ -2,7 +2,7 @@
   "name": "sanctuary-voice-next",
   "version": "0.0.1",
   "private": true,
-  "description": "Sanctuary Voice — next generation (clean rewrite). Live interpretation of church services.",
+  "description": "Sanctuary Voice \u2014 next generation (clean rewrite). Live interpretation of church services.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "test": "node --test \"src/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "engine-test": "node src/engine-test/cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -19,5 +20,9 @@
     "eslint": "^10.16.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
   }
 }
