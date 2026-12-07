@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectSpeech, msToBytes, pcmDurationMs, pcmToWav, resamplePcm16 } from './audio.ts';
 import { FakeClock } from './fake-clock.ts';
-import { computeMetrics, mergeUsage, percentile } from './metrics.ts';
+import { computeContentLag, computeMetrics, mergeUsage, percentile } from './metrics.ts';
+import type { RecordEntry } from './recorder.ts';
 import { MockEngine } from './mock-engine.ts';
 import { runSession, scaleToHour } from './runner.ts';
 import { INPUT_SAMPLE_RATE } from './types.ts';
@@ -58,7 +59,7 @@ test('mergeUsage adds only fields that were reported', () => {
 test('computeMetrics on an empty record reports no audio', () => {
   const m = computeMetrics([], [], 10_000);
   assert.equal(m.timeToFirstAudioMs, null);
-  assert.equal(m.onsetLag, null);
+  assert.equal(m.contentLag, null);
   assert.equal(m.longestOutputGap, null);
   assert.equal(m.outputBursts, 0);
 });
@@ -82,10 +83,8 @@ test('runSession with the mock engine measures the configured lag', async () => 
   assert.equal(m.sourceUtterances, 3);
   // Each speech chunk is answered 1.5 s after it was fed, so onset lag ≈ delay.
   assert.ok(m.timeToFirstAudioMs !== null && Math.abs(m.timeToFirstAudioMs - 1500) <= 100, String(m.timeToFirstAudioMs));
-  assert.ok(m.onsetLag, 'onset lag computed');
-  assert.ok(Math.abs(m.onsetLag.medianMs - 1500) <= 100, JSON.stringify(m.onsetLag));
-  assert.ok(m.onsetLag.p95Ms <= 1600);
-  assert.equal(m.onsetLag.samples, 3);
+  // The mock emits no source transcript, so there are no anchors to pin content lag to.
+  assert.equal(m.contentLag, null);
   assert.equal(m.outputBursts, 3);
   assert.ok(Math.abs(m.outputAudioMs - 4500 * 0.8) <= 1);
   assert.ok(m.tailLagMs !== null && Math.abs(m.tailLagMs - 1500) <= 100, String(m.tailLagMs));
@@ -112,6 +111,56 @@ test('runSession counts drops and reconnects from the engine', async () => {
   const { metrics } = await clock.runUntil(runSession(engine, 'nb', pcm, { clock, chunkMs: 100 }));
   assert.equal(metrics.drops, 2);
   assert.equal(metrics.reconnects, 2);
+});
+
+const srcFrag = (wall: number, text: string): RecordEntry => ({ wall, kind: 'source_text', text, final: false });
+const txFrag = (wall: number, text: string): RecordEntry => ({ wall, kind: 'text', text, final: false });
+
+test('computeContentLag anchors on numbers and names and ignores common words', () => {
+  const entries: RecordEntry[] = [
+    srcFrag(1000, 'in the year 2026 the'),
+    txFrag(2500, 'in 2026,'), // 2026: 2500 − 1000 = 1500
+    srcFrag(5000, 'brother Nelu said'),
+    txFrag(6200, 'brother Nelu said that'), // Nelu: 6200 − 5000 = 1200
+    srcFrag(9000, 'give 100 lei'),
+    txFrag(11_000, 'give 100 lei'), // 100: 11000 − 9000 = 2000; lowercase give/lei do not anchor
+    srcFrag(13_000, 'Gehazi listened'), // never translated → no sample
+    srcFrag(30_000, '42 times'),
+    txFrag(60_000, '42 times'), // 30 s later, past the 15 s cap → dropped
+  ];
+  const lag = computeContentLag(entries);
+  assert.ok(lag, 'content lag computed');
+  assert.equal(lag.samples, 3); // 2026, Nelu, 100 — not Gehazi, not the capped 42, not give/lei
+  assert.equal(lag.medianMs, 1500); // sorted [1200, 1500, 2000]
+  assert.equal(lag.p95Ms, 2000);
+  assert.equal(computeContentLag([]), null);
+});
+
+test('computeContentLag matches a repeated token to the nearest later occurrence, each used once', () => {
+  const entries: RecordEntry[] = [
+    srcFrag(1000, 'Israel'),
+    txFrag(2000, 'Israel'), // → 1000
+    srcFrag(5000, 'Israel'),
+    txFrag(7000, 'Israel'), // → 2000 (not stolen by the first source anchor)
+  ];
+  const lag = computeContentLag(entries);
+  assert.ok(lag);
+  assert.equal(lag.samples, 2);
+  assert.equal(lag.medianMs, 1000);
+  assert.equal(lag.p95Ms, 2000);
+});
+
+test('computeContentLag honors the lead tolerance and the max-lag cap', () => {
+  const entries: RecordEntry[] = [
+    srcFrag(10_000, 'Samaria'),
+    txFrag(9500, 'Samaria'), // 500 ms early — inside the 1 s lead tolerance → kept
+    srcFrag(20_000, 'Egypt'),
+    txFrag(40_000, 'Egypt'), // 20 s late — past the default 15 s cap → dropped
+  ];
+  const lag = computeContentLag(entries);
+  assert.ok(lag);
+  assert.equal(lag.samples, 1);
+  assert.equal(lag.medianMs, -500);
 });
 
 test('scaleToHour scales measured usage to one hour of source', () => {

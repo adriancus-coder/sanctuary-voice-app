@@ -230,7 +230,7 @@ async function main(): Promise<number> {
       const dir = path.join(cli.out, engine.id, target);
       await writeSessionOutputs(dir, result);
       const m = result.metrics;
-      log(`DONE  ${engine.id} → ${target}: first audio ${formatMs(m.timeToFirstAudioMs)}, lag median ${m.onsetLag ? formatMs(m.onsetLag.medianMs) : 'n/a'}, drops ${String(m.drops)} → ${dir}`);
+      log(`DONE  ${engine.id} → ${target}: first audio ${formatMs(m.timeToFirstAudioMs)}, content lag median ${m.contentLag ? formatMs(m.contentLag.medianMs) : 'n/a'}, drops ${String(m.drops)} → ${dir}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       failures.push({ engine: engine.id, target, error: message });

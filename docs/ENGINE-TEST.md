@@ -101,10 +101,10 @@ bursts separated by ≥700 ms of no audio.
 | Metric | Definition |
 | --- | --- |
 | Time to first translated audio | first translated audio byte − start of the first source utterance |
-| Lag median / p95 | per (utterance *i*, burst *i*) pair, matched in order: burst onset − utterance onset; n = pairs |
+| Content lag median / p95 | content-anchored: for each distinctive token shared by the input and output transcripts — a number or a proper-noun-like word — the wall-clock delay from its appearance in the source transcript to its appearance in the translation. Each source anchor is matched to the nearest later translation occurrence of the same normalized token (1 s lead tolerance, 15 s cap), each used once; n = matched anchors |
 | Tail lag | end of the last translated audio − end of the last source utterance |
 | Session drops / reconnects | Gemini: server-side close or `GoAway` → reconnect with the resumption handle; Azure: `canceled` with an error → restart of continuous recognition |
-| Longest silence gap | longest pause between consecutive translated-audio chunks, with the share of the matching source window (shifted back by the median lag) in which the speaker was talking, so a pause caused by the speaker is distinguishable from one caused by the engine |
+| Longest silence gap | longest pause between consecutive translated-audio chunks, with the share of the matching source window (shifted back by the median content lag, or by time-to-first-audio when no anchors matched) in which the speaker was talking, so a pause caused by the speaker is distinguishable from one caused by the engine |
 | Language switch behaviour | timeline of detected-source-language reports mapped back to the source position, plus whether translated audio continued |
 | Cost per hour | the session's measured output scaled to one hour of source, at the list prices above |
 
@@ -132,49 +132,94 @@ four Azure sessions were rejected with HTTP 401 before any audio (see §5); with
 valid `westeurope` key this Azure-only run reached the service and all four
 targets ran cleanly (0 drops, 0 reconnects, no errors).
 
-| Engine | Target | First audio | Lag median | Lag p95 | Tail lag | Drops / reconnects | Longest output gap | Output audio | Detected source | Est. $/h |
+| Engine | Target | First audio | Content lag median | Content lag p95 | Tail lag | Drops / reconnects | Longest output gap | Output audio | Detected source | Est. $/h |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| gemini | en | 1.48 s | 1.48 s | 1005.24 s (n=2) | 20.21 s | 0 / 0 | 2.62 s (speaker talking 100%) | 1502.25 s for 1194.46 s of speech | ro@1.40 s | $2.23 |
-| gemini | nb | 1.50 s | 1075.65 s | 1393.95 s (n=3) | 20.31 s | 0 / 0 | 2.52 s (speaker talking 55%) | 1501.00 s for 1194.46 s of speech | ro@1.41 s → it@1055.47 s → ro@1056.48 s | $2.22 |
-| gemini | ro | 1.48 s | 1075.55 s | 1278.76 s (n=3) | 20.38 s | 0 / 0 | 2.41 s (speaker talking 61%) | 1501.25 s for 1194.46 s of speech | ro@1.41 s | $2.22 |
-| gemini | ru | 1.54 s | 919.97 s | 1071.02 s (n=3) | 20.40 s | 0 / 0 | 3.06 s (speaker talking 55%) | 1503.25 s for 1194.46 s of speech | ro@1.43 s | $2.23 |
-| azure | en | 4.87 s | -46.88 s | 5.95 s (n=69) | 0.71 s | 0 / 0 | 8.70 s (speaker talking 71%) | 334.54 s for 290.32 s of speech | ro@4.43 s → other@146.63 s → ro@148.49 s → other@153.64 s → ro@159.59 s → other@271.23 s → ro@275.26 s | $2.38 |
-| azure | nb | 4.98 s | -44.31 s | 5.90 s (n=69) | 1.28 s | 0 / 0 | 8.37 s (speaker talking 52%) | 379.91 s for 290.32 s of speech | ro@4.41 s → other@146.63 s → ro@148.60 s → other@153.70 s → ro@159.67 s → other@271.26 s → ro@275.31 s | $2.57 |
-| azure | ro | 4.99 s | -41.82 s | 5.85 s (n=69) | 0.54 s | 0 / 0 | 8.05 s (speaker talking 51%) | 403.87 s for 290.32 s of speech | ro@4.44 s → other@146.61 s → ro@148.53 s → other@153.77 s → ro@159.68 s → other@271.25 s → ro@275.29 s | $2.67 |
-| azure | ru | 4.93 s | -44.50 s | 5.97 s (n=69) | 0.66 s | 0 / 0 | 8.14 s (speaker talking 53%) | 425.44 s for 290.32 s of speech | ro@4.39 s → other@146.66 s → ro@148.53 s → other@153.78 s → ro@159.67 s → other@271.25 s → ro@275.30 s | $2.76 |
+| gemini | en | 1.48 s | 1.25 s | 2.30 s (n=21) | 20.21 s | 0 / 0 | 2.62 s (speaker talking 100%) | 1502.25 s (1457 s speech) for 1194.46 s of source speech | ro@1.40 s | $2.23 |
+| gemini | nb | 1.50 s | 0.41 s | 1.34 s (n=24) | 20.31 s | 0 / 0 | 2.52 s (speaker talking 57%) | 1501.00 s (1437 s speech) for 1194.46 s of source speech | ro@1.41 s → it@1055.47 s → ro@1056.48 s | $2.22 |
+| gemini | ro | 1.48 s | n/a | n/a | 20.38 s | 0 / 0 | 2.41 s (speaker talking 100%) | 1501.25 s **but silent** (peak sample 56/32767; no `outputTranscription`) | ro@1.41 s | $2.22 |
+| gemini | ru | 1.54 s | 0.34 s | 1.33 s (n=12) | 20.40 s | 0 / 0 | 3.06 s (speaker talking 66%) | 1503.25 s (1434 s speech) for 1194.46 s of source speech | ro@1.43 s | $2.23 |
+| azure | en | 4.87 s | n/a¹ | n/a¹ | 0.71 s | 0 / 0 | 8.70 s (speaker talking 71%) | 334.54 s for 290.32 s of speech | ro@4.43 s → other@146.63 s → ro@148.49 s → other@153.64 s → ro@159.59 s → other@271.23 s → ro@275.26 s | $2.38 |
+| azure | nb | 4.98 s | n/a¹ | n/a¹ | 1.28 s | 0 / 0 | 8.37 s (speaker talking 52%) | 379.91 s for 290.32 s of speech | ro@4.41 s → other@146.63 s → ro@148.60 s → other@153.70 s → ro@159.67 s → other@271.26 s → ro@275.31 s | $2.57 |
+| azure | ro | 4.99 s | n/a¹ | n/a¹ | 0.54 s | 0 / 0 | 8.05 s (speaker talking 51%) | 403.87 s for 290.32 s of speech | ro@4.44 s → other@146.61 s → ro@148.53 s → other@153.77 s → ro@159.68 s → other@271.25 s → ro@275.29 s | $2.67 |
+| azure | ru | 4.93 s | n/a¹ | n/a¹ | 0.66 s | 0 / 0 | 8.14 s (speaker talking 53%) | 425.44 s for 290.32 s of speech | ro@4.39 s → other@146.66 s → ro@148.53 s → other@153.78 s → ro@159.67 s → other@271.25 s → ro@275.30 s | $2.76 |
 
-**How to read these numbers.** The honest latency figures are **first audio**
-and **longest output gap**. Gemini started speaking **~1.5 s** after the first
-utterance on every target and never left a gap longer than **~3 s** across the
-whole 24.8-minute service, with **0 drops and 0 reconnects**.
+Gemini's two lag columns and its "speaker talking %" were recomputed from the
+recorded `events.jsonl` with the content-anchored method (commit
+`NEXT-ENGINE-LAG`); every other Gemini column is from the original run, and no
+engine was re-run.
 
-The **lag median / p95** columns are *not* latency here and must not be read as
-such. They pair the *n*-th translated-audio burst with the *n*-th source
-utterance, a "burst" being audio separated by ≥700 ms of silence. Gemini's
-output was effectively continuous — only 2–3 bursts in the entire session, which
-is why n = 2–3 — so the second and third bursts begin 15–20 minutes in and get
-paired with the second and third *utterances* from the first minute, producing
-the nonsensical ~900–1400 s "lag". For a continuous-output engine the real
-latency is first-audio (~1.5 s) and the longest gap (~2.5–3 s); the burst-to-
-utterance pairing does not apply. (The median-lag value also feeds the "speaker
-talking %" in the gap column, which is why that figure varies.)
+¹ Azure's content lag is not recomputed: the Azure-only run was a separate
+session and its `events.jsonl` is not in this repo, so the per-fragment transcript
+timestamps the content-anchored method needs are unavailable here. (That run's
+burst-pairing lag — ~130 synthesis bursts against 69 utterances — was a negative
+artefact and is omitted rather than relabelled; recompute it when the Azure
+`events.jsonl` is available.) Azure's other columns are from that run as committed.
 
-**Tail lag ≈ 20 s** is pinned to the 20 s finish-timeout: the model was still
-emitting translated audio when the harness stopped waiting after the input
-ended, so the true tail could be longer. Output audio (~1500 s) slightly exceeds
-the 1194 s of source *speech* and about matches the full 1486 s source — Gemini
-fills nearly the whole timeline with speech. Cost landed at **$2.22–2.23 per
-target-hour** (four targets ≈ $8.9/h), matching the documentation estimate; the
+**How to read these numbers.** First audio, content lag and longest output gap
+are the latency figures. Gemini started speaking **~1.5 s** after the first
+utterance on every target, held a **content lag of 0.3–1.3 s median** (p95 ≤ 2.3 s),
+and never left a gap longer than **~3 s** across the whole 24.8-minute service,
+with **0 drops and 0 reconnects**.
+
+**Content lag replaces the old burst-pairing estimate.** The earlier metric paired
+the *n*-th output-audio burst with the *n*-th source utterance by index; because
+Gemini's output is effectively continuous (only 2–3 bursts all session) that pairing
+produced nonsensical ~900–1400 s values, which have been removed. The column is now
+content-anchored: it pins a distinctive token shared by the input and output
+transcripts — a number or a proper noun (e.g. *100*, *2026*, *Israel*, *Samaria*,
+*Gehazi*) — and measures the delay from its appearance in the source transcript to
+its appearance in the translation (commit `NEXT-ENGINE-LAG`).
+
+**Content lag does not grow over the service.** Anchoring on specific content at
+source minutes 1, 5, 10, 15, 20 and 24 (input transcript → output transcript):
+
+| Source minute | Anchor (source → translation) | en lag | nb lag |
+| --- | --- | --- | --- |
+| 1 | Regina → Queen / Dronning | 0.4 s | 0.3 s |
+| 5 | Elisei → Elisha / Elisja | 0.4 s | 0.3 s |
+| 10 | 100 (RON) → 100 | 1.3 s | 1.3 s |
+| 15 | Iisus → Jesus / Herren Jesus | 2.3 s | 0.3 s |
+| 20 | satul → village / landsbyen | 1.3 s | 0.5 s |
+| 24 | Sunamitei → Shunammite / Shunem | 0.3 s | 1.4 s |
+
+The lag fluctuates inside a narrow **0.3–2.3 s** band and shows **no systematic
+growth** from start to end (en 0.4 s → 0.3 s; nb 0.3 s → 1.4 s). The densest two
+minutes of source — **16:01–18:01, 354 words ≈ 177 wpm** against a 152 wpm
+service average — stay in the same band: lag at the window's start / end was
+en 1.3 s / 2.4 s, nb 1.5 s / 0.3 s. Both transcripts keep up with real time — the
+last source and last translation fragments land at ~1485.5 s, right as the 1485.8 s
+of audio finish feeding.
+
+**The output audio is ~97 % speech and ends in sync with the source — no backlog.**
+Measuring `translation.wav` energy in 1 s bins (speech = ≥ 0.015 normalized RMS):
+en 1457 s speech / 45 s silence, nb 1437 s / 64 s, ru 1434 s / 69 s. Real speech
+runs to **1484 s (en) / 1482 s (nb)** — essentially when the source ends (1486 s) —
+and the file then holds **~17–18 s of trailing digital silence** (RMS → 0). So the
+~20 s of audio that arrive after the source stops feeding are silence padding, not
+translation that fell behind: there is **no drift**. Output *speech* (≈1440–1460 s)
+runs longer than the 1194 s of source *speech* only because the preacher paused
+often and the TTS fills those pauses — it spreads the same content across more of
+the timeline without ever falling behind.
+
+**ro → ro produced silent audio.** The target-equals-spoken session wrote 1501 s of
+PCM, but it is digital silence (peak sample 56 / 32767; every 1 s bin below the
+speech floor) with no `outputTranscription` — see §4 and §5. The earlier reading
+that it "re-voiced the Romanian" was wrong.
+
+**Tail lag ≈ 20 s** is pinned to the 20 s finish-timeout — the harness kept reading
+chunks for 20 s after the input ended — but those chunks are the trailing silence
+above, so the true end-of-speech tail is ~0 s, not 20 s. Cost landed at **$2.22–2.23
+per target-hour** (four targets ≈ $8.9/h), matching the documentation estimate; the
 provider's reported token usage cross-checks to ≈ $2.20/h.
 
 **Reading the Azure rows (0:00–6:00).** Azure's trustworthy latency figures are
 **first audio ≈ 4.9 s** (4.87–4.99 s across targets) and **tail lag 0.5–1.3 s**
-(it flushed its final phrase cleanly — no finish-timeout artefact). Its **lag
-median is large and *negative* (−42 to −47 s)**: the same burst-pairing artefact
-Gemini hits, mirrored. Azure synthesises one burst per recognised phrase and
-produced **~130 bursts against 69 VAD utterances**, so the n-th burst in arrival
-order pairs with a much-later-mapped utterance and the differences go sharply
-negative. **Ignore the Azure lag median/p95 as well**; judge it by first-audio and
+(it flushed its final phrase cleanly — no finish-timeout artefact). Its **content
+lag is not recomputed here** (n/a¹ in the table): the Azure-only run's
+`events.jsonl` is not in this session, and that run's old burst-pairing figure was
+a negative artefact anyway — Azure synthesises one burst per recognised phrase
+(~130 bursts against 69 VAD utterances), so index-paired differences went sharply
+negative. Judge Azure by first-audio and
 the longest output gap (≈ 8 s here, with the speaker talking 50–71 % of the
 matching window — largely the preacher pausing). Output audio *exceeds* the source
 (e.g. ru 425 s synthesised for 290 s of speech / 363 s of source): Azure, like
@@ -214,9 +259,10 @@ transcripts were near-identical):**
 > и императоры, умирают и короли. Умирают и пасторы, умирают и пророки. Не так ли? Умирают и диаконы, умирают и пресвитеры, умирают и евангелисты. Все умирают. В конце концов, Господь сказал через Иова: если ты сосчитал его дни, если ты определил его месяцы, если ты установил его предел. Всё. Ты можешь делать что хочешь. Ты можешь отдать миллионы и миллионы. Королева Англии, перед своим последним вздохом сказала: "Я отдам миллионы за каждую секунду. Дайте мне ещё одну секунду". Кто ей даст ещё одну секунду? Ибо Господь жизни решил одну вещь, и это так. Интересно, этот отрывок начинается с женщины из жён сыновей пророков. Да, действительно. Не думаю, что это так просто, как быть пророком. Это труд, к которому Бог призывает тебя с максимальной ответственностью, если ты соответствуешь, Бог благословляет тебя, а если ты не соответствуешь, в конце концов ты теряешь рассудок. Очень серьёзно, но правда. Дорогие мои, когда приходит испытание, ждите, что придёт и волна номер два. Как правило, в моей жизни я так заметил на протяжении всей жизни, когда Господь допускает меня через испытание, я жду, что придёт ещё одна волна, ещё одна волна, ещё одна волна. Так что, если тебя ударила первая волна, не бросай борьбу, иди вперёд. Жди, что придёт и вторая, и третья. У меня умер муж, эта женщина осталась вдовой, ей было очень важно, чтобы кто-то пришёл и сказал ей: не волнуйся. Кто-то действительно пришёл и постучал в дверь и сказал: деньги. Долг. Вторая волна. Ну, у меня нет денег. Я заберу твоих детей, третья волна, ещё серьёзнее. Как ты можешь забрать моих детей? Я осталась без мужа, а ты ещё и детей забираешь. Волны за волнами. Так что, если в собрании есть люди, которые охвачены этим огнём испытаний, не отчаивайтесь и не волнуйтесь. Я не знаю, сколько волн обрушится одна за другой, и я не знаю, как долго продлится испытание для каждой семьи. Потому что Бог отмечает, границы, и Он знает. Как просто было то, что сказал Бог Аврааму: возьми своего сына, единственного твоего сына, Исаака, которого ты любишь, и иди, принеси его в жертву в земле Мориа. Даже не думай брать Измаила, потому что я видел, как сильно ты любишь Исаака. Иди в землю Мориа, три дня, три ночи. Разве Бог не мог сказать ему: реши проблему за палаткой в Вирсавии, за полчаса. Период испытания, который Бог допускает для каждого. Три дня и три ночи. И по дороге что говорит ребенок?
 
 **Gemini → Romanian (ro):** no translation text was produced for this target. The
-ro→ro session (target = spoken language) emitted **audio** for the whole service
-(1501 s, comparable to the other targets) but **zero `outputTranscription`
-events**, so there is no text to show. See §5 for what this means.
+ro→ro session (target = spoken language) emitted 1501 s of **audio frames**, but
+they are **digital silence** (peak sample 56/32767, every 1 s bin below the speech
+floor) and it sent **zero `outputTranscription` events** — effectively it stayed
+quiet rather than re-voicing. See §5.
 
 Reading the three translations against the source, nb/en/ru are fluent and
 faithful, keep the preacher's repetitions ("wave after wave", "another wave,
@@ -255,15 +301,40 @@ text), Azure produced a fluent Romanian re-rendering:
 
 > Vei muri în paradis, vei muri și vei muri cu frig, pastorii mor, iar prostituatele mor, nu diaconii, mori, evangheliști, toți mor. În cele din urmă, domnul mi-a spus, "Dacă ai număra zilele, dacă ai fi decis lunile, dacă ai fi semnat altarul." Poți face orice vrei, poți da milioane și milioane. Regina Angliei înainte de lovitura finală era de milioane pentru fiecare secundă. Dă-mi încă o secundă. Oricui i se dă încă o secundă este Stăpânul vieții, a decis un singur lucru, și anume. Acest pasaj a început interesant cu o femeie dintre soțiile fiilor profeților. Într-adevăr, nu cred că este atât de simplu să fii profet Aceasta este lucrarea pe care Dumnezeu te-o cheamă cu cea mai mare responsabilitate pentru tine. Dacă te conformezi, Dumnezeu să te binecuvânteze, iar dacă în cele din urmă nu te conformezi, vei ajunge să-ți pierzi mințile. Foarte grav, dar adevărat. Dragii mei, când va veni procesul, așteptați-vă la al doilea val. De obicei, în viața mea, am observat asta de-a lungul întregii mele momente când domnul își bate joc de mine, așteptând să vină un alt val, încă un val, încă un val. Prin urmare, dacă primul val te lovește, nu renunța la luptă, mergi mai departe, așteaptă să vină al doilea și al treilea. Acest om, această femeie a rămas văduvă, era foarte important ca cineva să vină și să spună nu, asta creează probleme, cineva a venit și a bătut la ușă și a zis: "Bani." Ei bine, nu am banii, copiii celui de-al treilea val, mai serios, cum pot să am copii? Am rămas fără soț și soț val după val după val, așa că dacă sunt oameni în adunare prinși în focul acestor încercări, nu disperați și nu creați probleme. Nu știu câte valuri vor lovi unul după altul și nu știu. Nu știu perioada de probă a fiecărei familii, pentru că Dumnezeu semnează hotărârea. Și știe cât de simplu a fost că Dumnezeu l-a ucis pe Avraham și pe fiul tău, singurul tău fiu, Isaac, pe care îl iubești, și s-a dus în ținutul Moriei ca jertfă de datorie. Ismael, pentru că am văzut că îl iubești foarte mult pe Isaac. Du-te până moare timp de trei zile și trei nopți. Nu ți-a putut spune să rezolvi problema din spatele cortului din Bersheba timp de jumătate de oră.
 
-Against the same source, Azure's nb/en/ru are fluent and faithful and keep the
-repetitions ("wave after wave", "another wave, another wave") and the proper nouns
-(Queen of England, Abraham, Isaac, Ishmael, Moria/Moriah, Bersheba). Azure renders
-the passage more literally than Gemini in places — "the gentleman"/"domnul" and
-"mocks me" where Gemini has "the Lord" and "allows me", "the last blow" for "ultima
-suflare" (last breath) — and garbles a few spots ("God killed Avraham and your son"
-conflates the command to offer Isaac; "jertfă de datorie" adds a stray "of duty";
-en "and cold" for "cu frig"), but the message carries. The nb/ru/en here line up
-with the Gemini block above over the same minutes.
+**The three serious errors flagged for review are Azure's — and they are real.**
+Over this same window Azure makes exactly the mistranslations raised, consistently
+across all four targets:
+
+- **prooroci ("prophets") → "prostitutes".** en "pastors die, and *prostitutes*
+  die"; nb "*prostituerte* dør"; ru "*проститутки* умрут"; ro "*prostituatele*
+  mor". A recognition slip turns the prophets into prostitutes.
+- **"Domnul a zis prin Iov" ("the Lord said through Job") → "the gentleman said to
+  me".** Azure reads the religious *Domnul* ("the Lord") as the everyday *domnul*
+  ("the gentleman / sir") and drops *Iov* (Job) entirely: en "the gentleman said to
+  me", nb "sa herren til meg", ru "господин сказал мне", ro "domnul mi-a spus". The
+  same slip recurs later — "when the *gentleman* mocks me" for "when the Lord allows
+  me [a trial]".
+- **încercare ("trial / testing") → a court case.** nb "når *rettssaken* kommer",
+  ru "когда придёт *суд*", ro "când va veni *procesul*" — the spiritual ordeal
+  becomes a legal lawsuit (en flattens it to "the trial").
+
+These are meaning-level errors, not stylistic ones, and for church interpretation
+they are serious: the congregation would hear "prostitutes" for "prophets" and "the
+gentleman" for "the Lord". Azure is otherwise fluent, keeps the repetitions and most
+proper nouns (Queen of England, Abraham, Isaac, Ishmael, Moria, Bersheba), but it
+also garbles whole clauses ("God killed Avraham and your son" conflates the command
+to offer Isaac; "jertfă de datorie" adds a stray "of duty"; en "and cold" for "cu
+frig").
+
+**Gemini, on the same passage, does not make these errors.** It renders *prooroci*
+→ "prophets" / "profeter", *Domnul a zis prin Iov* → "the Lord said through Job" /
+"sa Herren gjennom Job", and *încercare* → "trial" / "prøvelse". A whole-session
+search of Gemini's output confirms it: English "prophet" ×12, "Lord" ×29, "Job" ×1,
+"trial" ×7, and **zero** occurrences of "prostitute", "gentleman" or "court" (nb
+equivalent: "profet" ×15, "Herren" ×30; no "prostituert" / "rettssak"). So the
+assessment that Gemini's translations are faithful is correct **for Gemini** — the
+serious errors belong to **Azure's** output. On this recording that fidelity gap is
+the sharpest quality difference between the two engines (see §6).
 
 ## 5. Problems seen
 
@@ -297,19 +368,23 @@ with the Gemini block above over the same minutes.
   reconnect-with-resumption-handle path therefore was not exercised live and
   should still be kept for production, where longer or flakier sessions may hit
   it.
-- **Silence gaps are the speaker, not the engine.** The longest pause in
-  translated audio was 2.4–3.1 s per target, and in the matching source window
-  the speaker was talking only 55–61 % of the time (100 % for en) — i.e. the gaps
-  track the preacher pausing, not the engine stalling. Output was otherwise
-  continuous.
-- **Target = spoken language (ro → ro): it does *not* go silent.** With
-  `echoTargetLanguage: false` the documentation says the model stays silent when
-  the speech is already in the target language. It did not: the ro session
-  produced ~1501 s of audio (as much as the cross-language targets) while
-  emitting no `outputTranscription` text — it re-voiced the Romanian rather than
-  staying quiet. **Do not rely on `echoTargetLanguage: false` to mute a target
-  when the speaker is already speaking it**; gate that case explicitly (e.g. skip
-  or mute the ro output while the detected source is ro).
+- **Silence gaps are short (≤ ~3 s).** The longest pause in translated audio was
+  2.4–3.1 s per target. In the matching source window (shifted by the content lag)
+  the speaker was talking 57–100 % of the time — for nb/ru (57 %/66 %) the gap
+  largely tracks the preacher pausing, while for en (100 %) it falls in active
+  speech, so it is a brief engine-side buffering pause rather than a stall. Output
+  was otherwise continuous.
+- **Target = spoken language (ro → ro): effectively silent, but it still streams
+  frames.** With `echoTargetLanguage: false` the documentation says the model stays
+  silent when the speech is already in the target language. By content it did: the
+  ro session emitted no `outputTranscription` text and 1501 s of **digital-silence**
+  audio (peak sample 56/32767, every 1 s energy bin below the speech floor) — it did
+  **not** re-voice the Romanian. (An earlier reading of this run reported re-voicing;
+  the energy data shows that was wrong.) The production caveat is therefore narrower
+  than it first looked: the flag does suppress the *speech*, but the session still
+  streams full-rate silent audio and bills for it. Still gate the case explicitly —
+  skip the target (or stop sending audio) while the detected source equals it —
+  rather than paying to stream silence.
 - **Transient similar-language misdetection.** The nb session briefly reported
   the source as Italian at 1055.47 s and reverted to Romanian ~1 s later
   (`ro → it → ro`); the other three targets detected `ro` throughout. This is the
@@ -322,9 +397,10 @@ with the Gemini block above over the same minutes.
   The transcripts in §4 were reconstructed from the streamed partials in
   `events.jsonl`. Follow-up for the harness: also persist the accumulated partial
   text, or treat a long quiet period as a turn boundary.
-- **Tail latency bounded by the finish timeout.** For every target the model was
-  still emitting audio when the 20 s finish-timeout fired after the input ended,
-  so tail lag reads ≈ 20 s and the true trailing latency is unknown (≥ 20 s).
+- **Tail lag ≈ 20 s is a measurement artefact.** For every target the harness kept
+  reading chunks for 20 s after the input ended, so tail lag reads ≈ 20 s — but
+  those chunks are trailing digital silence: the translated *speech* ends ~1484 s,
+  in sync with the source (§3), so the true end-of-speech tail is ~0 s, not ≥ 20 s.
 
 **What must change in the Azure account to unblock it** (HTTP 401 = the key was
 rejected for the `westeurope` endpoint):
@@ -346,48 +422,57 @@ section; Azure's four sessions will then populate the §3 table and write
 
 ## 6. Recommendation (from the measurements)
 
-Only Gemini could be measured, so this is a decision on the evidence in hand, not
-a finished head-to-head — Azure must be re-run once its key works (§5).
+Gemini was measured on the full 24m46s service and Azure on the first 6:00
+(§3–§4), so this is a decision on the evidence in hand — not yet a full
+head-to-head on equal spans. See the Azure update below.
 
 - **Gemini 4 Live Translate performed well for live church interpretation.**
-  ~1.5 s to first audio, near-continuous output with no gap over ~3 s, **zero
+  ~1.5 s to first audio, **0.3–1.3 s content lag that stays flat across the whole
+  service** (no drift — §3), near-continuous output with no gap over ~3 s, **zero
   drops or reconnects** across 24.8 minutes, and fluent, faithful Norwegian,
   English and Russian from Romanian (§4), at **$2.22–2.23 per target-hour**
   (~$8.9/h for four targets). On this recording it is a viable production engine
   for the cross-language targets (nb, en, ru).
 - **Engineer around two measured behaviours** before shipping it:
-  - Same-language output is not suppressed (ro → ro kept speaking despite
-    `echoTargetLanguage: false`); mute or skip a target whose detected source
-    equals it, rather than trusting the flag.
+  - Same-language output is silent frames, not nothing: ro → ro emitted 1501 s of
+    digital silence (no speech, but still full-rate, billable audio) under
+    `echoTargetLanguage: false`. Skip a target whose detected source equals it, or
+    stop sending audio, rather than paying to stream silence.
   - Keep the reconnect/resumption logic even though this run never needed it; the
     ~10-minute connection limit is documented and a longer or flakier service
     will hit it. Also confirm real end-of-turn latency once the harness captures
     partial text (the 20 s tail here is a measurement artefact).
-- **Azure is undecided.** It was never reached past authentication, so its
-  latency, robustness, voice quality and real per-hour cost are unknown here. Its
-  documented strengths (GA SKU, `westeurope` regional deployment, clear per-hour
-  billing) still stand on paper, and it remains the operational hedge, but it
-  cannot be chosen or rejected without data.
+- **Azure is undecided (now partly measured — see the update below).** In the
+  Gemini session it was never reached past authentication; the separate first-6:00
+  run has since produced data (§3–§4), but its full-service robustness, drift and
+  tail behaviour are still unknown. Its documented strengths (GA SKU, `westeurope`
+  regional deployment, clear per-hour billing) still stand, and it remains the
+  operational hedge — but the **serious fidelity errors** measured on the first six
+  minutes (§4) count against it for church use, and it cannot be fully judged
+  without a complete run.
 
 **Azure update (measured on the first 6:00).** Azure has since been measured on the
 first six minutes of the recording (§3–§4): it ran all four targets cleanly (0
-drops/reconnects), produced fluent, faithful nb/en/ru, and cost ≈ $2.4–2.8 per
-target-hour from measured output — but it started noticeably slower than Gemini
-(**~4.9 s to first audio vs ~1.5 s**) and left longest gaps of ≈ 8 s over this
-short window. This is **not yet a full head-to-head**: Azure still needs a run over
-a complete service (the 24m46s recording, or longer) to compare robustness, drift
-and tail behaviour on equal footing. The decision below was written from the
-Gemini-only evidence and is left unchanged pending that run; the first-audio gap so
-far favours Gemini.
+drops/reconnects) at ≈ $2.4–2.8 per target-hour from measured output, but its
+translations carried **serious meaning errors** on this passage — *prooroci*
+("prophets") voiced as "prostitutes", *Domnul* ("the Lord") as "the gentleman"
+(dropping *Iov*/Job), and *încercare* ("trial/testing") as a legal "court case"
+(§4) — errors Gemini did not make on the same words. It also started noticeably
+slower than Gemini (**~4.9 s to first audio vs ~1.5 s**) and left longest gaps of
+≈ 8 s over this short window. This is **not yet a full head-to-head**: Azure still
+needs a run over a complete service (the 24m46s recording, or longer) to compare
+robustness, drift and tail behaviour on equal footing. The decision below was
+written from the Gemini-only evidence and is left unchanged pending that run; the
+first-audio gap and the fidelity errors above so far favour Gemini.
 
 **Decision.** Proceed with **Gemini 4 Live Translate** for nb/en/ru now, with the
 two safeguards above. Before locking the engine choice for production, fix the
 Azure key (§5) and re-run to complete the comparison — judge each engine by
-first-audio and longest-gap (not the burst-pairing lag columns, which are
-meaningless for continuous output), requiring first audio under ~2 s and no
-engine-caused gap over ~4 s across a full service, then prefer the engine with
-the better Norwegian/Romanian quality and voice, with Gemini favoured on price
-and the measured results so far.
+first-audio, content lag and longest-gap (the lag column is now content-anchored
+and meaningful — §2/§3), requiring first audio under ~2 s, content lag under ~3 s
+with no upward drift across a full service, and no engine-caused gap over ~4 s,
+then prefer the engine with the better Norwegian/Romanian quality and voice, with
+Gemini favoured on price and the measured results so far.
 
 ## 7. Samples
 
