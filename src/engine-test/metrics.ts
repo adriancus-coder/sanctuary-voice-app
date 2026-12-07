@@ -25,8 +25,14 @@ export interface SessionMetrics {
   readonly outputTextChars: number;
   /** First translated audio byte minus the start of the first source utterance. null = no audio came back. */
   readonly timeToFirstAudioMs: number | null;
-  /** Onset lag per matched (utterance, burst) pair: burst start − utterance start, wall-clock. */
-  readonly onsetLag: { readonly medianMs: number; readonly p95Ms: number; readonly samples: number } | null;
+  /**
+   * Content-anchored lag: the wall-clock delay between a distinctive source token
+   * (a number or a proper-noun-like word in the input transcript) and the moment
+   * its counterpart surfaces in the translation transcript. Numbers and names
+   * survive translation largely intact, so they pin specific content on both
+   * sides. null = the engine returned no transcript anchors to match.
+   */
+  readonly contentLag: { readonly medianMs: number; readonly p95Ms: number; readonly samples: number } | null;
   /** End of the last translated audio minus the end of the last source utterance. */
   readonly tailLagMs: number | null;
   readonly longestOutputGap: OutputGap | null;
@@ -107,6 +113,83 @@ export function makeWallToSource(feeds: readonly Extract<RecordEntry, { kind: 'f
   };
 }
 
+/** A content anchor: a normalized token worth pinning, and the wall time of the fragment it came in. */
+interface Anchor {
+  readonly tok: string;
+  readonly wall: number;
+}
+
+/**
+ * Pulls anchor tokens out of one transcript fragment: digit runs (numbers) and
+ * proper-noun-like words (initial capital). Both are normalized — diacritics and
+ * punctuation stripped, lower-cased — so the same name or number lines up across
+ * languages without a bilingual dictionary. Common words are skipped: numbers
+ * must be ≥2 chars, names ≥3 letters.
+ */
+function extractAnchors(text: string, wall: number): Anchor[] {
+  const out: Anchor[] = [];
+  for (const raw of text.split(/\s+/)) {
+    if (raw.length === 0) continue;
+    const hasDigit = /\d/.test(raw);
+    const looksProper = /^[\p{Lu}]/u.test(raw);
+    if (!hasDigit && !looksProper) continue;
+    const tok = raw
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/gu, '')
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .toLowerCase();
+    const alphaLen = tok.replace(/[^a-z]/g, '').length;
+    if (hasDigit ? tok.length >= 2 : alphaLen >= 3) out.push({ tok, wall });
+  }
+  return out;
+}
+
+/**
+ * Content-anchored lag: how long after a distinctive token appears in the source
+ * transcript its counterpart appears in the translation transcript. Each source
+ * anchor is matched to the nearest later occurrence of the same normalized token
+ * in the translation (within a lead tolerance and a sanity cap), each translation
+ * occurrence used at most once. This replaces the old burst-pairing estimate,
+ * which paired the k-th output audio burst with the k-th source utterance by index
+ * and so measured noise whenever the two streams were segmented differently.
+ */
+export function computeContentLag(
+  entries: readonly RecordEntry[],
+  options: { readonly leadToleranceMs?: number; readonly maxLagMs?: number } = {},
+): { readonly medianMs: number; readonly p95Ms: number; readonly samples: number } | null {
+  const leadTol = options.leadToleranceMs ?? 1000;
+  const maxLag = options.maxLagMs ?? 15_000;
+  const source: Anchor[] = [];
+  const byTranslationTok = new Map<string, { wall: number; used: boolean }[]>();
+  for (const e of entries) {
+    if (e.kind === 'source_text') source.push(...extractAnchors(e.text, e.wall));
+    else if (e.kind === 'text') {
+      for (const a of extractAnchors(e.text, e.wall)) {
+        const list = byTranslationTok.get(a.tok) ?? [];
+        list.push({ wall: a.wall, used: false });
+        byTranslationTok.set(a.tok, list);
+      }
+    }
+  }
+  const lags: number[] = [];
+  for (const a of source) {
+    const candidates = byTranslationTok.get(a.tok);
+    if (!candidates) continue;
+    let best: { wall: number; used: boolean } | null = null;
+    for (const c of candidates) {
+      if (c.used) continue;
+      if (c.wall >= a.wall - leadTol && c.wall <= a.wall + maxLag && (best === null || c.wall < best.wall)) best = c;
+    }
+    if (best) {
+      best.used = true;
+      lags.push(best.wall - a.wall);
+    }
+  }
+  if (lags.length === 0) return null;
+  lags.sort((x, y) => x - y);
+  return { medianMs: percentile(lags, 50), p95Ms: percentile(lags, 95), samples: lags.length };
+}
+
 function speechOverlapMs(segments: readonly SpeechSegment[], fromMs: number, toMs: number): number {
   let total = 0;
   for (const s of segments) {
@@ -133,21 +216,14 @@ export function computeMetrics(entries: readonly RecordEntry[], sourceSpeech: re
 
   const timeToFirstAudioMs = firstAudio ? firstAudio.wall - (firstUtterance ? toWall(firstUtterance.startMs) : (feeds[0]?.wall ?? firstAudio.wall)) : null;
 
-  const lags: number[] = [];
-  const pairs = Math.min(bursts.length, sourceSpeech.length);
-  for (let i = 0; i < pairs; i++) {
-    const u = sourceSpeech[i];
-    const b = bursts[i];
-    if (u && b) lags.push(b.startWall - toWall(u.startMs));
-  }
-  lags.sort((a, b) => a - b);
-  const onsetLag = lags.length > 0 ? { medianMs: percentile(lags, 50), p95Ms: percentile(lags, 95), samples: lags.length } : null;
+  const contentLag = computeContentLag(entries);
 
   const tailLagMs = lastAudio && lastUtterance ? lastAudio.wall - toWall(lastUtterance.endMs) : null;
 
   // The output lags the source, so the source window a gap corresponds to is
   // shifted back by the typical lag before asking "was the speaker talking?".
-  const lagShiftMs = onsetLag?.medianMs ?? 0;
+  // Fall back to time-to-first-audio when no transcript anchors were available.
+  const lagShiftMs = contentLag?.medianMs ?? Math.max(0, timeToFirstAudioMs ?? 0);
   let longestOutputGap: OutputGap | null = null;
   for (let i = 1; i < audio.length; i++) {
     const prev = audio[i - 1];
@@ -183,7 +259,7 @@ export function computeMetrics(entries: readonly RecordEntry[], sourceSpeech: re
     outputBursts: bursts.length,
     outputTextChars: entries.reduce((acc, e) => acc + (e.kind === 'text' && e.final ? e.text.length : 0), 0),
     timeToFirstAudioMs,
-    onsetLag,
+    contentLag,
     tailLagMs,
     longestOutputGap,
     drops: entries.filter((e) => e.kind === 'drop').length,

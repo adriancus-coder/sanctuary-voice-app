@@ -35,15 +35,15 @@ export function renderSupportNotes(reports: readonly EngineSupportReport[]): str
 }
 
 export function renderMetricsTable(results: readonly SessionResult[]): string {
-  const header = ['Engine', 'Target', 'First audio', 'Lag median', 'Lag p95', 'Tail lag', 'Drops / reconnects', 'Longest output gap', 'Output audio', 'Detected source', 'Est. $/h'];
+  const header = ['Engine', 'Target', 'First audio', 'Content lag median', 'Content lag p95', 'Tail lag', 'Drops / reconnects', 'Longest output gap', 'Output audio', 'Detected source', 'Est. $/h'];
   const rows = results.map((r) => {
     const m = r.metrics;
     return [
       r.engineId,
       r.target,
       formatMs(m.timeToFirstAudioMs),
-      m.onsetLag ? formatMs(m.onsetLag.medianMs) : 'n/a',
-      m.onsetLag ? `${formatMs(m.onsetLag.p95Ms)} (n=${String(m.onsetLag.samples)})` : 'n/a',
+      m.contentLag ? formatMs(m.contentLag.medianMs) : 'n/a',
+      m.contentLag ? `${formatMs(m.contentLag.p95Ms)} (n=${String(m.contentLag.samples)})` : 'n/a',
       formatMs(m.tailLagMs),
       `${String(m.drops)} / ${String(m.reconnects)}`,
       m.longestOutputGap ? `${formatMs(m.longestOutputGap.gapMs)} (speaker talking ${(m.longestOutputGap.sourceSpeechFraction * 100).toFixed(0)}%)` : 'n/a',
