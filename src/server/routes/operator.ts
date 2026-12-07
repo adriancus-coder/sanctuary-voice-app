@@ -39,6 +39,12 @@ const messageBody = z
   })
   .refine((b) => (b.text === undefined) !== (b.preset === undefined), 'Send either a text or a built-in message.');
 
+function parseDevice(params: unknown): string {
+  const parsed = DEVICE_CODE.safeParse((params as { device?: unknown }).device);
+  if (!parsed.success) throw notFound('No such device.');
+  return parsed.data;
+}
+
 export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/live/listeners', (request, reply) => {
     const { account } = requireAuth(ctx, request);
@@ -152,10 +158,39 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    const device = (request.params as { device: string }).device;
+    const device = parseDevice(request.params);
     ctx.hub.resolveProblem(account.churchId, device);
     ctx.hub.broadcastListeners(account.churchId);
     return reply.send({ ok: true });
+  });
+
+  // Everything about one listener: who it is now, its delay over this service
+  // (translation shared by its language, delivery its own), and its past visits.
+  app.get('/api/live/listeners/:device', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const device = parseDevice(request.params);
+    const listener = ctx.hub.listeners(account.churchId).find((l) => l.deviceCode === device) ?? null;
+    const timing = listener ? ctx.live.snapshot(account.churchId).languages.find((l) => l.language === listener.language) : undefined;
+    return reply.send({
+      listener,
+      translation: timing ? { latencyMs: timing.latencyMs, queuedMs: timing.lagMs } : null,
+      series: ctx.delays.series(account.churchId, device),
+      history: ctx.deviceHistory.get(account.churchId, device) ?? null,
+      visits: ctx.diagnostics.list(account.churchId, device),
+      blocked: ctx.blockedDevices.isBlocked(account.churchId, device),
+    });
+  });
+
+  // The team's own label for a phone ("Maria, rândul 3"); kept with the device's history.
+  app.put('/api/live/listeners/:device/name', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const device = parseDevice(request.params);
+    const body = parseBody(z.object({ name: z.string().trim().max(40).nullable() }), request.body);
+    const name = body.name !== null && body.name.length > 0 ? body.name : null;
+    ctx.deviceHistory.setName(account.churchId, device, name);
+    ctx.hub.setName(account.churchId, device, name);
+    ctx.hub.broadcastListeners(account.churchId);
+    return reply.send({ ok: true, name });
   });
 
   app.get('/api/live/blocked', (request, reply) => {

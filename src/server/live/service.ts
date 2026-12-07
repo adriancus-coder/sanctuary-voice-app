@@ -22,9 +22,12 @@ import type { Engine, EngineSession, SessionEvent } from '../../engine-test/type
 import { AudioPacer, type PacingEvent } from './pacing.ts';
 import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
+import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
+/** How often a language's listeners are sent a timing mark while its audio flows. */
+const MARK_EVERY_MS = 2000;
 
 export interface LanguageSnapshot {
   readonly language: string;
@@ -32,7 +35,10 @@ export interface LanguageSnapshot {
   readonly active: boolean;
   readonly connected: boolean;
   readonly muted: boolean;
+  /** Translated audio queued and not yet sent (ms). */
   readonly lagMs: number;
+  /** The engine's own delay, speech → first translated audio (ms); null until measured. */
+  readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
 }
@@ -49,6 +55,8 @@ export interface LiveServiceEvents {
   onSourceText?(e: { text: string; final: boolean }): void;
   onState?(snapshot: ServiceSnapshot): void;
   onNotice?(e: { language?: string; message: string; level: 'info' | 'warn' }): void;
+  /** A timing mark: translated audio for this language was handed to the media path at `atMs`. */
+  onMark?(e: { language: string; seq: number; atMs: number }): void;
 }
 
 export interface LiveServiceOptions {
@@ -58,12 +66,21 @@ export interface LiveServiceOptions {
   readonly sourceCandidates: readonly string[];
   readonly frameMs?: number;
   readonly events?: LiveServiceEvents;
+  /** Wall clock in ms; injected by tests. */
+  readonly now?: () => number;
 }
 
 function bufferToInt16(buf: Buffer): Int16Array {
   const out = new Int16Array(Math.floor(buf.length / 2));
   for (let i = 0; i < out.length; i++) out[i] = buf.readInt16LE(i * 2);
   return out;
+}
+/** Root-mean-square level of a PCM16 frame, 0..1. */
+function levelOf(pcm: Int16Array): number {
+  if (pcm.length === 0) return 0;
+  let sum = 0;
+  for (const sample of pcm) sum += (sample / 32768) ** 2;
+  return Math.sqrt(sum / pcm.length);
 }
 function int16ToBuffer(pcm: Int16Array): Buffer {
   const buf = Buffer.allocUnsafe(pcm.length * 2);
@@ -80,12 +97,16 @@ interface LanguageSession {
   starting: Promise<void> | null;
   connected: boolean;
   muted: boolean;
+  readonly latency: FirstAudioLatency;
+  markSeq: number;
+  msSinceMark: number;
 }
 
 export class LiveService {
   readonly #o: Required<Omit<LiveServiceOptions, 'events'>> & { events: LiveServiceEvents };
   readonly #sessions = new Map<string, LanguageSession>();
   readonly #source = new SourceLanguageState();
+  readonly #onsets = new SpeechOnsetDetector();
   #mic: MicStream | null = null;
   #running = false;
 
@@ -97,6 +118,7 @@ export class LiveService {
       sourceCandidates: options.sourceCandidates,
       frameMs: options.frameMs ?? DEFAULT_FRAME_MS,
       events: options.events ?? {},
+      now: options.now ?? Date.now,
     };
   }
 
@@ -120,6 +142,8 @@ export class LiveService {
   }
 
   #onMicFrame(pcm: Int16Array): void {
+    // 16 kHz mono in: note when speech begins, for the translation-delay measurement.
+    this.#onsets.onFrame(levelOf(pcm), (pcm.length / 16000) * 1000, this.#o.now());
     const buf = int16ToBuffer(pcm);
     for (const session of this.#sessions.values()) {
       session.engine?.sendAudio(buf);
@@ -130,7 +154,7 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted };
+      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), markSeq: 0, msSinceMark: MARK_EVERY_MS };
       this.#sessions.set(language, session);
     }
     session.consumers.add(consumerId);
@@ -190,6 +214,7 @@ export class LiveService {
         this.#emitState();
         break;
       case 'audio':
+        session.latency.onOutput(this.#o.now(), this.#onsets.onset);
         session.pacer?.push(bufferToInt16(event.pcm));
         break;
       case 'text':
@@ -242,6 +267,13 @@ export class LiveService {
     for (const session of this.#sessions.values()) {
       if (session.muted || !session.pacer || !session.sink) continue;
       session.sink.writeFrame(session.pacer.pull(this.#o.frameMs));
+      // Every couple of seconds, tell this language's listeners when audio left here.
+      session.msSinceMark += this.#o.frameMs;
+      if (session.msSinceMark >= MARK_EVERY_MS) {
+        session.msSinceMark = 0;
+        session.markSeq += 1;
+        this.#o.events.onMark?.({ language: session.language, seq: session.markSeq, atMs: this.#o.now() });
+      }
     }
   }
 
@@ -253,6 +285,7 @@ export class LiveService {
       connected: s.connected,
       muted: s.muted,
       lagMs: Math.round(s.pacer?.backlogMs ?? 0),
+      latencyMs: s.latency.valueMs,
       speed: s.pacer?.speed ?? 1,
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
     }));

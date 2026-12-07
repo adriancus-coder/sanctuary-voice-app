@@ -21,7 +21,8 @@ import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts'
 import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
-import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore } from './live/operator-store.ts';
+import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore, DiagnosticStore } from './live/operator-store.ts';
+import { DelayTracker } from './live/delay.ts';
 import { SignalCueStore, SignalService } from './live/signal-service.ts';
 import { GeminiTextTranslator, type TextTranslator } from './ai/text.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
@@ -46,6 +47,9 @@ export interface AppContext {
   readonly live: LiveServiceRegistry;
   readonly blockedDevices: BlockedDeviceStore;
   readonly deviceHistory: DeviceHistoryStore;
+  readonly diagnostics: DiagnosticStore;
+  /** Per-listener delay over the current service (memory only). */
+  readonly delays: DelayTracker;
   readonly signals: ChurchSignalStore;
   readonly signalCues: SignalCueStore;
   readonly signalService: SignalService;
@@ -108,6 +112,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     live,
     blockedDevices: new BlockedDeviceStore(db),
     deviceHistory: new DeviceHistoryStore(db),
+    diagnostics: new DiagnosticStore(db),
+    delays: new DelayTracker(),
     signals,
     signalCues,
     signalService,

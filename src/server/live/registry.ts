@@ -135,6 +135,9 @@ export class LiveServiceRegistry {
         onSourceText: (e) => {
           this.#hub.sendSourceText(churchId, e.text, e.final);
         },
+        onMark: (e) => {
+          this.#hub.toLanguage(churchId, e.language, { t: 'mark', seq: e.seq, atMs: e.atMs });
+        },
         onNotice: (e) => {
           this.#log.info('live notice', { churchId, language: e.language ?? null, level: e.level, message: e.message });
         },

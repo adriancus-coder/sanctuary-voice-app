@@ -18,10 +18,13 @@ import type { AppContext } from '../context.ts';
 import { notFound, forbidden, tooMany } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, currentAuth } from '../auth/guard.ts';
-import { newId, newDeviceCode } from '../ids.ts';
+import { newId, newDeviceCode, nowIso } from '../ids.ts';
 import { mintToken, trackName, requireLiveKit } from '../live/livekit.ts';
 import type { ConsumerKind } from '../live/service.ts';
-import type { Conn, ConnRole, ClientMessage } from '../live/realtime.ts';
+import { makeConn, type Conn, type ConnRole } from '../live/realtime.ts';
+import { parseClientMessage } from '../live/protocol.ts';
+import { toDelivery } from '../live/delay.ts';
+import { deriveHealth } from '../live/listener-health.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i, 'Not a valid language code.');
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
@@ -43,22 +46,6 @@ function consumerKind(role: ConnRole): ConsumerKind | null {
   return role === 'operator' ? null : role;
 }
 
-function rawToString(raw: RawData): string {
-  if (Buffer.isBuffer(raw)) return raw.toString('utf8');
-  if (Array.isArray(raw)) return Buffer.concat(raw).toString('utf8');
-  return Buffer.from(raw).toString('utf8'); // ArrayBuffer
-}
-
-function parseClientMessage(raw: RawData): ClientMessage | null {
-  try {
-    const parsed: unknown = JSON.parse(rawToString(raw));
-    if (typeof parsed !== 'object' || parsed === null || !('t' in parsed)) return null;
-    return parsed as ClientMessage;
-  } catch {
-    return null;
-  }
-}
-
 export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void {
   // ── Operator (signed-in team) ───────────────────────────────────────────
   app.post('/api/live/start', async (request, reply) => {
@@ -72,6 +59,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.post('/api/live/stop', async (request, reply) => {
     const { account } = requireAuth(ctx, request);
     const state = await ctx.live.stop(account.churchId);
+    ctx.delays.clear(account.churchId); // the delay series belongs to the service that just ended
     return reply.send({ state });
   });
 
@@ -136,26 +124,29 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       }
     }
 
-    const conn: Conn = {
+    const deviceCode = query.device ?? newDeviceCode();
+    const kind = consumerKind(query.role);
+    // A blocked device gets no realtime channel either (it cannot get a token).
+    if (kind && ctx.blockedDevices.isBlocked(church.id, deviceCode)) {
+      socket.close(1008, 'blocked');
+      return;
+    }
+    const conn: Conn = makeConn({
       id: newId('conn'),
       churchId: church.id,
       role: query.role,
-      deviceCode: query.device ?? newDeviceCode(),
+      deviceCode,
       language: query.language ?? null,
-      name: query.name ?? null,
-      connectedAtMs: Date.now(),
-      diag: null,
-      problem: false,
-      tone: null,
+      // The team's own label for this phone, if they gave it one at an earlier service.
+      name: query.name ?? (kind ? (ctx.deviceHistory.get(church.id, deviceCode)?.name ?? null) : null),
       send: (message) => {
         if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
       },
-    };
+    });
     ctx.hub.add(conn);
     conn.send({ t: 'hello', deviceCode: conn.deviceCode, language: conn.language });
     conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
 
-    const kind = consumerKind(conn.role);
     if (kind) {
       ctx.hub.broadcastListeners(church.id); // tell operators a device joined
       if (conn.language) {
@@ -172,12 +163,17 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       const message = parseClientMessage(raw);
       if (!message) return;
       switch (message.t) {
+        case 'ping':
+          // Clock alignment: the phone works out the offset from its own send time and ours.
+          conn.send({ t: 'pong', c: message.c, s: Date.now() });
+          break;
         case 'subscribe': {
           if (!kind) break;
           const next = message.language;
           if (next === conn.language) break;
           if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
           conn.language = next;
+          conn.delivery = null;
           void ctx.live.addConsumer(church.id, next, conn.id, kind).catch((err: unknown) => {
             ctx.log.warn('live resubscribe failed', { churchId: church.id, language: next, error: String(err) });
           });
@@ -187,26 +183,61 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         }
         case 'diag':
         case 'problem':
+          if (!kind) break;
           ctx.hub.recordDiag(church.id, conn.id, message.state, message.t === 'problem');
-          ctx.hub.broadcastListeners(church.id);
+          if (message.t === 'problem') ctx.hub.broadcastListeners(church.id);
+          else ctx.hub.broadcastListenersSoon(church.id);
           break;
         case 'tone':
-          conn.tone = { played: (message.played as unknown) === true, atMs: Date.now() };
+          if (!kind) break;
+          conn.tone = { played: message.played, atMs: Date.now() };
           ctx.hub.broadcastListeners(church.id);
           break;
-        case 'played':
-        case 'ping':
+        case 'played': {
+          // The phone's answer to a timing mark: how long audio takes from here to its speaker.
+          if (!kind) break;
+          const now = Date.now();
+          const delivery = toDelivery(message, now);
+          if (!delivery) break;
+          conn.delivery = delivery;
+          const timing = ctx.live.snapshot(church.id).languages.find((l) => l.language === conn.language);
+          const translationMs = timing?.latencyMs != null ? timing.latencyMs + timing.lagMs : null;
+          ctx.delays.record(church.id, conn.deviceCode, { atMs: now, translationMs, deliveryMs: delivery.totalMs });
+          ctx.hub.broadcastListenersSoon(church.id);
           break;
+        }
       }
     });
 
     socket.on('close', () => {
       ctx.hub.remove(church.id, conn.id);
-      if (kind) {
-        if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
-        ctx.hub.broadcastListeners(church.id);
-      }
+      if (!kind) return;
+      if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
+      ctx.hub.broadcastListeners(church.id);
+      if (conn.role === 'listener') recordVisit(ctx, conn);
     });
   });
+}
 
+/** Keeps what the operator could see about this visit (30 days), for the device's history. */
+function recordVisit(ctx: AppContext, conn: Conn): void {
+  try {
+    const health = deriveHealth(conn.diag);
+    const summary = ctx.delays.summary(conn.churchId, conn.deviceCode);
+    ctx.diagnostics.record(conn.churchId, conn.deviceCode, {
+      connectedAt: nowIso(new Date(conn.connectedAtMs)),
+      disconnectedAt: nowIso(),
+      language: conn.language,
+      device: health.device,
+      status: health.status,
+      problem: conn.problem,
+      weak: health.weak,
+      delaySamples: summary?.samples ?? 0,
+      avgDeliveryMs: summary?.avgDeliveryMs ?? null,
+      maxDeliveryMs: summary?.maxDeliveryMs ?? null,
+    });
+  } catch (err) {
+    // Never let bookkeeping break a disconnect (e.g. the database closing at shutdown).
+    ctx.log.warn('listener visit not recorded', { churchId: conn.churchId, error: String(err) });
+  }
 }

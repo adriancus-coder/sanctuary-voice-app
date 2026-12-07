@@ -1,0 +1,38 @@
+/**
+ * Reading what a phone sends on the realtime channel. Anything on the wire is
+ * untrusted, so each message is checked against its shape before the rest of
+ * the server sees it; anything else is dropped silently.
+ */
+import type { RawData } from 'ws';
+import { z } from 'zod';
+import type { ClientMessage } from './realtime.ts';
+
+const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
+/** Diagnostics are a small flat record; cap it so a phone cannot park data here. */
+const STATE = z.record(z.string().max(40), z.union([z.string().max(400), z.number(), z.boolean(), z.null()])).refine((r) => Object.keys(r).length <= 24);
+
+const clientMessage = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('subscribe'), language: LANGUAGE }),
+  z.object({ t: z.literal('diag'), state: STATE }),
+  z.object({ t: z.literal('problem'), state: STATE }),
+  z.object({ t: z.literal('played'), seq: z.number().int().nonnegative(), transitMs: z.number(), bufferMs: z.number().nullable() }),
+  z.object({ t: z.literal('tone'), played: z.boolean() }),
+  z.object({ t: z.literal('ping'), c: z.number() }),
+]);
+
+export function rawToString(raw: RawData): string {
+  if (Buffer.isBuffer(raw)) return raw.toString('utf8');
+  if (Array.isArray(raw)) return Buffer.concat(raw).toString('utf8');
+  return Buffer.from(raw).toString('utf8'); // ArrayBuffer
+}
+
+export function parseClientMessage(raw: RawData | string): ClientMessage | null {
+  try {
+    const text = typeof raw === 'string' ? raw : rawToString(raw);
+    if (text.length > 8192) return null;
+    const parsed = clientMessage.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}

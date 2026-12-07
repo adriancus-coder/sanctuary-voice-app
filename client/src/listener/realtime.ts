@@ -16,6 +16,7 @@ export interface LanguageState {
   readonly connected: boolean;
   readonly muted: boolean;
   readonly lagMs: number;
+  readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
 }
@@ -24,6 +25,21 @@ export interface ServiceSnapshot {
   readonly running: boolean;
   readonly source: string | null;
   readonly languages: readonly LanguageState[];
+}
+export type ListenerStatus = 'opened' | 'listening' | 'listening-reading' | 'reading' | 'away';
+export interface ListenerHealth {
+  readonly status: ListenerStatus;
+  readonly weak: boolean;
+  readonly audioOk: boolean | null;
+  readonly lowBandwidth: boolean;
+  readonly device: string | null;
+  readonly app: string | null;
+}
+export interface Delivery {
+  readonly transitMs: number;
+  readonly bufferMs: number | null;
+  readonly totalMs: number;
+  readonly atMs: number;
 }
 export interface ListenerInfo {
   readonly connId: string;
@@ -34,6 +50,8 @@ export interface ListenerInfo {
   readonly connectedAtMs: number;
   readonly problem: boolean;
   readonly diag: Record<string, unknown> | null;
+  readonly health: ListenerHealth;
+  readonly delivery: Delivery | null;
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
 }
 
@@ -49,6 +67,7 @@ export type ServerMessage =
   | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
   | { readonly t: 'song-clear' }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
+  | { readonly t: 'pong'; readonly c: number; readonly s: number }
   | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
 export interface RealtimeHandlers {
@@ -64,6 +83,9 @@ export class RealtimeClient {
   #closed = false;
   #attempt = 0;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Recent clock samples (round trip, server-minus-phone offset); the quickest trip is the truest. */
+  #clock: { rtt: number; offset: number }[] = [];
 
   constructor(path: string, handlers: RealtimeHandlers) {
     this.#path = path;
@@ -83,15 +105,19 @@ export class RealtimeClient {
     socket.addEventListener('open', () => {
       this.#attempt = 0;
       this.#handlers.onConnectedChange?.(true);
+      this.#startClock();
     });
     socket.addEventListener('message', (ev: MessageEvent<string>) => {
       try {
-        this.#handlers.onMessage(JSON.parse(ev.data) as ServerMessage);
+        const message = JSON.parse(ev.data) as ServerMessage;
+        if (message.t === 'pong') this.#onPong(message.c, message.s);
+        else this.#handlers.onMessage(message);
       } catch {
         /* ignore a malformed frame */
       }
     });
     socket.addEventListener('close', () => {
+      this.#stopClock();
       this.#handlers.onConnectedChange?.(false);
       if (!this.#closed) this.#scheduleReconnect();
     });
@@ -109,6 +135,42 @@ export class RealtimeClient {
     }, delay);
   }
 
+  // ── Clock alignment ────────────────────────────────────────────────────
+  // The server stamps audio with its own clock; to say how long that audio took
+  // to get here, this phone needs to know the difference between the two clocks.
+  // A few quick pings at the start, then one every 15 s.
+  #startClock(): void {
+    this.#stopClock();
+    this.#clock = [];
+    const ping = (): void => {
+      this.send({ t: 'ping', c: Date.now() });
+    };
+    ping();
+    setTimeout(ping, 700);
+    setTimeout(ping, 1500);
+    this.#pingTimer = setInterval(ping, 15_000);
+  }
+
+  #stopClock(): void {
+    if (this.#pingTimer !== null) clearInterval(this.#pingTimer);
+    this.#pingTimer = null;
+  }
+
+  #onPong(sentAt: number, serverAt: number): void {
+    const now = Date.now();
+    const rtt = now - sentAt;
+    if (rtt < 0 || rtt > 10_000) return;
+    this.#clock.push({ rtt, offset: serverAt - (sentAt + rtt / 2) });
+    if (this.#clock.length > 8) this.#clock.shift();
+  }
+
+  /** The server's clock right now, or null before the clocks are aligned. */
+  serverNow(): number | null {
+    let best: { rtt: number; offset: number } | null = null;
+    for (const sample of this.#clock) if (best === null || sample.rtt < best.rtt) best = sample;
+    return best === null ? null : Date.now() + best.offset;
+  }
+
   send(message: Record<string, unknown>): void {
     if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
   }
@@ -122,9 +184,15 @@ export class RealtimeClient {
     this.send({ t: 'problem', state });
   }
 
+  /** The phone's current state, for the team's listeners panel. */
+  reportState(state: Record<string, unknown>): void {
+    this.send({ t: 'diag', state });
+  }
+
   close(): void {
     this.#closed = true;
     if (this.#reconnectTimer !== null) clearTimeout(this.#reconnectTimer);
+    this.#stopClock();
     this.#socket?.close();
     this.#socket = null;
   }

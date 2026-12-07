@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { RealtimeHub, type Conn, type ConnRole, type ServerMessage } from './realtime.ts';
+import { RealtimeHub, makeConn, type Conn, type ConnRole, type ServerMessage } from './realtime.ts';
 import type { ServiceSnapshot } from './service.ts';
 
 function fakeConn(id: string, churchId: string, role: ConnRole, language: string | null): { conn: Conn; msgs: ServerMessage[] } {
   const msgs: ServerMessage[] = [];
-  const conn: Conn = { id, churchId, role, deviceCode: `dev-${id}`, language, name: null, connectedAtMs: 0, diag: null, problem: false, tone: null, send: (m) => msgs.push(m) };
+  const conn: Conn = makeConn({ id, churchId, role, deviceCode: `dev-${id}`, language, send: (m) => msgs.push(m) });
   return { conn, msgs };
 }
 const snap = (churchId: string): ServiceSnapshot => ({ churchId, running: true, source: 'ro', languages: [] });

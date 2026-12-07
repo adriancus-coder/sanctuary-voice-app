@@ -79,3 +79,51 @@ describe('LiveService same-language muting', () => {
     await service.stop();
   });
 });
+
+describe('LiveService timing', () => {
+  it('measures the engine’s delay from speech onset to first translated audio', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'], now: () => clock.now() });
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    assert.equal(service.snapshot().languages[0]?.latencyMs, null, 'nothing measured before anyone speaks');
+
+    await clock.advance(1000);
+    transport.pushMic(new Int16Array(1600).fill(8000)); // 100 ms of clearly audible speech
+    await clock.advance(500);
+
+    assert.equal(service.snapshot().languages[0]?.latencyMs, 100);
+    await service.stop();
+  });
+
+  it('marks the audio every two seconds while a language is being sent', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+    const marks: { language: string; seq: number; atMs: number }[] = [];
+    const service = new LiveService({
+      churchId: 'ch_1',
+      engine,
+      transport: new MockTransport(),
+      sourceCandidates: ['ro', 'nb'],
+      now: () => clock.now(),
+      events: { onMark: (m) => marks.push(m) },
+    });
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    for (let i = 0; i < 201; i++) {
+      service.pump(); // one 20 ms frame
+      await clock.advance(20);
+    }
+    assert.deepEqual(
+      marks.map((m) => [m.language, m.seq, m.atMs]),
+      [
+        ['en', 1, 0],
+        ['en', 2, 2000],
+        ['en', 3, 4000],
+      ],
+    );
+    await service.stop();
+  });
+});

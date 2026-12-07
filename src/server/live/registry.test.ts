@@ -4,7 +4,7 @@ import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { createLogger } from '../logger.ts';
 import { testConfig } from '../test-support.ts';
-import { RealtimeHub, type Conn, type ServerMessage } from './realtime.ts';
+import { RealtimeHub, makeConn, type Conn, type ServerMessage } from './realtime.ts';
 import { LiveServiceRegistry, type PumpScheduler } from './registry.ts';
 import { MockTransport } from './transport.ts';
 
@@ -37,7 +37,7 @@ function harness() {
 
 function listener(hub: RealtimeHub, churchId: string, language: string): ServerMessage[] {
   const msgs: ServerMessage[] = [];
-  const conn: Conn = { id: `c-${language}`, churchId, role: 'listener', deviceCode: `d-${language}`, language, name: null, connectedAtMs: 0, diag: null, problem: false, tone: null, send: (m) => msgs.push(m) };
+  const conn: Conn = makeConn({ id: `c-${language}`, churchId, role: 'listener', deviceCode: `d-${language}`, language, send: (m) => msgs.push(m) });
   hub.add(conn);
   return msgs;
 }

@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { readFileSync } from 'node:fs';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 /**
  * The web client build. Its root is `client/`; the production bundle is written
@@ -10,6 +13,8 @@ import preact from '@preact/preset-vite';
 export default defineConfig({
   root: 'client',
   plugins: [preact()],
+  // The client reports its own version in listener diagnostics.
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -20,6 +20,9 @@ export class ListenerAudio {
   #room: Room | null = null;
   #trackName: string;
   #wantPlaying = false;
+  #track: RemoteTrack | null = null;
+  /** The previous reading of the receiver's counters, to turn totals into recent figures. */
+  #lastStats: { delay: number; emitted: number; bytes: number } | null = null;
 
   constructor(handlers: ListenerAudioHandlers = {}) {
     this.#handlers = handlers;
@@ -42,6 +45,8 @@ export class ListenerAudio {
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication) => {
       if (pub.trackName === this.#trackName && track.kind === Track.Kind.Audio) {
         track.attach(this.#audio);
+        this.#track = track;
+        this.#lastStats = null;
         if (this.#wantPlaying) void this.#audio.play().catch(() => undefined);
       }
     });
@@ -85,6 +90,39 @@ export class ListenerAudio {
   pause(): void {
     this.#wantPlaying = false;
     this.#audio.pause();
+  }
+
+  /**
+   * How the audio is doing right now, from the browser's own receiver counters:
+   * the playout (jitter) buffer the phone is holding, in ms, and whether audio
+   * data has arrived since the last look. Null where the browser does not say.
+   */
+  async playout(): Promise<{ bufferMs: number | null; audioOk: boolean | null }> {
+    const unknown = { bufferMs: null, audioOk: null };
+    try {
+      const report = await this.#track?.getRTCStatsReport();
+      if (!report) return unknown;
+      let found: { delay: number; emitted: number; bytes: number } | null = null;
+      report.forEach((entry: Record<string, unknown>) => {
+        if (entry['type'] !== 'inbound-rtp' || entry['kind'] !== 'audio') return;
+        const delay = entry['jitterBufferDelay'];
+        const emitted = entry['jitterBufferEmittedCount'];
+        const bytes = entry['bytesReceived'];
+        found = { delay: typeof delay === 'number' ? delay : 0, emitted: typeof emitted === 'number' ? emitted : 0, bytes: typeof bytes === 'number' ? bytes : 0 };
+      });
+      const now = found as { delay: number; emitted: number; bytes: number } | null;
+      if (now === null) return unknown;
+      const before = this.#lastStats;
+      this.#lastStats = now;
+      if (before === null) return unknown;
+      const emitted = now.emitted - before.emitted;
+      return {
+        bufferMs: emitted > 0 ? ((now.delay - before.delay) / emitted) * 1000 : null,
+        audioOk: now.bytes > before.bytes,
+      };
+    } catch {
+      return unknown;
+    }
   }
 
   get wantsPlaying(): boolean {
@@ -137,6 +175,7 @@ export class ListenerAudio {
     this.#audio.pause();
     void this.#room?.disconnect();
     this.#room = null;
+    this.#track = null;
   }
 }
 

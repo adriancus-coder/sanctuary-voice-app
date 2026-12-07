@@ -3,7 +3,7 @@
  * services, and a church's own quick-signal list. All church-scoped.
  */
 import type { DB } from '../db/db.ts';
-import { nowIso } from '../ids.ts';
+import { newId, nowIso } from '../ids.ts';
 import { DEFAULT_SIGNALS, type SignalDef } from './signals.ts';
 
 export class BlockedDeviceStore {
@@ -63,6 +63,15 @@ export class DeviceHistoryStore {
       .prepare('UPDATE device_history SET name = COALESCE(?, name), last_language = COALESCE(?, last_language), last_seen_at = ?, services = services + ? WHERE church_id = ? AND code = ?')
       .run(opts.name ?? null, opts.language ?? null, now, opts.newService ? 1 : 0, churchId, code);
   }
+  /** Sets or clears the team's own label for a device; creates its row if needed. */
+  setName(churchId: string, code: string, name: string | null): void {
+    if (!this.get(churchId, code)) this.touch(churchId, code);
+    this.#db.prepare('UPDATE device_history SET name = ? WHERE church_id = ? AND code = ?').run(name, churchId, code);
+  }
+  /** Forgets devices not seen since `before` (diagnostics are kept 30 days). Returns how many. */
+  prune(before: string): number {
+    return this.#db.prepare('DELETE FROM device_history WHERE last_seen_at < ?').run(before).changes;
+  }
   get(churchId: string, code: string): DeviceHistory | undefined {
     const r = this.#db.prepare('SELECT code, name, last_language, first_seen_at, last_seen_at, services FROM device_history WHERE church_id = ? AND code = ?').get(churchId, code) as HistoryRow | undefined;
     if (!r) return undefined;
@@ -104,4 +113,79 @@ export class ChurchSignalStore {
     });
     tx();
   }
+}
+
+/** What the operator could see about one visit of one device. */
+export interface ListenerDiagnostic {
+  readonly connectedAt: string;
+  readonly disconnectedAt: string;
+  readonly language: string | null;
+  readonly device: string | null;
+  readonly status: string;
+  readonly problem: boolean;
+  readonly weak: boolean;
+  readonly delaySamples: number;
+  readonly avgDeliveryMs: number | null;
+  readonly maxDeliveryMs: number | null;
+}
+interface DiagnosticRow {
+  connected_at: string;
+  disconnected_at: string;
+  language: string | null;
+  device: string | null;
+  status: string;
+  problem: number;
+  weak: number;
+  delay_samples: number;
+  avg_delivery_ms: number | null;
+  max_delivery_ms: number | null;
+}
+
+export const DIAGNOSTIC_RETENTION_DAYS = 30;
+
+/** Listener diagnostics, one row per visit, kept for 30 days. */
+export class DiagnosticStore {
+  readonly #db: DB;
+  constructor(db: DB) {
+    this.#db = db;
+  }
+  record(churchId: string, code: string, d: ListenerDiagnostic): void {
+    this.#db
+      .prepare(
+        `INSERT INTO listener_diagnostic (id, church_id, code, connected_at, disconnected_at, language, device, status, problem, weak, delay_samples, avg_delivery_ms, max_delivery_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(newId('diag'), churchId, code, d.connectedAt, d.disconnectedAt, d.language, d.device, d.status, d.problem ? 1 : 0, d.weak ? 1 : 0, d.delaySamples, d.avgDeliveryMs, d.maxDeliveryMs);
+  }
+  /** A device's recent visits, newest first. */
+  list(churchId: string, code: string, limit = 20): ListenerDiagnostic[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT connected_at, disconnected_at, language, device, status, problem, weak, delay_samples, avg_delivery_ms, max_delivery_ms
+         FROM listener_diagnostic WHERE church_id = ? AND code = ? ORDER BY disconnected_at DESC LIMIT ?`,
+      )
+      .all(churchId, code, limit) as DiagnosticRow[];
+    return rows.map((r) => ({
+      connectedAt: r.connected_at,
+      disconnectedAt: r.disconnected_at,
+      language: r.language,
+      device: r.device,
+      status: r.status,
+      problem: r.problem === 1,
+      weak: r.weak === 1,
+      delaySamples: r.delay_samples,
+      avgDeliveryMs: r.avg_delivery_ms,
+      maxDeliveryMs: r.max_delivery_ms,
+    }));
+  }
+  /** Deletes rows older than `before`. Returns how many. */
+  prune(before: string): number {
+    return this.#db.prepare('DELETE FROM listener_diagnostic WHERE disconnected_at < ?').run(before).changes;
+  }
+}
+
+/** Deletes listener diagnostics and device history older than the retention period. */
+export function pruneListenerData(stores: { diagnostics: DiagnosticStore; deviceHistory: DeviceHistoryStore }, now: Date = new Date()): { diagnostics: number; devices: number } {
+  const before = nowIso(new Date(now.getTime() - DIAGNOSTIC_RETENTION_DAYS * 24 * 60 * 60 * 1000));
+  return { diagnostics: stores.diagnostics.prune(before), devices: stores.deviceHistory.prune(before) };
 }

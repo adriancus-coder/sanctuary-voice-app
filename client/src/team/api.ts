@@ -20,6 +20,7 @@ export interface LanguageState {
   readonly connected: boolean;
   readonly muted: boolean;
   readonly lagMs: number;
+  readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
 }

@@ -13,6 +13,7 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { AppContext } from './context.ts';
 import { registerErrorHandler } from './errors.ts';
+import { pruneListenerData } from './live/operator-store.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
@@ -53,9 +54,23 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
 
+  // Listener diagnostics are kept 30 days: delete older ones at startup and daily.
+  const prune = (): void => {
+    try {
+      const removed = pruneListenerData({ diagnostics: ctx.diagnostics, deviceHistory: ctx.deviceHistory });
+      if (removed.diagnostics + removed.devices > 0) ctx.log.info('pruned listener diagnostics', removed);
+    } catch (err) {
+      ctx.log.warn('pruning listener diagnostics failed', { error: String(err) });
+    }
+  };
+  prune();
+  const pruneTimer = setInterval(prune, 24 * 60 * 60 * 1000);
+  pruneTimer.unref();
+
   // Stop every running live service when the app closes, so engine and LiveKit
   // connections are not left open on shutdown.
   app.addHook('onClose', async () => {
+    clearInterval(pruneTimer);
     await ctx.live.stopAll();
   });
 

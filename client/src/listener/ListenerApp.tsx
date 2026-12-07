@@ -5,6 +5,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, type Bundle, type ListenGrant } from './api.ts';
 import { loadPrefs, savePrefs, phoneLanguage, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
@@ -30,13 +31,60 @@ export function ListenerApp(): JSX.Element {
   const releaseWakeLock = useRef<(() => void) | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slug = useRef<string>(slugFromPath());
+  /** Whether audio data was arriving at the last look (null = unknown). */
+  const audioOk = useRef<boolean | null>(null);
 
   useEffect(() => {
     void bootstrap();
+    // Tell the team's panel what this phone is doing: on every change, when the
+    // app is left or returned to, and every few seconds (which also refreshes
+    // whether audio data is arriving).
+    // (reportState reads the state signals, so this effect re-runs when any of them changes.)
+    const stopWatching = effect(() => {
+      reportState();
+    });
+    const onVisibility = (): void => {
+      reportState();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = setInterval(() => {
+      void audio.current?.playout().then((p) => {
+        audioOk.current = p.audioOk;
+        reportState();
+      });
+    }, 5000);
     return () => {
+      stopWatching();
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(timer);
       teardown();
     };
   }, []);
+
+  function reportState(): void {
+    realtime.current?.reportState({
+      visible: document.visibilityState === 'visible',
+      playing: S.playing.value,
+      text: S.showText.value,
+      weak: S.weakConnection.value,
+      lowBandwidth: S.lowBandwidth.value,
+      audioOk: audioOk.current,
+      connected: S.connected.value,
+      ua: navigator.userAgent,
+      app: `web ${__APP_VERSION__}`,
+    });
+  }
+
+  /** The server says "this audio left me at atMs": answer with how long it takes to be heard here. */
+  async function answerMark(seq: number, atMs: number): Promise<void> {
+    const rt = realtime.current;
+    const serverNow = rt?.serverNow() ?? null;
+    if (!rt || serverNow === null || !S.playing.value) return;
+    const transitMs = serverNow - atMs;
+    const { bufferMs, audioOk: ok } = (await audio.current?.playout()) ?? { bufferMs: null, audioOk: null };
+    audioOk.current = ok;
+    rt.send({ t: 'played', seq, transitMs, bufferMs });
+  }
 
   async function bootstrap(): Promise<void> {
     const s = slug.current;
@@ -122,6 +170,10 @@ export function ListenerApp(): JSX.Element {
     switch (message.t) {
       case 'hello':
         if (message.deviceCode) S.deviceCode.value = message.deviceCode;
+        reportState();
+        break;
+      case 'mark':
+        void answerMark(message.seq, message.atMs);
         break;
       case 'state':
         S.service.value = message.service;
@@ -241,10 +293,15 @@ export function ListenerApp(): JSX.Element {
   function reportProblem(): void {
     const langState = S.currentLanguageState();
     realtime.current?.reportProblem({
-      userAgent: navigator.userAgent,
+      visible: document.visibilityState === 'visible',
       playing: S.playing.value,
-      connected: S.connected.value,
+      text: S.showText.value,
+      weak: S.weakConnection.value,
       lowBandwidth: S.lowBandwidth.value,
+      audioOk: audioOk.current,
+      ua: navigator.userAgent,
+      app: `web ${__APP_VERSION__}`,
+      connected: S.connected.value,
       language: S.language.value,
       languageActive: langState?.active ?? null,
     });

@@ -11,6 +11,8 @@
  * objects. The hub routes messages by church and language and counts listeners.
  */
 import type { ServiceSnapshot } from './service.ts';
+import { deriveHealth, type ListenerHealth } from './listener-health.ts';
+import type { Delivery } from './delay.ts';
 
 export type ConnRole = 'operator' | 'listener' | 'line-out' | 'worship';
 
@@ -24,6 +26,10 @@ export interface ListenerInfo {
   readonly connectedAtMs: number;
   readonly problem: boolean;
   readonly diag: Record<string, unknown> | null;
+  /** What the phone's reports amount to: a state, audio health, the device. */
+  readonly health: ListenerHealth;
+  /** The latest measured delivery delay (server → played on the phone); null until measured. */
+  readonly delivery: Delivery | null;
   /** The last remote test tone: whether the phone says it played, and when. */
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
 }
@@ -42,15 +48,19 @@ export type ServerMessage =
   | { readonly t: 'song-clear' }
   // Operator-facing (listeners ignore these):
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
+  // Timing, to listeners: a clock reply, and "audio left the server at atMs".
+  | { readonly t: 'pong'; readonly c: number; readonly s: number }
   | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
 export type ClientMessage =
   | { readonly t: 'subscribe'; readonly language: string }
   | { readonly t: 'diag'; readonly state: Record<string, unknown> }
-  | { readonly t: 'played'; readonly seq: number; readonly atMs: number }
+  /** Reply to a mark: the trip here (clocks aligned by ping) and the phone's playout buffer. */
+  | { readonly t: 'played'; readonly seq: number; readonly transitMs: number; readonly bufferMs: number | null }
   | { readonly t: 'problem'; readonly state: Record<string, unknown> }
   | { readonly t: 'tone'; readonly played: boolean }
-  | { readonly t: 'ping' };
+  /** Clock alignment: the phone's time now; answered with a pong carrying the server's. */
+  | { readonly t: 'ping'; readonly c: number };
 
 export interface Conn {
   readonly id: string;
@@ -64,11 +74,19 @@ export interface Conn {
   diag: Record<string, unknown> | null;
   problem: boolean;
   tone: { played: boolean; atMs: number } | null;
+  delivery: Delivery | null;
   send(message: ServerMessage): void;
+}
+
+/** A connection with nothing reported yet. */
+export function makeConn(base: Pick<Conn, 'id' | 'churchId' | 'role' | 'deviceCode' | 'send'> & Partial<Pick<Conn, 'language' | 'name' | 'connectedAtMs'>>): Conn {
+  return { language: null, name: null, connectedAtMs: Date.now(), ...base, diag: null, problem: false, tone: null, delivery: null };
 }
 
 export class RealtimeHub {
   readonly #byChurch = new Map<string, Map<string, Conn>>();
+  /** Churches with a roster push already scheduled (see broadcastListenersSoon). */
+  readonly #rosterPending = new Set<string>();
 
   add(conn: Conn): void {
     let group = this.#byChurch.get(conn.churchId);
@@ -136,7 +154,7 @@ export class RealtimeHub {
     const out: ListenerInfo[] = [];
     for (const c of this.#group(churchId)) {
       if (c.role === 'operator') continue;
-      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, tone: c.tone });
+      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, health: deriveHealth(c.diag), delivery: c.delivery, tone: c.tone });
     }
     return out;
   }
@@ -145,6 +163,23 @@ export class RealtimeHub {
   broadcastListeners(churchId: string): void {
     const listeners = this.listeners(churchId);
     for (const c of this.#group(churchId)) if (c.role === 'operator') c.send({ t: 'listeners', listeners });
+  }
+
+  /**
+   * Pushes the roster within a second, coalescing bursts: delay reports arrive
+   * from every phone every couple of seconds and must not each trigger a push.
+   */
+  broadcastListenersSoon(churchId: string): void {
+    if (this.#rosterPending.has(churchId)) return;
+    this.#rosterPending.add(churchId);
+    setTimeout(() => {
+      this.#rosterPending.delete(churchId);
+      this.broadcastListeners(churchId);
+    }, 1000).unref();
+  }
+
+  get(churchId: string, connId: string): Conn | undefined {
+    return this.#find(churchId, connId);
   }
 
   #find(churchId: string, connId: string): Conn | undefined {
@@ -164,9 +199,9 @@ export class RealtimeHub {
     for (const c of this.#group(churchId)) if (c.deviceCode === deviceCode) c.problem = false;
   }
 
-  setName(churchId: string, connId: string, name: string | null): void {
-    const conn = this.#find(churchId, connId);
-    if (conn) conn.name = name;
+  /** Names every connection of a device (the operator's own label for a phone). */
+  setName(churchId: string, deviceCode: string, name: string | null): void {
+    for (const c of this.#group(churchId)) if (c.deviceCode === deviceCode) c.name = name;
   }
 
   listChurches(): string[] {

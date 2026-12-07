@@ -228,6 +228,35 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 6,
+    name: 'listener_diagnostic',
+    up: (db) => {
+      db.exec(`
+        -- One row each time a listener's phone disconnects: what the operator
+        -- could see about it during that visit. This is the per-device history
+        -- across services. Rows older than 30 days are deleted (see
+        -- DiagnosticStore.prune); no audio and no translated text is here.
+        CREATE TABLE listener_diagnostic (
+          id              TEXT PRIMARY KEY,
+          church_id       TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          code            TEXT NOT NULL,
+          connected_at    TEXT NOT NULL,
+          disconnected_at TEXT NOT NULL,
+          language        TEXT,
+          device          TEXT,
+          status          TEXT NOT NULL,
+          problem         INTEGER NOT NULL DEFAULT 0,
+          weak            INTEGER NOT NULL DEFAULT 0,
+          delay_samples   INTEGER NOT NULL DEFAULT 0,
+          avg_delivery_ms INTEGER,
+          max_delivery_ms INTEGER
+        ) STRICT;
+        CREATE INDEX listener_diagnostic_device ON listener_diagnostic (church_id, code, disconnected_at);
+        CREATE INDEX listener_diagnostic_age ON listener_diagnostic (disconnected_at);
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
