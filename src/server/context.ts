@@ -22,6 +22,8 @@ import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
 import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore } from './live/operator-store.ts';
+import { GeminiTextTranslator, type TextTranslator } from './ai/text.ts';
+import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -44,6 +46,9 @@ export interface AppContext {
   readonly blockedDevices: BlockedDeviceStore;
   readonly deviceHistory: DeviceHistoryStore;
   readonly signals: ChurchSignalStore;
+  /** Text translation and speech synthesis; null when no engine key is configured. */
+  readonly translator: TextTranslator | null;
+  readonly voice: VoiceSynth | null;
 }
 
 export interface ContextOverrides {
@@ -53,6 +58,9 @@ export interface ContextOverrides {
   readonly engineFactory?: EngineFactory;
   readonly transportFactory?: TransportFactory;
   readonly pumpScheduler?: PumpScheduler;
+  /** Text and voice seams; pass null to run without them. */
+  readonly translator?: TextTranslator | null;
+  readonly voice?: VoiceSynth | null;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -61,6 +69,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     overrides.mailer ??
     (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : new MemoryMailer(log));
   const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl });
+  const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
+  const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;
   const hub = new RealtimeHub();
   const live = new LiveServiceRegistry({
     config,
@@ -91,5 +101,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     blockedDevices: new BlockedDeviceStore(db),
     deviceHistory: new DeviceHistoryStore(db),
     signals: new ChurchSignalStore(db),
+    translator,
+    voice,
   };
 }
