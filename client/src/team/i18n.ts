@@ -84,6 +84,10 @@ export function languageInTeamLang(code: string): string {
 export function timeText(ms: number): string {
   return new Intl.DateTimeFormat(teamLang.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(ms));
 }
+/** A clock time without seconds ("23:38"), for "valid until". */
+export function clockText(ms: number): string {
+  return new Intl.DateTimeFormat(teamLang.value, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+}
 export function dateText(iso: string): string {
   return new Intl.DateTimeFormat(teamLang.value, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
 }

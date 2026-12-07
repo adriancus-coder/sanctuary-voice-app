@@ -140,6 +140,9 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       <div class="tm-top">
         <span class="tm-top__app">{t('app.name')}</span>
         <LanguageSwitch />
+        <a class="tm-link" href="/team/settings">
+          {t('app.settings')}
+        </a>
         <Button variant="ghost" onClick={onSignOut}>
           {t('app.signOut')}
         </Button>

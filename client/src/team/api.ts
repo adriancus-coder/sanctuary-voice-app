@@ -76,6 +76,20 @@ export interface ChurchSettings {
   readonly voiceName: string | null;
   readonly listenerLimit: number | null;
 }
+/** The connection to the worship app, as the team sees it. Tokens never reach the browser. */
+export interface BridgeView {
+  readonly pairings: readonly { readonly id: string; readonly worshipName: string; readonly pairedAt: string; readonly lastSeenAt: string | null }[];
+  readonly connections: readonly { readonly id: string; readonly eventName: string; readonly connectedAt: string; readonly expiresAt: string; readonly online: boolean }[];
+  readonly online: boolean;
+  readonly songs: { readonly sections: number; readonly translated: number; readonly current: { readonly title: string; readonly label: string } | null };
+  readonly canTranslate: boolean;
+  readonly canVoice: boolean;
+  readonly sendText: boolean;
+}
+export interface BridgeCode {
+  readonly code: string;
+  readonly expiresAt: string;
+}
 export type MessagePreset = 'start-audio' | 'volume' | 'headphones';
 export type RemoteCommand = 'reconnect' | 'test-tone' | 'switch-text' | 'change-language' | 'low-bandwidth' | 'reload';
 
@@ -134,6 +148,12 @@ export const api = {
   messageText: (deviceCode: string, text: string) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, text }),
   command: (target: string, command: RemoteCommand, data?: Record<string, unknown>) => call<{ ok: boolean }>('POST', '/api/live/command', { target, command, ...(data ? { data } : {}) }),
   resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
+  bridge: () => call<BridgeView>('GET', '/api/team/bridge'),
+  setBridgeText: (sendText: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { sendText }),
+  bridgePairCode: () => call<BridgeCode>('POST', '/api/bridge/pair-code'),
+  bridgeConnectCode: () => call<BridgeCode>('POST', '/api/team/bridge/connect-code'),
+  bridgeUnpair: (pairingId: string) => call<{ ok: boolean }>('POST', '/api/team/bridge/unpair', { pairingId }),
+  bridgeDisconnect: (connectionId: string) => call<{ ok: boolean }>('POST', '/api/team/bridge/disconnect', { connectionId }),
   blocked: () => call<{ blocked: string[] }>('GET', '/api/live/blocked'),
   block: (deviceCode: string, blocked: boolean) => call<{ ok: boolean; blocked: string[] }>('POST', '/api/live/block', { deviceCode, blocked }),
 };

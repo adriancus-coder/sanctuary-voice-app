@@ -10,6 +10,7 @@ import { Button, Card, TextField } from '../ui/index.ts';
 import { api, ApiError, type Account } from './api.ts';
 import { Operator } from './Operator.tsx';
 import { QrPrint } from './QrPrint.tsx';
+import { Settings } from './Settings.tsx';
 import { loadTeamStrings, stringsReady, t, has, teamLang, TEAM_LANGS, type TeamLang } from './i18n.ts';
 
 /** The wording for a failed call: the server's code in the team's language, else a general line. */
@@ -62,20 +63,18 @@ export function TeamApp(): JSX.Element {
 
   if (!ready || !stringsReady.value) return <main class="tm tm--center" aria-busy="true" />;
   if (account) {
-    if (location.pathname.replace(/\/+$/, '') === '/team/qr') return <QrPrint />;
-    return (
-      <Operator
-        account={account}
-        onSignOut={() => {
-          void api
-            .signOut()
-            .catch(() => undefined)
-            .then(() => {
-              setAccount(null);
-            });
-        }}
-      />
-    );
+    const path = location.pathname.replace(/\/+$/, '');
+    const signOut = (): void => {
+      void api
+        .signOut()
+        .catch(() => undefined)
+        .then(() => {
+          setAccount(null);
+        });
+    };
+    if (path === '/team/qr') return <QrPrint />;
+    if (path === '/team/settings') return <Settings account={account} onSignOut={signOut} />;
+    return <Operator account={account} onSignOut={signOut} />;
   }
   return (
     <main class="tm tm--center">

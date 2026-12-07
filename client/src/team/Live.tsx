@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon, Pill, TextField } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { MicCard } from './Before.tsx';
+import { SongsCard } from './Worship.tsx';
 import { delayOf } from './delay.ts';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
@@ -512,10 +513,7 @@ export function Live({ account, service, roster, languages, mic }: LiveProps): J
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
           <LanguagesCard service={service} languages={languages} listeners={listeners} />
-          <Card title={t('songs.title')}>
-            <p class="tm-muted">{t('songs.off')}</p>
-            <p class="tm-muted tm-small tm-gap-top">{t('songs.note')}</p>
-          </Card>
+          <SongsCard />
           <Card title={t('lineout.title')}>
             <p class={outputs > 0 ? 'tm-status is-ok' : 'tm-muted'}>{outputs > 0 ? tCount('outputs', outputs) : t('lineout.none')}</p>
           </Card>
