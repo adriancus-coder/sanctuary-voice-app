@@ -1,0 +1,50 @@
+/**
+ * Everything a listener's phone remembers between visits: its short device code,
+ * an optional name, the chosen language and whether it listens with text and with
+ * song voice. Listeners never have an account, so this is the only identity — it
+ * lives in localStorage, scoped per church slug so one phone can visit several.
+ */
+export interface DevicePrefs {
+  code: string | null;
+  name: string | null;
+  language: string | null;
+  text: boolean;
+  songVoice: boolean;
+}
+
+const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, text: false, songVoice: true };
+
+function key(slug: string): string {
+  return `sv.listener.${slug}`;
+}
+
+export function loadPrefs(slug: string): DevicePrefs {
+  try {
+    const raw = localStorage.getItem(key(slug));
+    if (raw === null) return { ...DEFAULTS };
+    const parsed = JSON.parse(raw) as Partial<DevicePrefs>;
+    return {
+      code: typeof parsed.code === 'string' ? parsed.code : null,
+      name: typeof parsed.name === 'string' ? parsed.name : null,
+      language: typeof parsed.language === 'string' ? parsed.language : null,
+      text: parsed.text === true,
+      songVoice: parsed.songVoice !== false,
+    };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export function savePrefs(slug: string, prefs: DevicePrefs): void {
+  try {
+    localStorage.setItem(key(slug), JSON.stringify(prefs));
+  } catch {
+    /* private mode or full storage: the visit still works, it just will not be remembered */
+  }
+}
+
+/** The phone's own language as a short code (e.g. "ro" from "ro-RO"), for first-visit preselection. */
+export function phoneLanguage(): string {
+  const tag = (typeof navigator !== 'undefined' ? navigator.language : '') || 'en';
+  return tag.toLowerCase().split('-')[0] ?? 'en';
+}

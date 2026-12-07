@@ -1,0 +1,282 @@
+/**
+ * Listener screens — the dark world that stays on in the room. Layout only; all
+ * colour comes from the design tokens so light/dark stays consistent. RTL is
+ * handled by logical properties and `dir` on the root, so an added right-to-left
+ * language lays out correctly.
+ */
+.lv {
+  min-height: 100dvh;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: var(--sv-space-5) var(--sv-space-4) var(--sv-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-4);
+}
+
+.lv--loading,
+.lv--error {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--sv-text-muted);
+}
+
+.lv-church {
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  letter-spacing: var(--sv-tracking-tight);
+  margin: 0;
+}
+
+.lv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-3);
+}
+
+.lv-live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  color: var(--sv-accent);
+  font-weight: var(--sv-weight-semibold);
+  font-size: var(--sv-text-sm);
+}
+.lv-live__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-accent);
+  box-shadow: 0 0 0 0 rgba(245, 184, 61, 0.6);
+  animation: lv-pulse 2s var(--sv-ease) infinite;
+}
+@keyframes lv-pulse {
+  70% {
+    box-shadow: 0 0 0 10px rgba(245, 184, 61, 0);
+  }
+}
+
+/* Choose-language screen */
+.lv--choose {
+  justify-content: flex-start;
+}
+.lv-multiprompt {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  text-align: center;
+  margin: 0;
+}
+.lv-langs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  margin-block: var(--sv-space-2);
+}
+.lv-lang {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sv-space-4) var(--sv-space-5);
+  border-radius: var(--sv-radius-lg);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  text-align: start;
+  min-height: calc(var(--sv-touch) + 16px);
+  transition: transform var(--sv-dur-fast) var(--sv-ease), border-color var(--sv-dur) var(--sv-ease);
+}
+.lv-lang:active {
+  transform: scale(0.99);
+}
+.lv-lang.is-highlighted {
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  border-color: var(--sv-accent);
+}
+.lv-lang__name {
+  font-size: var(--sv-text-xl);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-lang__line {
+  font-size: var(--sv-text-sm);
+  opacity: 0.85;
+}
+
+.lv-note {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  line-height: var(--sv-leading-normal);
+  margin: 0;
+}
+.lv-device {
+  display: inline-block;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Listen screen */
+.lv--listen {
+  justify-content: flex-start;
+}
+.lv-langpill {
+  align-self: flex-start;
+}
+.lv-speaking {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-3);
+  text-align: center;
+  padding-block: var(--sv-space-5);
+}
+.lv-heading {
+  font-size: var(--sv-text-2xl);
+  font-weight: var(--sv-weight-semibold);
+  letter-spacing: var(--sv-tracking-tight);
+  margin: 0;
+}
+.lv-speakingline {
+  color: var(--sv-text-muted);
+  margin: 0;
+}
+.lv-sourcetext {
+  font-family: var(--sv-font-read);
+  font-size: var(--sv-text-md);
+  color: var(--sv-text);
+  margin: 0;
+}
+.lv-player {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--sv-space-3);
+}
+.lv-taphear {
+  margin-block: var(--sv-space-3);
+}
+
+.lv-transcript {
+  background: var(--sv-surface);
+  border-radius: var(--sv-radius);
+  padding: var(--sv-space-4);
+  max-height: 42vh;
+  overflow: auto;
+}
+.lv-transcript__text {
+  font-family: var(--sv-font-read);
+  font-size: var(--sv-text-md);
+  line-height: var(--sv-leading-read);
+  margin: 0;
+}
+
+.lv-switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  background: var(--sv-surface);
+  border-radius: var(--sv-radius);
+  padding: var(--sv-space-3) var(--sv-space-4);
+}
+
+.lv-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-3);
+  padding-top: var(--sv-space-3);
+}
+.lv-weak {
+  color: var(--sv-warning);
+  font-size: var(--sv-text-sm);
+  margin: 0;
+  text-align: center;
+}
+
+/* Song screen */
+.lv-song {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  padding-block: var(--sv-space-4);
+  text-align: center;
+}
+.lv-song__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sv-space-2);
+  color: var(--sv-accent);
+  font-size: var(--sv-text-sm);
+  margin: 0;
+}
+.lv-song__title {
+  font-size: var(--sv-text-xl);
+  margin: 0;
+}
+.lv-song__section {
+  color: var(--sv-text-muted);
+  margin: 0;
+}
+.lv-song__text {
+  font-family: var(--sv-font-read);
+  font-size: var(--sv-text-lg);
+  line-height: var(--sv-leading-read);
+  margin: 0;
+}
+.lv-song__next {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  margin: 0;
+}
+
+/* Waiting screen */
+.lv--waiting {
+  justify-content: space-between;
+}
+.lv-waiting-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--sv-space-3);
+}
+
+/* Full-screen quick-signal banner */
+.lv-signal {
+  position: fixed;
+  inset: 0;
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sv-space-6);
+  z-index: 10;
+  animation: lv-signal-in var(--sv-dur) var(--sv-ease);
+}
+.lv-signal__text {
+  font-size: var(--sv-text-3xl);
+  font-weight: var(--sv-weight-bold);
+  text-align: center;
+  letter-spacing: var(--sv-tracking-tight);
+  margin: 0;
+}
+@keyframes lv-signal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-live__dot {
+    animation: none;
+  }
+  .lv-signal {
+    animation: none;
+  }
+}

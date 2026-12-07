@@ -1,0 +1,52 @@
+/**
+ * The listener app's calls to the server: the church and its event languages, a
+ * resolved string bundle in the chosen language, and the exchange of a language
+ * for a LiveKit token + device code. All public (no account).
+ */
+export interface EventLanguage {
+  readonly code: string;
+  readonly nativeName: string;
+  readonly listenLine: string;
+  readonly dir: 'ltr' | 'rtl';
+}
+export interface ChurchInfo {
+  readonly church: { readonly slug: string; readonly name: string };
+  readonly languages: readonly EventLanguage[];
+  readonly interfaceLocales: readonly string[];
+}
+export interface Bundle {
+  readonly lang: string;
+  readonly dir: 'ltr' | 'rtl';
+  readonly strings: Record<string, string>;
+}
+export interface ListenGrant {
+  readonly church: { readonly slug: string; readonly name: string };
+  readonly deviceCode: string;
+  readonly language: string;
+  readonly livekit: { readonly url: string; readonly token: string; readonly room: string; readonly track: string };
+  readonly realtimePath: string;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`${url} → ${String(res.status)}`);
+  return (await res.json()) as T;
+}
+
+export function fetchChurch(slug: string): Promise<ChurchInfo> {
+  return getJson<ChurchInfo>(`/api/churches/${encodeURIComponent(slug)}`);
+}
+
+export function fetchBundle(lang: string, slug: string): Promise<Bundle> {
+  return getJson<Bundle>(`/api/i18n/${encodeURIComponent(lang)}?church=${encodeURIComponent(slug)}`);
+}
+
+export async function requestListen(slug: string, language: string, deviceCode: string | null): Promise<ListenGrant> {
+  const res = await fetch(`/api/churches/${encodeURIComponent(slug)}/listen`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ language, ...(deviceCode !== null ? { deviceCode } : {}) }),
+  });
+  if (!res.ok) throw new Error(`listen → ${String(res.status)}`);
+  return (await res.json()) as ListenGrant;
+}

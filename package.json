@@ -42,6 +42,7 @@
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.8",
     "https-proxy-agent": "^7.0.6",
+    "livekit-client": "^2.26.2",
     "livekit-server-sdk": "^2.20.1",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "preact": "^10.29.8",

@@ -40,7 +40,7 @@ export const tooMany = (message = 'Too many attempts. Wait a moment and try agai
   new AppError(429, 'rate_limited', message);
 
 /** Maps any thrown value to a safe status + body, logging unexpected faults. */
-export function registerErrorHandler(app: FastifyInstance): void {
+export function registerErrorHandler(app: FastifyInstance, options: { spaIndexFile?: string } = {}): void {
   app.setErrorHandler((err: unknown, request: FastifyRequest, reply: FastifyReply) => {
     if (err instanceof AppError) {
       if (err.statusCode >= 500) request.log.error({ err, code: err.code }, err.message);
@@ -58,7 +58,13 @@ export function registerErrorHandler(app: FastifyInstance): void {
     return reply.status(500).send({ error: { code: 'internal', message: 'Something went wrong. Please try again.' } } satisfies ErrorBody);
   });
 
-  app.setNotFoundHandler((_request: FastifyRequest, reply: FastifyReply) => {
+  app.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply) => {
+    // The listener/team app is a single page: any GET that is not an API call and
+    // not a missing asset is a client route (e.g. the permanent /<church-slug>
+    // address), so serve the app shell and let it route.
+    if (options.spaIndexFile !== undefined && request.method === 'GET' && !request.url.startsWith('/api/') && !request.url.startsWith('/assets/')) {
+      return reply.type('text/html').sendFile(options.spaIndexFile);
+    }
     return reply.status(404).send({ error: { code: 'not_found', message: 'Not found.' } } satisfies ErrorBody);
   });
 }

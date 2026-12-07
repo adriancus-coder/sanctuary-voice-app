@@ -9,6 +9,8 @@ import type { Config } from './config.ts';
 import type { DB } from './db/db.ts';
 import type { Logger } from './logger.ts';
 import { ChurchStore } from './churches/churches.ts';
+import { ChurchLanguageStore, ChurchSettingsStore } from './churches/languages.ts';
+import { InterfaceStringStore } from './i18n/store.ts';
 import { AccountStore } from './auth/accounts.ts';
 import { SessionStore } from './auth/sessions.ts';
 import { PasskeyStore } from './auth/passkeys.ts';
@@ -25,6 +27,9 @@ export interface AppContext {
   readonly db: DB;
   readonly log: Logger;
   readonly churches: ChurchStore;
+  readonly churchLanguages: ChurchLanguageStore;
+  readonly churchSettings: ChurchSettingsStore;
+  readonly interfaceStrings: InterfaceStringStore;
   readonly accounts: AccountStore;
   readonly sessions: SessionStore;
   readonly passkeys: PasskeyStore;
@@ -66,6 +71,9 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     db,
     log,
     churches: new ChurchStore(db),
+    churchLanguages: new ChurchLanguageStore(db),
+    churchSettings: new ChurchSettingsStore(db),
+    interfaceStrings: new InterfaceStringStore(db),
     accounts: new AccountStore(db),
     sessions: new SessionStore(db),
     passkeys: new PasskeyStore(db),

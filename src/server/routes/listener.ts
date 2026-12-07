@@ -1,0 +1,58 @@
+/**
+ * Public, no-account endpoints the listener app needs before and after choosing a
+ * language:
+ *
+ *   - GET /api/churches/:slug         — the church and its event languages, for the
+ *                                       choose-language screen;
+ *   - GET /api/i18n/:lang             — one resolved string bundle, already in that
+ *                                       language, English-filled, with the church's
+ *                                       reviewed overrides applied (?church=slug).
+ *
+ * Minting a listener's LiveKit token and the realtime channel live in routes/live.ts.
+ */
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { AppContext } from '../context.ts';
+import { notFound } from '../errors.ts';
+import { LISTENER_LOCALES } from '../../i18n/catalog.ts';
+import { resolveBundle, nativeName, listenLine } from '../../i18n/resolve.ts';
+import { directionOf } from '../../i18n/catalog.ts';
+import { isValidLanguage } from '../churches/language-code.ts';
+
+const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+
+export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/api/churches/:slug', PUBLIC_LIMIT, (request, reply) => {
+    const slug = (request.params as { slug: string }).slug;
+    const church = ctx.churches.getBySlug(slug);
+    if (!church) throw notFound('No church at this address.');
+    const languages = ctx.churchLanguages.list(church.id).map((l) => ({
+      code: l.code,
+      nativeName: l.nativeName ?? nativeName(l.code),
+      listenLine: listenLine(l.code),
+      dir: directionOf(l.code),
+    }));
+    const generated = ctx.interfaceStrings.languages(church.id);
+    const interfaceLocales = [...new Set([...LISTENER_LOCALES, ...generated])];
+    return reply.send({
+      church: { slug: church.slug, name: church.name },
+      languages,
+      interfaceLocales,
+    });
+  });
+
+  app.get('/api/i18n/:lang', PUBLIC_LIMIT, (request, reply) => {
+    const lang = (request.params as { lang: string }).lang;
+    if (!isValidLanguage(lang)) throw notFound('Unknown language.');
+    const query = z.object({ church: z.string().optional() }).parse(request.query);
+    let overrides = {};
+    if (query.church !== undefined) {
+      const church = ctx.churches.getBySlug(query.church);
+      if (church) overrides = ctx.interfaceStrings.reviewedBundle(church.id, lang.toLowerCase());
+    }
+    const bundle = resolveBundle(lang.toLowerCase(), overrides);
+    // Bundles are safe to cache briefly; they change only when the owner edits strings.
+    void reply.header('cache-control', 'public, max-age=60');
+    return reply.send(bundle);
+  });
+}

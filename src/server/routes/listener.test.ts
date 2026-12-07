@@ -1,0 +1,119 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { freshApp, type TestApp } from '../test-support.ts';
+import type { ChurchLanguage } from '../churches/languages.ts';
+
+function makeJar() {
+  const store = new Map<string, string>();
+  return {
+    capture(res: LightMyRequestResponse): void {
+      for (const c of res.cookies as { name: string; value: string }[]) {
+        if (c.value === '') store.delete(c.name);
+        else store.set(c.name, c.value);
+      }
+    },
+    header: () => [...store].map(([k, v]) => `${k}=${v}`).join('; '),
+  };
+}
+const inj = (app: FastifyInstance, jar: ReturnType<typeof makeJar>, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object) =>
+  app.inject({ method, url, headers: { cookie: jar.header() }, ...(payload !== undefined ? { payload } : {}) }).then((res) => {
+    jar.capture(res);
+    return res;
+  });
+
+const OWNER = { churchName: 'Betania', email: 'owner@betania.no', displayName: 'Noah', password: 'owner-password-1' };
+async function owner(t: TestApp) {
+  const jar = makeJar();
+  await inj(t.app, jar, 'POST', '/api/auth/first-run', OWNER);
+  return jar;
+}
+function slug(t: TestApp): string {
+  const church = t.ctx.churches.list()[0];
+  assert.ok(church);
+  return church.slug;
+}
+
+describe('church bootstrap + event languages', () => {
+  it('owner sets languages; the public bootstrap returns them in their own language', async () => {
+    const t = await freshApp();
+    const jar = await owner(t);
+
+    const put = await inj(t.app, jar, 'PUT', '/api/team/languages', {
+      languages: [{ code: 'nb' }, { code: 'en' }, { code: 'ru' }],
+    });
+    assert.equal(put.statusCode, 200);
+    assert.equal(put.json<{ languages: ChurchLanguage[] }>().languages.length, 3);
+
+    const res = await t.app.inject({ method: 'GET', url: `/api/churches/${slug(t)}` });
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ church: { name: string }; languages: { code: string; nativeName: string; listenLine: string; dir: string }[] }>();
+    assert.equal(body.church.name, 'Betania');
+    const nb = body.languages.find((l) => l.code === 'nb');
+    assert.ok(nb);
+    assert.equal(nb.nativeName, 'Norsk');
+    assert.equal(nb.listenLine, 'Lytt til oversettelsen');
+    assert.equal(nb.dir, 'ltr');
+    await t.app.close();
+  });
+
+  it('only an owner can set languages', async () => {
+    const t = await freshApp();
+    const anon = makeJar();
+    const res = await inj(t.app, anon, 'PUT', '/api/team/languages', { languages: [{ code: 'nb' }] });
+    assert.equal(res.statusCode, 401);
+    await t.app.close();
+  });
+
+  it('returns 404 for an unknown church', async () => {
+    const t = await freshApp();
+    const res = await t.app.inject({ method: 'GET', url: '/api/churches/nope' });
+    assert.equal(res.statusCode, 404);
+    await t.app.close();
+  });
+});
+
+describe('i18n bundles', () => {
+  it('serves a language in that language', async () => {
+    const t = await freshApp();
+    const res = await t.app.inject({ method: 'GET', url: '/api/i18n/ro' });
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ lang: string; dir: string; strings: Record<string, string> }>();
+    assert.equal(body.lang, 'ro');
+    assert.equal(body.strings['action.haveProblem'], 'Am o problemă');
+    await t.app.close();
+  });
+
+  it('falls back to English for an unknown language, never Romanian', async () => {
+    const t = await freshApp();
+    const res = await t.app.inject({ method: 'GET', url: '/api/i18n/de' });
+    const body = res.json<{ strings: Record<string, string> }>();
+    assert.equal(body.strings['action.haveProblem'], 'I have a problem');
+    await t.app.close();
+  });
+
+  it('applies a church’s reviewed overrides', async () => {
+    const t = await freshApp();
+    await owner(t);
+    const church = t.ctx.churches.list()[0];
+    assert.ok(church);
+    t.ctx.interfaceStrings.upsertMany(church.id, 'ro', [{ key: 'action.haveProblem', value: 'Ajutor', reviewed: true }]);
+
+    const res = await t.app.inject({ method: 'GET', url: `/api/i18n/ro?church=${church.slug}` });
+    assert.equal(res.json<{ strings: Record<string, string> }>().strings['action.haveProblem'], 'Ajutor');
+    await t.app.close();
+  });
+});
+
+describe('church settings', () => {
+  it('owner sets a voice preset and listener limit', async () => {
+    const t = await freshApp();
+    const jar = await owner(t);
+    const res = await inj(t.app, jar, 'PATCH', '/api/team/settings', { voiceName: 'Aoede', listenerLimit: 150 });
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ settings: { voiceName: string; listenerLimit: number } }>();
+    assert.equal(body.settings.voiceName, 'Aoede');
+    assert.equal(body.settings.listenerLimit, 150);
+    await t.app.close();
+  });
+});

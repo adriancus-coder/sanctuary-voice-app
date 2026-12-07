@@ -118,4 +118,46 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const removed = ctx.passkeys.removeAllForAccount(id);
     return reply.send({ removed });
   });
+
+  // ── Event languages (the choose-language buttons listeners see) ──────────
+  app.get('/api/team/languages', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ languages: ctx.churchLanguages.list(account.churchId) });
+  });
+
+  app.put('/api/team/languages', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(
+      z.object({
+        languages: z
+          .array(z.object({ code: z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i), nativeName: z.string().min(1).max(40).optional() }))
+          .max(40),
+      }),
+      request.body,
+    );
+    const languages = ctx.churchLanguages.set(
+      account.churchId,
+      body.languages.map((l) => ({ code: l.code, nativeName: l.nativeName ?? null })),
+    );
+    return reply.send({ languages });
+  });
+
+  // ── Live settings (voice preset, listener limit) ─────────────────────────
+  app.get('/api/team/settings', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ settings: ctx.churchSettings.get(account.churchId) });
+  });
+
+  app.patch('/api/team/settings', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(
+      z.object({
+        voiceName: z.string().min(1).max(60).nullable().optional(),
+        listenerLimit: z.number().int().positive().max(100_000).nullable().optional(),
+      }),
+      request.body,
+    );
+    const settings = ctx.churchSettings.update(account.churchId, body);
+    return reply.send({ settings });
+  });
 }

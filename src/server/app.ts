@@ -4,16 +4,23 @@
  * it returns an app a test can drive with `app.inject(...)` and never listens on
  * a socket. The process entrypoint (index.ts) is the only place that binds a port.
  */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
+import fastifyStatic from '@fastify/static';
 import type { AppContext } from './context.ts';
 import { registerErrorHandler } from './errors.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
 import { registerLiveRoutes } from './routes/live.ts';
+import { registerListenerRoutes } from './routes/listener.ts';
+
+/** The built client, served in production; absent in tests and before the first build. */
+const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
 
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
@@ -30,11 +37,19 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   });
   await app.register(websocket);
 
-  registerErrorHandler(app);
+  // The built client is served only in production; in development Vite serves it
+  // (and proxies the API), and tests drive the API directly.
+  const serveClient = ctx.config.isProduction && existsSync(join(CLIENT_DIST, 'index.html'));
+  if (serveClient) {
+    await app.register(fastifyStatic, { root: CLIENT_DIST, prefix: '/' });
+  }
+
+  registerErrorHandler(app, serveClient ? { spaIndexFile: 'index.html' } : {});
   registerHealthRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
   registerLiveRoutes(app, ctx);
+  registerListenerRoutes(app, ctx);
 
   // Stop every running live service when the app closes, so engine and LiveKit
   // connections are not left open on shutdown.

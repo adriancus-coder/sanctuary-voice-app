@@ -1,0 +1,176 @@
+/**
+ * Interface strings for Sanctuary Voice.
+ *
+ * English is the base locale: it defines the canonical set of keys, every other
+ * locale must carry exactly those keys (enforced by catalog.test.ts, which runs
+ * in `npm run check`), and it is the fallback a listener sees for a language that
+ * has no catalog yet (never Romanian — see the listener-language addition in
+ * docs/SPEC.md). ro, nb and ru are the shipped listener locales; the team
+ * interface uses ro, en and nb.
+ *
+ * Keys are flat dotted strings. A `{name}` placeholder is filled at render time.
+ * The resolver (resolve.ts) overlays a church's reviewed, generated strings for
+ * languages added later; the catalogs here are the built-in source of truth.
+ */
+export const LISTENER_LOCALES = ['ro', 'nb', 'en', 'ru'] as const;
+export type Locale = string;
+
+export const BASE_LOCALE = 'en';
+
+/** Right-to-left scripts; listener layout must mirror for these when added. */
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur']);
+export function directionOf(lang: string): 'ltr' | 'rtl' {
+  return RTL_LANGUAGES.has(lang.toLowerCase().split('-')[0] ?? '') ? 'rtl' : 'ltr';
+}
+
+export type Strings = Record<string, string>;
+
+/** Native name of a language, shown on its own listener button. */
+export const LANGUAGE_NATIVE_NAME: Record<string, string> = {
+  ro: 'Română',
+  nb: 'Norsk',
+  no: 'Norsk',
+  en: 'English',
+  ru: 'Русский',
+};
+
+/** The deliberately multilingual prompt on the choose-language screen (same in every locale). */
+export const CHOOSE_LANGUAGE_PROMPT = 'Velg språk / Choose language / Alege limba / Выберите язык';
+
+const en: Strings = {
+  'live': 'Live',
+  'device.phone': 'Phone {code}',
+  // Choose-language screen (1)
+  'choose.listenToTranslation': 'Listen to the translation',
+  'choose.headsetNote': 'Put your headphones on. The language you choose stays saved on this phone.',
+  // Listen screen (2)
+  'listen.heading.on': 'You are hearing the translation',
+  'listen.heading.off': 'Sound off',
+  'listen.speakingNow': 'The speaker is now speaking {language}',
+  'listen.yourLanguage': 'The speaker is speaking your language',
+  'listen.showText': 'Show the text too',
+  'listen.voiceAtSongs': 'Voice for songs',
+  'listen.screenStaysOn': 'The screen stays on and dims by itself, so the sound does not stop.',
+  'listen.pause': 'Pause',
+  'listen.play': 'Play',
+  'action.haveProblem': 'I have a problem',
+  // Listen-and-read screen (3)
+  'read.listeningIn': 'You are listening in {language}',
+  'read.hideText': 'Hide the text',
+  'read.smaller': 'Smaller text',
+  'read.larger': 'Larger text',
+  // Song screen (4)
+  'song.label': 'Song',
+  'song.next': 'Next: {section}',
+  'song.voiceReadsVerses': 'The voice reads the verses — once, at the start of the verse',
+  // Waiting screen
+  'waiting.heading': 'Starting soon',
+  'waiting.note': 'The translation has not started yet. This screen will begin by itself.',
+  // Audio needs a tap
+  'audio.tapToHear': 'Tap here to hear',
+  // Problem flow
+  'problem.heading': 'I have a problem',
+  'problem.send': 'Send my phone’s status to the team',
+  'problem.sent': 'Sent. The team can see your phone now.',
+  'problem.cancel': 'Cancel',
+  // Low-bandwidth
+  'lowBandwidth.on': 'Low-bandwidth mode is on',
+};
+
+const ro: Strings = {
+  'live': 'În direct',
+  'device.phone': 'Telefon {code}',
+  'choose.listenToTranslation': 'Ascultă traducerea',
+  'choose.headsetNote': 'Pune-ți căștile. Limba aleasă rămâne salvată pe acest telefon.',
+  'listen.heading.on': 'Asculți traducerea',
+  'listen.heading.off': 'Sunet oprit',
+  'listen.speakingNow': 'Vorbitorul vorbește acum în {language}',
+  'listen.yourLanguage': 'Vorbitorul vorbește în limba ta',
+  'listen.showText': 'Arată și textul',
+  'listen.voiceAtSongs': 'Voce la cântări',
+  'listen.screenStaysOn': 'Ecranul rămâne aprins și se întunecă singur, ca sunetul să nu se oprească.',
+  'listen.pause': 'Pune pe pauză',
+  'listen.play': 'Pornește',
+  'action.haveProblem': 'Am o problemă',
+  'read.listeningIn': 'Asculți în {language}',
+  'read.hideText': 'Ascunde textul',
+  'read.smaller': 'Text mai mic',
+  'read.larger': 'Text mai mare',
+  'song.label': 'Cântare',
+  'song.next': 'Urmează: {section}',
+  'song.voiceReadsVerses': 'Vocea citește versurile — o dată, la începutul strofei',
+  'waiting.heading': 'Începe în curând',
+  'waiting.note': 'Traducerea nu a început încă. Acest ecran pornește singur.',
+  'audio.tapToHear': 'Apasă aici ca să auzi',
+  'problem.heading': 'Am o problemă',
+  'problem.send': 'Trimite starea telefonului către echipă',
+  'problem.sent': 'Trimis. Echipa vede acum telefonul tău.',
+  'problem.cancel': 'Anulează',
+  'lowBandwidth.on': 'Modul cu bandă redusă este pornit',
+};
+
+const nb: Strings = {
+  'live': 'Direkte',
+  'device.phone': 'Telefon {code}',
+  'choose.listenToTranslation': 'Lytt til oversettelsen',
+  'choose.headsetNote': 'Ta på deg hodetelefonene. Språket du velger, lagres på denne telefonen.',
+  'listen.heading.on': 'Du hører oversettelsen',
+  'listen.heading.off': 'Lyd av',
+  'listen.speakingNow': 'Taleren snakker nå {language}',
+  'listen.yourLanguage': 'Taleren snakker ditt språk',
+  'listen.showText': 'Vis teksten også',
+  'listen.voiceAtSongs': 'Stemme ved sanger',
+  'listen.screenStaysOn': 'Skjermen holder seg på og dempes av seg selv, slik at lyden ikke stopper.',
+  'listen.pause': 'Pause',
+  'listen.play': 'Spill av',
+  'action.haveProblem': 'Jeg har et problem',
+  'read.listeningIn': 'Du lytter på {language}',
+  'read.hideText': 'Skjul teksten',
+  'read.smaller': 'Mindre tekst',
+  'read.larger': 'Større tekst',
+  'song.label': 'Sang',
+  'song.next': 'Neste: {section}',
+  'song.voiceReadsVerses': 'Stemmen leser versene — én gang, ved starten av verset',
+  'waiting.heading': 'Starter snart',
+  'waiting.note': 'Oversettelsen har ikke startet ennå. Denne skjermen starter av seg selv.',
+  'audio.tapToHear': 'Trykk her for å høre',
+  'problem.heading': 'Jeg har et problem',
+  'problem.send': 'Send telefonens status til teamet',
+  'problem.sent': 'Sendt. Teamet kan se telefonen din nå.',
+  'problem.cancel': 'Avbryt',
+  'lowBandwidth.on': 'Lavbåndbredde-modus er på',
+};
+
+const ru: Strings = {
+  'live': 'В эфире',
+  'device.phone': 'Телефон {code}',
+  'choose.listenToTranslation': 'Слушать перевод',
+  'choose.headsetNote': 'Наденьте наушники. Выбранный язык сохранится на этом телефоне.',
+  'listen.heading.on': 'Вы слушаете перевод',
+  'listen.heading.off': 'Звук выключен',
+  'listen.speakingNow': 'Сейчас говорящий говорит на языке: {language}',
+  'listen.yourLanguage': 'Говорящий говорит на вашем языке',
+  'listen.showText': 'Показывать и текст',
+  'listen.voiceAtSongs': 'Голос для песен',
+  'listen.screenStaysOn': 'Экран остаётся включённым и гаснет сам, чтобы звук не прерывался.',
+  'listen.pause': 'Пауза',
+  'listen.play': 'Воспроизвести',
+  'action.haveProblem': 'У меня проблема',
+  'read.listeningIn': 'Вы слушаете на языке: {language}',
+  'read.hideText': 'Скрыть текст',
+  'read.smaller': 'Мельче текст',
+  'read.larger': 'Крупнее текст',
+  'song.label': 'Песня',
+  'song.next': 'Далее: {section}',
+  'song.voiceReadsVerses': 'Голос читает строки — один раз, в начале куплета',
+  'waiting.heading': 'Скоро начнётся',
+  'waiting.note': 'Перевод ещё не начался. Этот экран запустится сам.',
+  'audio.tapToHear': 'Нажмите здесь, чтобы слышать',
+  'problem.heading': 'У меня проблема',
+  'problem.send': 'Отправить состояние телефона команде',
+  'problem.sent': 'Отправлено. Теперь команда видит ваш телефон.',
+  'problem.cancel': 'Отмена',
+  'lowBandwidth.on': 'Режим низкой пропускной способности включён',
+};
+
+export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru };

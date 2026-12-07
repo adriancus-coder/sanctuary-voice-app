@@ -15,7 +15,7 @@ stages. The earlier engine-test / drift work is preserved under *Prior work*.
 | 1 | NEXT-APP-FOUNDATION — layout, DB + migrations, church model, health, config, logging, errors, design tokens + base components, skills installed | **done** | `d515fd8` NEXT-SKILLS; `3bfa337` NEXT-APP-FOUNDATION; `90cd17d` NEXT-DESIGN-SYSTEM | — |
 | 2 | NEXT-ACCOUNTS — team accounts, passkey-primary + password fallback, invitations, reset, revocable sessions, owner revoke | **done** (backend + full API, driven end-to-end in tests) | `418555f` NEXT-ACCOUNTS | Passkey crypto delegated to `@simplewebauthn` (fake verifier in tests, not real authenticator). Team UI screens (sign-in, invitation accept, team, settings) not built yet — folded into stage 4+ client work. Resend email send not exercised against the live API (MemoryMailer in tests). |
 | 3 | NEXT-LIVE-AUDIO — live path, same-lang mute, reconnect + ~10 min limit, pacing (>4 s → 1.15×, >12 s → jump), text transcript, voice setting | **done** (core logic; mock-engine + in-memory transport tests) | `0ba43ce` NEXT-LIVE-AUDIO | LiveKit worker transport (`transport-livekit.ts`) written to the documented `@livekit/rtc-node` API but **NOT exercised** — package absent, no LiveKit creds here. No real engine end-to-end smoke in this session (no audio attached to the app-build session). Voice preset is wired through the engine options; church-setting surface pending stage 5 settings UI. |
-| 4 | NEXT-LISTENER — screens 1–4 + "Începe în curând", permanent `/<slug>` QR, device codes, wake lock, low-bandwidth, listener-language addition, RTL | **not started** | — | — |
+| 4 | NEXT-LISTENER — screens 1–4 + "Începe în curând", permanent `/<slug>` QR, device codes, wake lock, low-bandwidth, listener-language addition, RTL | **done** (rendered + verified in a headless browser) | `NEXT-LISTENER` | Server-authoritative i18n (ro/nb/en/ru, English fallback, church overrides) with the **parity check now in `npm run check`**; choose/listen/read/song/waiting screens, device-code persistence, phone-language preselection, realtime + LiveKit-audio wiring, wake lock, "I have a problem". **Not verified for real**: audio playback and the QR print page (no LiveKit room/creds); low-bandwidth is a flag, not yet an audio-codec switch; generate-from-English for a new language is scaffolded (store + completeness check + English fallback) but **no machine translator is wired** and the owner-review UI is deferred to the team screens; RTL is handled by `dir`/logical CSS but not visually checked with a real RTL language. |
 | 5 | NEXT-OPERATOR — screens 5–6, listeners panel, real per-listener delay (translation vs delivery split), remote actions, quick signals bypassing the engine | **not started** | — | — |
 | 6 | NEXT-WORSHIP-BRIDGE — translation side of the worship-app bridge (docs/BRIDGE.md in worship-app@dev) | **not started** | — | Requires reading `adriancus-coder/worship-app@dev` `docs/BRIDGE.md`. |
 | 7 | NEXT-LINEOUT-PWA-ANDROID — line-out screen 7, PWA, Capacitor signed-APK workflow, Google sideload rules | **not started** | — | Signed APK / device behaviours need a real device + signing secrets. |
@@ -23,8 +23,8 @@ stages. The earlier engine-test / drift work is preserved under *Prior work*.
 
 ## `npm run check`
 
-Green as of `0ba43ce` + the engine-test merge: typecheck (server + client),
-eslint, **105 tests**.
+Green: typecheck (server + client), eslint, **120 tests** (includes the i18n
+string-parity check over ro/nb/en/ru).
 
 ## Prior work — engine test & drift (stages reconstructed from history)
 

@@ -1,0 +1,70 @@
+/**
+ * Resolving the strings a listener actually sees. The server owns this so the
+ * client never has to assemble fallbacks: it asks for a language and gets one
+ * complete bundle, already in that language, with English filling anything the
+ * language does not define and a church's reviewed, generated strings on top.
+ */
+import { BASE_LOCALE, CATALOGS, LANGUAGE_NATIVE_NAME, directionOf, type Strings } from './catalog.ts';
+
+export interface Bundle {
+  readonly lang: string;
+  readonly dir: 'ltr' | 'rtl';
+  readonly strings: Strings;
+}
+
+/**
+ * Overlay order: English base → the language's own catalog (if any) → the
+ * church's reviewed overrides. A language with no catalog and no overrides
+ * therefore comes back as English, never Romanian.
+ */
+export function resolveBundle(lang: string, overrides: Strings = {}): Bundle {
+  const base = CATALOGS[BASE_LOCALE] ?? {};
+  const locale = CATALOGS[lang] ?? {};
+  return { lang, dir: directionOf(lang), strings: { ...base, ...locale, ...overrides } };
+}
+
+/** Fills `{name}` placeholders; an unknown placeholder is left as written. */
+export function format(template: string, params: Record<string, string | number> = {}): string {
+  return template.replace(/\{(\w+)\}/g, (_match, key: string) => {
+    const value = params[key];
+    return value === undefined ? `{${key}}` : String(value);
+  });
+}
+
+/** The native name shown on a language's own button; falls back to the code upper-cased. */
+export function nativeName(lang: string): string {
+  return LANGUAGE_NATIVE_NAME[lang] ?? LANGUAGE_NATIVE_NAME[lang.toLowerCase().split('-')[0] ?? ''] ?? lang.toUpperCase();
+}
+
+/** The "Listen to the translation" line in a given language (English fallback). */
+export function listenLine(lang: string): string {
+  return resolveBundle(lang).strings['choose.listenToTranslation'] ?? '';
+}
+
+const PLACEHOLDER = /\{(\w+)\}/g;
+function placeholders(value: string): Set<string> {
+  return new Set([...value.matchAll(PLACEHOLDER)].map((m) => m[1] ?? ''));
+}
+
+/**
+ * Checks a candidate string set against the English base: every base key present,
+ * no extra keys, no empty values, and the same placeholders per key. Used by the
+ * built-in parity test and when a generated language is created.
+ */
+export function checkCompleteness(strings: Strings): { ok: boolean; missing: string[]; extra: string[]; mismatchedPlaceholders: string[]; empty: string[] } {
+  const base = CATALOGS[BASE_LOCALE] ?? {};
+  const baseKeys = Object.keys(base);
+  const keys = new Set(Object.keys(strings));
+  const missing = baseKeys.filter((k) => !keys.has(k));
+  const extra = [...keys].filter((k) => !(k in base));
+  const empty = baseKeys.filter((k) => keys.has(k) && (strings[k] ?? '').trim() === '');
+  const mismatchedPlaceholders = baseKeys.filter((k) => {
+    const want = base[k];
+    const got = strings[k];
+    if (want === undefined || got === undefined) return false;
+    const a = placeholders(want);
+    const b = placeholders(got);
+    return a.size !== b.size || [...a].some((p) => !b.has(p));
+  });
+  return { ok: missing.length === 0 && extra.length === 0 && empty.length === 0 && mismatchedPlaceholders.length === 0, missing, extra, mismatchedPlaceholders, empty };
+}

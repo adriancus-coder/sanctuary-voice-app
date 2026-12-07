@@ -124,6 +124,48 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'listener',
+    up: (db) => {
+      db.exec(`
+        -- The target languages a church offers listeners (screen 1's buttons).
+        -- Ordered by position; native_name overrides the built-in label when set.
+        CREATE TABLE church_language (
+          church_id   TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          code        TEXT NOT NULL,
+          native_name TEXT,
+          position    INTEGER NOT NULL,
+          created_at  TEXT NOT NULL,
+          PRIMARY KEY (church_id, code)
+        ) STRICT;
+        CREATE INDEX idx_church_language_church ON church_language(church_id);
+
+        -- Per-church live settings. One row per church; absent means defaults.
+        CREATE TABLE church_settings (
+          church_id      TEXT PRIMARY KEY REFERENCES church(id) ON DELETE CASCADE,
+          voice_name     TEXT,
+          listener_limit INTEGER,
+          updated_at     TEXT NOT NULL
+        ) STRICT;
+
+        -- Reviewed interface strings for languages generated from English for a
+        -- church (the owner edits these in settings). The built-in ro/nb/en/ru
+        -- catalogs are code, not rows; only generated or overridden strings live
+        -- here. reviewed = 0 until the owner has confirmed the machine draft.
+        CREATE TABLE interface_string (
+          church_id  TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          lang       TEXT NOT NULL,
+          key        TEXT NOT NULL,
+          value      TEXT NOT NULL,
+          reviewed   INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (church_id, lang, key)
+        ) STRICT;
+        CREATE INDEX idx_interface_string_lang ON interface_string(church_id, lang);
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
