@@ -12,7 +12,9 @@ describe('deriveHealth', () => {
     assert.equal(deriveHealth({ visible: true, playing: true, text: false }).status, 'listening');
     assert.equal(deriveHealth({ visible: true, playing: true, text: true }).status, 'listening-reading');
     assert.equal(deriveHealth({ visible: true, playing: false, text: true }).status, 'reading');
-    assert.equal(deriveHealth({ visible: false, playing: true, text: true }).status, 'away');
+    assert.equal(deriveHealth({ visible: false, playing: false, text: true }).status, 'away');
+    // Screen locked with sound still on: the person is listening, not gone.
+    assert.equal(deriveHealth({ visible: false, playing: true, text: true }).status, 'listening');
   });
 
   it('reports audio health only while sound is on', () => {

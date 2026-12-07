@@ -27,7 +27,8 @@ export function deriveHealth(diag: Record<string, unknown> | null): ListenerHeal
   const playing = diag['playing'] === true;
   const text = diag['text'] === true;
   let status: ListenerStatus;
-  if (diag['visible'] === false) status = 'away';
+  // A locked phone that still plays is listening with the screen off, not gone.
+  if (diag['visible'] === false) status = playing ? 'listening' : 'away';
   else if (playing && text) status = 'listening-reading';
   else if (playing) status = 'listening';
   else if (text) status = 'reading';
