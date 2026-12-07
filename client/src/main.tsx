@@ -23,9 +23,26 @@ import { ListenerApp } from './listener/ListenerApp.tsx';
 import { TeamApp } from './team/TeamApp.tsx';
 import { LineOut } from './lineout/LineOut.tsx';
 
+/**
+ * Installed from a church's address, the app must open at that address: each
+ * church has its own manifest (name and start address). The team pages keep
+ * the default one, which starts at /team.
+ */
+function setChurchManifest(slug: string): void {
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/api/churches/${encodeURIComponent(slug)}/manifest.webmanifest`);
+}
+
+// The service worker keeps the app's own files so it opens at once; production builds only.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}
+
 const root = document.getElementById('app');
 if (root) {
   const path = location.pathname;
+  const [first = ''] = path.split('/').filter(Boolean);
   if (path.startsWith('/design')) {
     render(<DesignGuide />, root);
   } else if (path === '/team' || path.startsWith('/team/')) {
@@ -38,6 +55,7 @@ if (root) {
   } else {
     // The listener world is dark; the screen stays on in the room.
     document.documentElement.dataset['theme'] = 'dark';
+    if (first !== '') setChurchManifest(first);
     render(<ListenerApp />, root);
   }
 }

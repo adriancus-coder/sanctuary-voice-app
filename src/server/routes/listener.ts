@@ -42,6 +42,29 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
     });
   });
 
+  // Installed from a church's address, the app opens at that address and
+  // carries the church's name under its icon.
+  app.get('/api/churches/:slug/manifest.webmanifest', PUBLIC_LIMIT, (request, reply) => {
+    const slug = (request.params as { slug: string }).slug;
+    const church = ctx.churches.getBySlug(slug);
+    if (!church) throw notFound('No church at this address.');
+    return reply.type('application/manifest+json').send({
+      name: `${church.name} · Sanctuary Voice`,
+      short_name: church.name.slice(0, 24),
+      id: `/${church.slug}`,
+      start_url: `/${church.slug}`,
+      scope: '/',
+      display: 'standalone',
+      background_color: '#15193a',
+      theme_color: '#15193a',
+      icons: [
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    });
+  });
+
   // The team interface's strings (ro, en, nb; English fallback). Public: they are
   // only labels, and the sign-in screen needs them before anyone is signed in.
   app.get('/api/i18n/team/:lang', PUBLIC_LIMIT, (request, reply) => {

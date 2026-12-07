@@ -34,6 +34,22 @@ function slug(t: TestApp): string {
   return church.slug;
 }
 
+describe('installable app', () => {
+  it("gives each church its own manifest that starts at the church's address", async () => {
+    const t = await freshApp();
+    const church = t.ctx.churches.create({ name: 'Betania Oslo' });
+    const res = await t.app.inject({ method: 'GET', url: `/api/churches/${church.slug}/manifest.webmanifest` });
+    assert.equal(res.statusCode, 200);
+    assert.ok(String(res.headers['content-type']).startsWith('application/manifest+json'));
+    const manifest = res.json<{ name: string; start_url: string; display: string; icons: { sizes: string; purpose: string }[] }>();
+    assert.deepEqual([manifest.start_url, manifest.display], [`/${church.slug}`, 'standalone']);
+    assert.ok(manifest.name.startsWith('Betania Oslo'));
+    assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+    assert.equal((await t.app.inject({ method: 'GET', url: '/api/churches/nobody-here/manifest.webmanifest' })).statusCode, 404);
+    await t.app.close();
+  });
+});
+
 describe('church bootstrap + event languages', () => {
   it('owner sets languages; the public bootstrap returns them in their own language', async () => {
     const t = await freshApp();
