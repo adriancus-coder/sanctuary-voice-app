@@ -116,6 +116,8 @@ class LiveKitTransport implements MediaTransport {
   #connect: Promise<void> | null = null;
   readonly #sources = new Map<string, AudioSourceLike>();
   #micHandlers: ((pcm: Int16Array) => void)[] = [];
+  /** The operator track currently being read as the microphone. */
+  #activeMic: unknown = null;
 
   constructor(deps: LiveKitTransportDeps) {
     this.#deps = deps;
@@ -143,6 +145,14 @@ class LiveKitTransport implements MediaTransport {
   }
 
   async #readMic(rtc: LiveKitRtcModule, track: unknown): Promise<void> {
+    // One microphone at a time. If a second operator device also publishes, its
+    // frames must not be interleaved with the first's: it is ignored until the
+    // first one ends.
+    if (this.#activeMic !== null) {
+      this.#deps.log.warn('a second microphone was published and is ignored', { churchId: this.#deps.churchId });
+      return;
+    }
+    this.#activeMic = track;
     const stream = new rtc.AudioStream(track);
     try {
       for await (const frame of stream) {
@@ -151,6 +161,8 @@ class LiveKitTransport implements MediaTransport {
       }
     } catch (err) {
       this.#deps.log.warn('livekit mic stream ended', { churchId: this.#deps.churchId, error: String(err) });
+    } finally {
+      if (this.#activeMic === track) this.#activeMic = null;
     }
   }
 
