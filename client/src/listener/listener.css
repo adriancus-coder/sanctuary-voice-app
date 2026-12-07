@@ -20,6 +20,13 @@
   justify-content: center;
   text-align: center;
   color: var(--sv-text-muted);
+  gap: var(--sv-space-4);
+}
+.lv--error p {
+  margin: 0;
+  max-width: 28rem;
+  font-size: var(--sv-text-md);
+  line-height: 1.4;
 }
 
 .lv-church {

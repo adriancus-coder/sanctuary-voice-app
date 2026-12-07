@@ -56,7 +56,9 @@ export interface SignalBanner {
 }
 
 export const phase = signal<Phase>('loading');
-export const errorMessage = signal<string | null>(null);
+/** Why the app could not open or join, in a form the screen can word in the listener's language. */
+export type ErrorKind = 'noConnection' | 'noChurch' | 'blocked' | 'full' | 'noAudio' | 'other';
+export const errorKind = signal<ErrorKind>('other');
 export const church = signal<ChurchInfo | null>(null);
 export const language = signal<string | null>(null);
 export const deviceCode = signal<string | null>(null);

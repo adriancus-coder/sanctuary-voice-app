@@ -81,6 +81,13 @@ const en: Strings = {
   'msg.volume': 'Turn up the volume of your phone with the buttons on its side.',
   'msg.headphones': 'Check that your headphones are connected to this phone.',
   'msg.ok': 'Got it',
+  'error.noConnection': 'No internet connection. It tries again by itself.',
+  'error.noChurch': 'There is no church at this address. Check the address or scan the code again.',
+  'error.blocked': 'The team has stopped this phone. Please speak to them.',
+  'error.full': 'All places for this service are taken. Please ask the team.',
+  'error.noAudio': 'The sound is not available right now. Please tell the team.',
+  'error.other': 'Something went wrong. It tries again by itself.',
+  'error.retry': 'Try again',
 };
 
 const ro: Strings = {
@@ -119,6 +126,13 @@ const ro: Strings = {
   'msg.volume': 'Dă volumul telefonului mai tare, din butoanele de pe margine.',
   'msg.headphones': 'Verifică dacă ai căștile conectate la acest telefon.',
   'msg.ok': 'Am înțeles',
+  'error.noConnection': 'Nu există conexiune la internet. Se încearcă din nou, singur.',
+  'error.noChurch': 'Nu există nicio biserică la această adresă. Verifică adresa sau scanează din nou codul.',
+  'error.blocked': 'Echipa a oprit acest telefon. Te rugăm să vorbești cu ei.',
+  'error.full': 'Toate locurile pentru acest serviciu sunt ocupate. Te rugăm să întrebi echipa.',
+  'error.noAudio': 'Sunetul nu este disponibil acum. Te rugăm să anunți echipa.',
+  'error.other': 'Ceva nu a mers. Se încearcă din nou, singur.',
+  'error.retry': 'Încearcă din nou',
 };
 
 const nb: Strings = {
@@ -157,6 +171,13 @@ const nb: Strings = {
   'msg.volume': 'Skru opp volumet på telefonen med knappene på siden.',
   'msg.headphones': 'Sjekk at hodetelefonene er koblet til denne telefonen.',
   'msg.ok': 'Greit',
+  'error.noConnection': 'Ingen internettforbindelse. Den prøver igjen av seg selv.',
+  'error.noChurch': 'Det finnes ingen menighet på denne adressen. Sjekk adressen eller skann koden på nytt.',
+  'error.blocked': 'Teamet har stoppet denne telefonen. Ta kontakt med dem.',
+  'error.full': 'Alle plassene for denne gudstjenesten er opptatt. Spør teamet.',
+  'error.noAudio': 'Lyden er ikke tilgjengelig akkurat nå. Si fra til teamet.',
+  'error.other': 'Noe gikk galt. Den prøver igjen av seg selv.',
+  'error.retry': 'Prøv igjen',
 };
 
 const ru: Strings = {
@@ -195,6 +216,13 @@ const ru: Strings = {
   'msg.volume': 'Сделайте звук телефона громче кнопками сбоку.',
   'msg.headphones': 'Проверьте, что наушники подключены к этому телефону.',
   'msg.ok': 'Понятно',
+  'error.noConnection': 'Нет подключения к интернету. Попытка повторится сама.',
+  'error.noChurch': 'По этому адресу нет церкви. Проверьте адрес или отсканируйте код ещё раз.',
+  'error.blocked': 'Команда остановила этот телефон. Пожалуйста, обратитесь к ним.',
+  'error.full': 'Все места на это служение заняты. Пожалуйста, обратитесь к команде.',
+  'error.noAudio': 'Звук сейчас недоступен. Пожалуйста, сообщите команде.',
+  'error.other': 'Что-то пошло не так. Попытка повторится сама.',
+  'error.retry': 'Повторить',
 };
 
 export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru };

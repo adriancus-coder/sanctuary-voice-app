@@ -27,9 +27,18 @@ export interface ListenGrant {
   readonly realtimePath: string;
 }
 
+/** A call the server answered with a failure; `status` says which kind. */
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(what: string, status: number) {
+    super(`${what} → ${String(status)}`);
+    this.status = status;
+  }
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`${url} → ${String(res.status)}`);
+  if (!res.ok) throw new HttpError(url, res.status);
   return (await res.json()) as T;
 }
 
@@ -47,6 +56,6 @@ export async function requestListen(slug: string, language: string, deviceCode: 
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ language, ...(deviceCode !== null ? { deviceCode } : {}) }),
   });
-  if (!res.ok) throw new Error(`listen → ${String(res.status)}`);
+  if (!res.ok) throw new HttpError('listen', res.status);
   return (await res.json()) as ListenGrant;
 }

@@ -6,7 +6,9 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { fetchChurch, fetchBundle, requestListen, type Bundle, type ListenGrant } from './api.ts';
+import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
+import { Button } from '../ui/index.ts';
+import { startupLine } from './startup-lines.ts';
 import { loadPrefs, savePrefs, phoneLanguage, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
@@ -33,6 +35,7 @@ export function ListenerApp(): JSX.Element {
   const audio = useRef<ListenerAudio | null>(null);
   const releaseWakeLock = useRef<(() => void) | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slug = useRef<string>(slugFromPath());
   /** Whether audio data was arriving at the last look (null = unknown). */
   const audioOk = useRef<boolean | null>(null);
@@ -92,8 +95,7 @@ export function ListenerApp(): JSX.Element {
   async function bootstrap(): Promise<void> {
     const s = slug.current;
     if (s === '') {
-      S.phase.value = 'error';
-      S.errorMessage.value = 'No church address.';
+      fail(new HttpError('address', 404));
       return;
     }
     try {
@@ -115,8 +117,22 @@ export function ListenerApp(): JSX.Element {
         S.phase.value = 'choose';
       }
     } catch (err) {
-      S.phase.value = 'error';
-      S.errorMessage.value = String(err);
+      fail(err);
+    }
+  }
+
+  /** Shows why it did not work, in plain words, and tries again by itself when that can help. */
+  function fail(err: unknown): void {
+    const status = err instanceof HttpError ? err.status : null;
+    const kind: S.ErrorKind = status === null ? 'noConnection' : status === 404 ? 'noChurch' : status === 403 ? 'blocked' : status === 429 ? 'full' : status === 503 ? 'noAudio' : 'other';
+    S.errorKind.value = kind;
+    S.phase.value = 'error';
+    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+    if (kind === 'noConnection' || kind === 'other') {
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        if (S.phase.value === 'error') void bootstrap();
+      }, 5000);
     }
   }
 
@@ -135,8 +151,7 @@ export function ListenerApp(): JSX.Element {
       S.awaitingTap.value = true;
       connect(grant);
     } catch (err) {
-      S.phase.value = 'error';
-      S.errorMessage.value = String(err);
+      fail(err);
     }
   }
 
@@ -329,6 +344,7 @@ export function ListenerApp(): JSX.Element {
     audio.current?.close();
     releaseWakeLock.current?.();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
+    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
   }
 
   // ── Render ────────────────────────────────────────────────────────────
@@ -337,7 +353,18 @@ export function ListenerApp(): JSX.Element {
   if (p === 'error') {
     return (
       <main class="lv lv--error">
-        <p>{S.errorMessage.value}</p>
+        <p role="alert">{startupLine(S.errorKind.value)}</p>
+        {S.errorKind.value === 'noChurch' ? null : (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              S.phase.value = 'loading';
+              void bootstrap();
+            }}
+          >
+            {startupLine('retry')}
+          </Button>
+        )}
       </main>
     );
   }
