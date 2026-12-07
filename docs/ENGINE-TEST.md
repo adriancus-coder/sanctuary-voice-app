@@ -1,10 +1,16 @@
 # Engine test — live speech-to-speech interpretation
 
-Status: **measured on 2026-12-07 against a 24m46s Romanian service recording.**
-Google Gemini 4 Live Translate ran all four targets; Azure AI Speech Live
-Interpreter could **not** be measured — every Azure session was rejected by the
-service with HTTP 401 before any audio (see §5). Sections 3–7 below are filled
-from `out/summary.md` (git-ignored), produced by
+Status: **measured on 2026-12-07 against a Romanian service recording.** Google
+Gemini 4 Live Translate ran all four targets on the full **24m46s** recording.
+Azure AI Speech Live Interpreter was measured in a **separate Azure-only session**
+(commit `NEXT-ENGINE-RESULTS-AZURE`) on the **first 6:03 of that same recording**
+— the only excerpt that session had — with a valid `westeurope` key; all four
+Azure targets ran cleanly. (In the Gemini session's own run Azure had been
+rejected with HTTP 401 before any audio — see §5; that was a key/region problem
+specific to that session, not a harness or network fault.) Because the two
+engines were therefore measured over **different spans** (Gemini 24m46s, Azure
+the first 6:03), their rows below are directly comparable only over **0:00–6:00**.
+Sections 3–7 below are filled from `out/summary.md` (git-ignored), produced by
 
 ```bash
 npm run engine-test -- --audio <service.wav> --targets nb,en,ro,ru --spoken ro,nb --samples-dir docs/samples
@@ -112,11 +118,19 @@ key.
 
 ## 3. Measurements
 
-Run on 2026-12-07 (`out/summary.md`). Source: `service.wav` — 1485.78 s total,
-1194.46 s of speech in 249 utterances, fed at 1× real time in 100 ms chunks.
-Gemini ran all four targets; **Azure produced no measurements — all four Azure
-sessions were rejected with HTTP 401 before any audio** (see §5), so its row is
-empty.
+Run on 2026-12-07 (`out/summary.md`). **Gemini** was measured on the full
+recording: `service.wav` — 1485.78 s total, 1194.46 s of speech in 249
+utterances, fed at 1× real time in 100 ms chunks. **Azure** was measured in a
+separate Azure-only run (`npm run engine-test -- … --engines azure`) on the
+**first 6:03 of that same recording** — 363.27 s total, 290.32 s of speech in 69
+utterances — the only excerpt that session had. The two engines' rows are
+therefore over **different spans** and are directly comparable only over
+**0:00–6:00**; every Azure total below (output audio, longest gap, the
+detected-source timeline, and the est. $/h, which scales *measured* output to one
+hour) describes only those first six minutes. In the Gemini session's own run all
+four Azure sessions were rejected with HTTP 401 before any audio (see §5); with a
+valid `westeurope` key this Azure-only run reached the service and all four
+targets ran cleanly (0 drops, 0 reconnects, no errors).
 
 | Engine | Target | First audio | Lag median | Lag p95 | Tail lag | Drops / reconnects | Longest output gap | Output audio | Detected source | Est. $/h |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -124,7 +138,10 @@ empty.
 | gemini | nb | 1.50 s | 1075.65 s | 1393.95 s (n=3) | 20.31 s | 0 / 0 | 2.52 s (speaker talking 55%) | 1501.00 s for 1194.46 s of speech | ro@1.41 s → it@1055.47 s → ro@1056.48 s | $2.22 |
 | gemini | ro | 1.48 s | 1075.55 s | 1278.76 s (n=3) | 20.38 s | 0 / 0 | 2.41 s (speaker talking 61%) | 1501.25 s for 1194.46 s of speech | ro@1.41 s | $2.22 |
 | gemini | ru | 1.54 s | 919.97 s | 1071.02 s (n=3) | 20.40 s | 0 / 0 | 3.06 s (speaker talking 55%) | 1503.25 s for 1194.46 s of speech | ro@1.43 s | $2.23 |
-| azure | nb, en, ro, ru | — | — | — | — | — | — | — | — | — |
+| azure | en | 4.87 s | -46.88 s | 5.95 s (n=69) | 0.71 s | 0 / 0 | 8.70 s (speaker talking 71%) | 334.54 s for 290.32 s of speech | ro@4.43 s → other@146.63 s → ro@148.49 s → other@153.64 s → ro@159.59 s → other@271.23 s → ro@275.26 s | $2.38 |
+| azure | nb | 4.98 s | -44.31 s | 5.90 s (n=69) | 1.28 s | 0 / 0 | 8.37 s (speaker talking 52%) | 379.91 s for 290.32 s of speech | ro@4.41 s → other@146.63 s → ro@148.60 s → other@153.70 s → ro@159.67 s → other@271.26 s → ro@275.31 s | $2.57 |
+| azure | ro | 4.99 s | -41.82 s | 5.85 s (n=69) | 0.54 s | 0 / 0 | 8.05 s (speaker talking 51%) | 403.87 s for 290.32 s of speech | ro@4.44 s → other@146.61 s → ro@148.53 s → other@153.77 s → ro@159.68 s → other@271.25 s → ro@275.29 s | $2.67 |
+| azure | ru | 4.93 s | -44.50 s | 5.97 s (n=69) | 0.66 s | 0 / 0 | 8.14 s (speaker talking 53%) | 425.44 s for 290.32 s of speech | ro@4.39 s → other@146.66 s → ro@148.53 s → other@153.78 s → ro@159.67 s → other@271.25 s → ro@275.30 s | $2.76 |
 
 **How to read these numbers.** The honest latency figures are **first audio**
 and **longest output gap**. Gemini started speaking **~1.5 s** after the first
@@ -149,6 +166,22 @@ the 1194 s of source *speech* and about matches the full 1486 s source — Gemin
 fills nearly the whole timeline with speech. Cost landed at **$2.22–2.23 per
 target-hour** (four targets ≈ $8.9/h), matching the documentation estimate; the
 provider's reported token usage cross-checks to ≈ $2.20/h.
+
+**Reading the Azure rows (0:00–6:00).** Azure's trustworthy latency figures are
+**first audio ≈ 4.9 s** (4.87–4.99 s across targets) and **tail lag 0.5–1.3 s**
+(it flushed its final phrase cleanly — no finish-timeout artefact). Its **lag
+median is large and *negative* (−42 to −47 s)**: the same burst-pairing artefact
+Gemini hits, mirrored. Azure synthesises one burst per recognised phrase and
+produced **~130 bursts against 69 VAD utterances**, so the n-th burst in arrival
+order pairs with a much-later-mapped utterance and the differences go sharply
+negative. **Ignore the Azure lag median/p95 as well**; judge it by first-audio and
+the longest output gap (≈ 8 s here, with the speaker talking 50–71 % of the
+matching window — largely the preacher pausing). Output audio *exceeds* the source
+(e.g. ru 425 s synthesised for 290 s of speech / 363 s of source): Azure, like
+Gemini, fills and slightly overruns the timeline. Head-to-head over this
+0:00–6:00 window, Azure's first audio (~4.9 s) is clearly slower than Gemini's
+(~1.5 s); conversely Azure's short tail lag is genuine where Gemini's ~20 s is a
+measurement artefact.
 
 ## 4. Transcripts side by side
 
@@ -193,8 +226,58 @@ occasional stray commas from the streamed partials (e.g. en "Because God marks,
 the boundaries") and one dropped subject in nb ("hun var veldig viktig at noen
 kom" for "it was very important that someone come").
 
+### Azure — same source window (seconds 30–210)
+
+From the **separate Azure-only run on the first 6:03**, cut to the same source
+window as the Gemini block above. Azure marks a *final* on each recognised phrase,
+so unlike Gemini its `translation.txt` is populated; the text below is those final
+segments whose recognition time maps back into source seconds 30–210 (a phrase is
+stamped a few seconds after it is spoken, so the boundaries are approximate). The
+Romanian source is the passage shown in the Gemini block above (Azure's own STT of
+the input is saved under `out/azure/*/source-transcript.txt`).
+
+**Azure → English (en):**
+
+> you'll die in paradise, you'll die and cold, pastors die, and prostitutes die, not deacons, dying, evangelists, all dying. In the end, the gentleman said to me, "If you counted the days, if you had decided the months, if you had signed the altar." You can do whatever you want, you can give millions and millions. The Queen of England before the last blow was millions for every second. Give me one more second. Whoever is given another second is the Lord of life, he has decided one thing, that is. This passage began interesting with a woman among the wives of the prophets' sons. Indeed, I don't think it's that simple to be a prophet This is the work that God calls you with utmost responsibility. If you comply, God bless you, and if you do not ultimately conform, you will end up losing your mind. Very serious, but true. My dear ones, when the trial comes, expect the second wave to come. Usually, in my life, I have observed this throughout my life when the gentleman mocks me, waiting for another wave to come, another wave, another wave. Therefore, if the first wave hit you, don't give up the fight, move on, wait for the second and third to come. This man, this woman remained widowed, it was very important for someone to come and say no, it causes problems, someone came and knocked on the door and said, "Money." Well, I don't have the money, the children of the third wave, more seriously, how can I have children? I was left without a husband and husband wave after wave after wave, so if there are people in the assembly who are caught in the fire of these trials, don't despair or cause problems. I don't know how many waves will hit one after the other and I don't know. I don't know the trial period of each family, because God signs determination. And he knows how simple it was that God killed Avraham and your son, your only son, Isaac, whom you love, and go to the land of Moria as a sacrifice. Ismael, because I saw that you love Isaac very much. Go until he dies for three days and nights. He couldn't tell you to solve the problem of the back of the tent in Bersheba for half an hour.
+
+**Azure → Norwegian (nb):**
+
+> Du vil dø i paradis, du vil dø og kald, pastorer dør, og prostituerte dør, ikke diakoner, døende, evangelister, alle døende. Til slutt, sa herren til meg, «Hvis du telte dagene, hvis du hadde bestemt månedene, hvis du hadde signert alteret.» Du kan gjøre hva du vil, du kan gi millioner og atter millioner. Dronningen av England før det siste slaget var millioner for hvert sekund. Gi meg ett sekund til. Den som får et sekund til, er livets herre, han har bestemt seg for én ting, nemlig. Dette avsnittet begynte interessant med en kvinne blant konene til profetenes sønner. Faktisk, jeg tror ikke det er så enkelt å være profet Dette er arbeidet som Gud kaller deg til med det største ansvar for. Hvis du adlyder, Gud velsigne deg, og hvis du ikke til slutt tilpasser deg, vil du ende opp med å miste vettet. Veldig seriøst, men sant. Mine kjære, når rettssaken kommer, forvent at den andre bølgen kommer. Vanligvis, i mitt liv, har jeg observert dette gjennom hele livet når herren gjør narr av meg, mens han venter på at en ny bølge skal komme, en ny bølge, en ny bølge. Derfor, hvis den første bølgen treffer deg, ikke gi opp kampen, gå videre, vent på at den andre og tredje skal komme. Denne mannen, denne kvinnen forble enke, det var veldig viktig at noen kom og sa nei, det skapte problemer, noen kom og banket på døren og sa: «Penger.» Vel, jeg har ikke pengene, barna fra den tredje bølgen, mer seriøst, hvordan kan jeg få barn? Jeg ble stående uten ektemann og ektemann bølge etter bølge etter bølge, så hvis det er folk i forsamlingen som blir tatt i flammene av disse rettssakene, må dere ikke fortvile eller skape problemer. Jeg vet ikke hvor mange bølger som vil treffe den ene etter den andre og jeg vet ikke. Jeg kjenner ikke prøveperioden for hver familie, fordi Gud signerer besluttsomhet. Og han vet hvor enkelt det var at Gud drepte Avraham og sønnen din, din eneste sønn, Isaac, som du elsker, og dro til landet Moria som et offer for ham. Ismael, fordi jeg så at du elsker Isaac veldig mye. Gå til han dør i tre dager og netter. Han kunne ikke be deg løse problemet med baksiden av teltet i Bersheba i en halvtime.
+
+**Azure → Russian (ru):**
+
+> Ты умрёшь в раю, ты умрёшь и замерзшь, пасторы умрут, и проститутки умрут, не диаконы, умирая, евангелисты, все умирают. В конце концов, господин сказал мне, «Если бы ты считал дни, если бы ты определил месяцы, если бы ты подписал алтарь.» Ты можешь делать всё, что захочешь, ты можешь отдавать миллионы и миллионы. Королева Англии до последнего удара была миллионами за каждую секунду. Дайте мне ещё секунду. Тот, кому дадут ещё секунду, тот — Владыка жизни, он решил одно. Этот отрывок начался интересно с женщины среди жён сыновей пророков. Действительно, я не думаю, что быть пророком так просто Это та работа, которую Бог призывает тебя с максимальной ответственностью перед тобой. Если ты подчиняешься, Бог благословит тебя, а если ты в конечном итоге не подчиняешься, ты потеряешь рассудок. Очень серьёзно, но правда. Дорогие мои, когда придёт суд, ждите второй волны. Обычно в моей жизни, я наблюдал это на протяжении всей жизни, когда джентльмен насмехается надо мной, ожидая новой волны, новой волны, ещё одной волны. Следовательно, если первая волна ударит тебя, не сдавайся в бою, двигайся дальше, жди второй и третьей. Этот человек, эта женщина осталась вдовой, было очень важно, чтобы кто-то пришёл и сказал «нет», это создало проблемы, кто-то пришёл, постучал в дверь и сказал: «Деньги.» Ну, у меня нет денег, детей третьей волны, серьёзнее, как я могу иметь детей? Я осталась без мужа и мужа волна за волной за волной, так что если в собрании есть люди, которых поймали в огонь этих испытаний, не отчаивайтесь и не создавайте проблем. Я не знаю, сколько волн обрушится одна за другой и не знаю. Я не знаю пробный период каждой семьи, потому что Бог знаменует решимость. И он знает, насколько просто было то, что Бог убил Авраама и твоего сына, твоего единственного сына, Исаака, которого ты любишь, и отправился в землю Мории в жертву. Исмаил, потому что я видел, что ты очень любишь Исаака. Иди до его смерти три дня и ночи. Он не мог сказать тебе решить проблему с задней частью шатра в Бершебе полчаса.
+
+**Azure → Romanian (ro, target = spoken language):** Azure did **not** stay silent
+when the target equalled the spoken language — like Gemini it re-voiced the
+Romanian (≈ 404 s of audio across the clip). Unlike Gemini's ro → ro (audio but no
+text), Azure produced a fluent Romanian re-rendering:
+
+> Vei muri în paradis, vei muri și vei muri cu frig, pastorii mor, iar prostituatele mor, nu diaconii, mori, evangheliști, toți mor. În cele din urmă, domnul mi-a spus, "Dacă ai număra zilele, dacă ai fi decis lunile, dacă ai fi semnat altarul." Poți face orice vrei, poți da milioane și milioane. Regina Angliei înainte de lovitura finală era de milioane pentru fiecare secundă. Dă-mi încă o secundă. Oricui i se dă încă o secundă este Stăpânul vieții, a decis un singur lucru, și anume. Acest pasaj a început interesant cu o femeie dintre soțiile fiilor profeților. Într-adevăr, nu cred că este atât de simplu să fii profet Aceasta este lucrarea pe care Dumnezeu te-o cheamă cu cea mai mare responsabilitate pentru tine. Dacă te conformezi, Dumnezeu să te binecuvânteze, iar dacă în cele din urmă nu te conformezi, vei ajunge să-ți pierzi mințile. Foarte grav, dar adevărat. Dragii mei, când va veni procesul, așteptați-vă la al doilea val. De obicei, în viața mea, am observat asta de-a lungul întregii mele momente când domnul își bate joc de mine, așteptând să vină un alt val, încă un val, încă un val. Prin urmare, dacă primul val te lovește, nu renunța la luptă, mergi mai departe, așteaptă să vină al doilea și al treilea. Acest om, această femeie a rămas văduvă, era foarte important ca cineva să vină și să spună nu, asta creează probleme, cineva a venit și a bătut la ușă și a zis: "Bani." Ei bine, nu am banii, copiii celui de-al treilea val, mai serios, cum pot să am copii? Am rămas fără soț și soț val după val după val, așa că dacă sunt oameni în adunare prinși în focul acestor încercări, nu disperați și nu creați probleme. Nu știu câte valuri vor lovi unul după altul și nu știu. Nu știu perioada de probă a fiecărei familii, pentru că Dumnezeu semnează hotărârea. Și știe cât de simplu a fost că Dumnezeu l-a ucis pe Avraham și pe fiul tău, singurul tău fiu, Isaac, pe care îl iubești, și s-a dus în ținutul Moriei ca jertfă de datorie. Ismael, pentru că am văzut că îl iubești foarte mult pe Isaac. Du-te până moare timp de trei zile și trei nopți. Nu ți-a putut spune să rezolvi problema din spatele cortului din Bersheba timp de jumătate de oră.
+
+Against the same source, Azure's nb/en/ru are fluent and faithful and keep the
+repetitions ("wave after wave", "another wave, another wave") and the proper nouns
+(Queen of England, Abraham, Isaac, Ishmael, Moria/Moriah, Bersheba). Azure renders
+the passage more literally than Gemini in places — "the gentleman"/"domnul" and
+"mocks me" where Gemini has "the Lord" and "allows me", "the last blow" for "ultima
+suflare" (last breath) — and garbles a few spots ("God killed Avraham and your son"
+conflates the command to offer Isaac; "jertfă de datorie" adds a stray "of duty";
+en "and cold" for "cu frig"), but the message carries. The nb/ru/en here line up
+with the Gemini block above over the same minutes.
+
 ## 5. Problems seen
 
+- **Azure — ran cleanly in the separate Azure-only session.** With the `westeurope`
+  key available to that session, all four Azure targets connected and ran end to
+  end over the first 6:03: **0 drops, 0 reconnects, no errors**, each closing on a
+  normal end-of-stream. Open-range language ID settled on Romanian and briefly
+  flapped to a generic `other` four times (≈ 2:27, 2:34, 2:40 and 4:31 into the
+  source) before reverting to `ro` (6 switches in all); translation continued
+  through every flap. Like Gemini, the **ro → ro** session (target = spoken
+  language) did **not** go silent — it re-voiced ≈ 404 s of Romanian — so the
+  same-language gating caveat below applies to Azure too. This session's key
+  authenticated fine, so the HTTP 401 in the next bullet was specific to the Gemini
+  session's key/region, not a property of the `westeurope` endpoint.
 - **Azure — blocked, not measured (account/key).** All four Azure sessions failed
   at the handshake, each with the same service response:
   ```
@@ -286,6 +369,17 @@ a finished head-to-head — Azure must be re-run once its key works (§5).
   billing) still stand on paper, and it remains the operational hedge, but it
   cannot be chosen or rejected without data.
 
+**Azure update (measured on the first 6:00).** Azure has since been measured on the
+first six minutes of the recording (§3–§4): it ran all four targets cleanly (0
+drops/reconnects), produced fluent, faithful nb/en/ru, and cost ≈ $2.4–2.8 per
+target-hour from measured output — but it started noticeably slower than Gemini
+(**~4.9 s to first audio vs ~1.5 s**) and left longest gaps of ≈ 8 s over this
+short window. This is **not yet a full head-to-head**: Azure still needs a run over
+a complete service (the 24m46s recording, or longer) to compare robustness, drift
+and tail behaviour on equal footing. The decision below was written from the
+Gemini-only evidence and is left unchanged pending that run; the first-audio gap so
+far favours Gemini.
+
 **Decision.** Proceed with **Gemini 4 Live Translate** for nb/en/ru now, with the
 two safeguards above. Before locking the engine choice for production, fix the
 Azure key (§5) and re-run to complete the comparison — judge each engine by
@@ -297,7 +391,7 @@ and the measured results so far.
 
 ## 7. Samples
 
-`docs/samples/` holds one 60-second MP3 per engine and target
+`docs/samples/` holds one ~60-second MP3 per engine and target
 (`<engine>-<target>.mp3`, translated speech only), all cut from the **same**
 source window (seconds 30–90) so they can be compared directly:
 
@@ -306,7 +400,16 @@ source window (seconds 30–90) so they can be compared directly:
 - `docs/samples/gemini-ro.mp3` — Romanian (target = spoken language; this is the
   re-voiced Romanian described in §5, not a translation)
 - `docs/samples/gemini-ru.mp3` — Russian
+- `docs/samples/azure-en.mp3` — English (Azure; 52 s — Azure emitted less than the
+  full 60 s window in this stretch)
+- `docs/samples/azure-nb.mp3` — Norwegian (Azure)
+- `docs/samples/azure-ro.mp3` — Romanian (Azure; target = spoken language — the
+  re-voiced Romanian described in §5, not a translation)
+- `docs/samples/azure-ru.mp3` — Russian (Azure)
 
-No `azure-*.mp3` samples exist because every Azure session failed authentication
-before producing audio (§5); they will appear here once a valid Azure key/region
-is configured and the run is repeated.
+The `azure-*.mp3` samples are cut from the **same source window (seconds 30–90)**
+as the `gemini-*.mp3` samples. That window lies inside the first 6:00 excerpt the
+Azure session had, so the two engines' samples are the **same 60 seconds of the
+same service** and can be compared directly (standard `--samples-dir docs/samples
+--sample-start 30 --sample-seconds 60` cut, produced from the Azure session's
+`out/` recordings).
