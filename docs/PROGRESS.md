@@ -1,39 +1,58 @@
 # Sanctuary Voice `next` — progress
 
-One line per stage. Update at the end of every stage: status, commit SHAs,
-and what is still unverified.
+One line per stage. Update at the end of every stage: status, commit SHAs, and
+what is still unverified. Status values: **done** / **in progress** /
+**not started** / **blocked**.
 
-Status values: **done** / **in progress** / **not started** / **blocked**.
+The authoritative stage definitions are **Prompt 0 — Project genesis** in
+`docs/SPEC.md` (now recorded verbatim). The eight `NEXT-` stages below are those
+stages. The earlier engine-test / drift work is preserved under *Prior work*.
 
-> Derivation note: the stage list below is reconstructed from the `next` commit
-> history and the prompts in `docs/SPEC.md`. The **canonical 1–8 stage
-> definitions belong to the project-genesis prompt, which is not present on
-> `next`** (it is in history this branch must not read). Stages 1–7 map to real
-> commits and are authoritative as to *what was done*; the numbering and the
-> stage-8 scope are provisional — confirm/replace them when the genesis prompt
-> (and the listener-interface-language addition) is pasted into `docs/SPEC.md`.
+## App build — canonical stages 1–8 (Prompt 0)
 
-| # | Stage | Status | Commit(s) | Still unverified |
-|---|-------|--------|-----------|------------------|
-| 1 | Scaffold: orphan `next`, TypeScript on Node 24, ESLint, `npm run check` | done | `3a31b07` NEXT-INIT | — |
-| 2 | Engine benchmark harness (engine-agnostic, mock unit test) | done | `cc6987c` NEXT-ENGINE-TEST | — |
-| 3 | docs/ENGINE-TEST.md: support table, method, provisional recommendation | done | `be00cbe` NEXT-ENGINE-REPORT | superseded by measured results in stages 5–6 |
-| 4 | Route engine WebSockets through egress proxy; 30 s connect timeout | done | `5ba2f02` NEXT-ENGINE-PROXY | — |
-| 5 | Live measurements from the real recording | done | `a6bb2bd` NEXT-ENGINE-RESULTS (Gemini); `6ceaa89` NEXT-ENGINE-RESULTS-AZURE | Azure measured only on the **first 6:00** of a ~24 min service, not the full run; Gemini tail bounded by the 20 s finish-timeout |
-| 6 | Content-anchored lag metric + unit test; Gemini drift analysis; Azure fidelity correction in §4 | done | `4772104` NEXT-ENGINE-LAG | Azure content lag **not** recomputed in-session (Azure `events.jsonl` was produced by a separate session; `out/` is git-ignored) → Azure lag cells are `n/a¹`; Gemini lag does **not** grow (0.3–2.3 s band); ~17–18 s trailing silence on nb/en is TTS padding, not backlog |
-| 7 | Persist requirements: docs/SPEC.md, docs/PROGRESS.md, CLAUDE.md | in progress | NEXT-SPEC (this commit) | **Listener-interface-language addition not recovered** — placeholder left in docs/SPEC.md pending a verbatim paste; canonical 8-stage definitions likewise pending the genesis prompt |
-| 8 | Build + deploy the live interpretation app: real-time backend, listener interface for phones (incl. listener interface language), main screen; then cut `main` → `next` on Render | not started | — | entire stage; scope is provisional pending the genesis prompt |
+| # | Stage (marker) | Status | Commit(s) | Still unverified / notes |
+|---|----------------|--------|-----------|--------------------------|
+| 1 | NEXT-APP-FOUNDATION — layout, DB + migrations, church model, health, config, logging, errors, design tokens + base components, skills installed | **done** | `d515fd8` NEXT-SKILLS; `3bfa337` NEXT-APP-FOUNDATION; `90cd17d` NEXT-DESIGN-SYSTEM | — |
+| 2 | NEXT-ACCOUNTS — team accounts, passkey-primary + password fallback, invitations, reset, revocable sessions, owner revoke | **done** (backend + full API, driven end-to-end in tests) | `418555f` NEXT-ACCOUNTS | Passkey crypto delegated to `@simplewebauthn` (fake verifier in tests, not real authenticator). Team UI screens (sign-in, invitation accept, team, settings) not built yet — folded into stage 4+ client work. Resend email send not exercised against the live API (MemoryMailer in tests). |
+| 3 | NEXT-LIVE-AUDIO — live path, same-lang mute, reconnect + ~10 min limit, pacing (>4 s → 1.15×, >12 s → jump), text transcript, voice setting | **done** (core logic; mock-engine + in-memory transport tests) | `0ba43ce` NEXT-LIVE-AUDIO | LiveKit worker transport (`transport-livekit.ts`) written to the documented `@livekit/rtc-node` API but **NOT exercised** — package absent, no LiveKit creds here. No real engine end-to-end smoke in this session (no audio attached to the app-build session). Voice preset is wired through the engine options; church-setting surface pending stage 5 settings UI. |
+| 4 | NEXT-LISTENER — screens 1–4 + "Începe în curând", permanent `/<slug>` QR, device codes, wake lock, low-bandwidth, listener-language addition, RTL | **not started** | — | — |
+| 5 | NEXT-OPERATOR — screens 5–6, listeners panel, real per-listener delay (translation vs delivery split), remote actions, quick signals bypassing the engine | **not started** | — | — |
+| 6 | NEXT-WORSHIP-BRIDGE — translation side of the worship-app bridge (docs/BRIDGE.md in worship-app@dev) | **not started** | — | Requires reading `adriancus-coder/worship-app@dev` `docs/BRIDGE.md`. |
+| 7 | NEXT-LINEOUT-PWA-ANDROID — line-out screen 7, PWA, Capacitor signed-APK workflow, Google sideload rules | **not started** | — | Signed APK / device behaviours need a real device + signing secrets. |
+| 8 | NEXT-SHIP — render.yaml NEW service, .env.example, docs, cost per provider, test plan | **not started** | — | — |
 
-## Open gaps carried forward
+## `npm run check`
 
-- **Genesis prompt / 8-stage plan** — the authoritative project definition and
-  the **listener-interface-language addition** are not on `next`. They must be
-  pasted into `docs/SPEC.md` (one `NEXT-` commit) before stage 8 is planned.
-  Do not reconstruct them from memory, and do not read `main` / `dev` for them.
-- **Azure full-length run** — Azure was only exercised on the first 6:00 and its
-  lag was never content-anchored here. A full-length Azure run with
-  `events.jsonl` retained would let §3 carry real Azure lag instead of `n/a¹`.
-- **Engine choice** — ENGINE-TEST §6 leans Gemini on latency + fidelity, with
-  Azure's serious fidelity errors (`prooroci`→prostitutes,
-  `Domnul a zis prin Iov`→"the gentleman said to me", `încercare`→court case)
-  documented; confirm once Azure has a full, comparable run.
+Green as of `0ba43ce` + the engine-test merge: typecheck (server + client),
+eslint, **105 tests**.
+
+## Prior work — engine test & drift (stages reconstructed from history)
+
+| Marker | Commit | Note |
+|--------|--------|------|
+| NEXT-INIT | `3a31b07` | orphan `next`, TS on Node, ESLint, `npm run check` |
+| NEXT-ENGINE-TEST | `cc6987c` | engine-agnostic benchmark harness + mock unit test |
+| NEXT-ENGINE-REPORT | `be00cbe` | docs/ENGINE-TEST.md support table, method, provisional recommendation |
+| NEXT-ENGINE-PROXY | `5ba2f02` | route engine WebSockets through the egress proxy; 30 s connect timeout |
+| NEXT-ENGINE-RESULTS | `a6bb2bd` | live Gemini measurements (Azure blocked on 401 at the time) |
+| NEXT-ENGINE-RESULTS-AZURE | `6ceaa89` | Azure Live Interpreter, first 6:00 only |
+| NEXT-ENGINE-LAG | `4772104` | content-anchored lag metric + Gemini drift analysis |
+| NEXT-SPEC | `5bd9e1d` | persisted docs/SPEC.md, docs/PROGRESS.md, CLAUDE.md (genesis prompt then flagged missing) |
+
+Carried-forward engine-test gaps: Azure never run full-length or content-anchored
+(lag cells `n/a¹`); engine choice leans Gemini on latency + fidelity. These do
+not block the app build (Gemini is the decided engine).
+
+## Open gaps carried forward (app build)
+
+- **Genesis prompt / listener-language addition** — RESOLVED: both are now in
+  `docs/SPEC.md` (Prompt 0), recovered verbatim from the app-build session's own
+  transcript (not from `main` / `dev`).
+- **Recordings on the branch** — `docs/samples/*.mp3` (engine benchmark samples)
+  live on `next` from the engine-test track. Prompt 0 says never commit
+  recordings; this session did not add them and does not rewrite that track's
+  history, but flags them here.
+- **Not yet verified for real**: LiveKit (tokens mint and sign, but no room
+  contacted; worker transport unrun), the Gemini engine end-to-end from the app,
+  Resend email, real passkey authenticators, and everything device-specific in
+  stage 7.
