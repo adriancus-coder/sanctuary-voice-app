@@ -22,7 +22,12 @@ export type IconName =
   | 'text'
   | 'volume'
   | 'signal'
-  | 'dot';
+  | 'dot'
+  | 'close'
+  | 'print'
+  | 'refresh'
+  | 'message'
+  | 'block';
 
 const PATHS: Record<IconName, JSX.Element> = {
   play: <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />,
@@ -85,6 +90,22 @@ const PATHS: Record<IconName, JSX.Element> = {
   ),
   signal: <path d="M4 18h0M8.5 18v-3M13 18v-6.5M17.5 18V7" />,
   dot: <circle cx="12" cy="12" r="5" fill="currentColor" stroke="none" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  print: (
+    <>
+      <path d="M7 9V4h10v5" />
+      <rect x="4" y="9" width="16" height="8" rx="2" />
+      <path d="M7 14h10v6H7z" />
+    </>
+  ),
+  refresh: <path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 4.5v4h-4" />,
+  message: <path d="M4.5 6.5h15v10h-9l-4 3.5v-3.5h-2z" />,
+  block: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M6 6l12 12" />
+    </>
+  ),
 };
 
 export interface IconProps {

@@ -23,6 +23,7 @@ export interface LanguageState {
 export interface ServiceSnapshot {
   readonly churchId: string;
   readonly running: boolean;
+  readonly startedAtMs: number | null;
   readonly source: string | null;
   readonly languages: readonly LanguageState[];
 }

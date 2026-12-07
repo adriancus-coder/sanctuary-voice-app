@@ -1,295 +1,212 @@
 /**
- * The operator screens (SPEC 5 and 6), light world. Before Start: microphone,
- * languages and the permanent QR address. Live: elapsed time, listener count,
- * quick signals, per-language status and the listeners table with per-device
- * remote actions. Live state and the listener roster arrive over the operator's
- * realtime connection; actions go over HTTP.
+ * The operator's panel: screen 5 before the service (microphone, languages,
+ * Start, permanent QR) and screen 6 while it runs (signals, cards, listeners).
+ * State and the roster arrive on the app's own realtime channel; the microphone
+ * goes to the audio room from this browser.
  */
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Card, Pill, Icon } from '../ui/index.ts';
-import { RealtimeClient, type ServiceSnapshot, type ListenerInfo } from '../listener/realtime.ts';
-import { api, type Account, type EventLanguage, type SignalDef } from './api.ts';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { Button } from '../ui/index.ts';
+import { RealtimeClient } from '../listener/realtime.ts';
+import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot } from './api.ts';
+import { Before } from './Before.tsx';
+import { Live, ListenerRules } from './Live.tsx';
+import { OperatorMic } from './mic.ts';
+import { LanguageSwitch, errorText } from './TeamApp.tsx';
+import { t, tCount } from './i18n.ts';
 
-function minutesSince(ms: number | null): number {
-  return ms === null ? 0 : Math.max(0, Math.floor((Date.now() - ms) / 60000));
+function durationText(startedAtMs: number | null, now: number): string {
+  const minutes = startedAtMs === null ? 0 : Math.floor(Math.max(0, now - startedAtMs) / 60_000);
+  return minutes < 1 ? t('duration.underMinute') : tCount('minutes', minutes);
 }
-
-/** Romanian count phrase: "un minut", "5 minute", "20 de minute" (the "de" rule). */
-function roCount(n: number, one: string, many: string): string {
-  if (n === 1) return one;
-  const tail = n % 100;
-  return n === 0 || (tail >= 1 && tail <= 19) ? `${String(n)} ${many}` : `${String(n)} de ${many}`;
-}
-const roMinutes = (n: number): string => (n === 0 ? 'mai puțin de un minut' : roCount(n, 'un minut', 'minute'));
-const roListeners = (n: number): string => roCount(n, 'un ascultător', 'ascultători');
 
 export function Operator({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   const [service, setService] = useState<ServiceSnapshot | null>(null);
-  const [listeners, setListeners] = useState<readonly ListenerInfo[]>([]);
+  const [roster, setRoster] = useState<readonly ListenerInfo[]>([]);
   const [languages, setLanguages] = useState<readonly EventLanguage[]>([]);
-  const [signals, setSignals] = useState<readonly SignalDef[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, forceTick] = useState(0);
-  const startedAt = useRef<number | null>(null);
-  const rt = useRef<RealtimeClient | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const mic = useMemo(() => new OperatorMic(), []);
+  const slug = account.church?.slug ?? '';
+  const running = service?.running === true;
+  const micReady = mic.permission.value === 'granted';
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const [langs, sigs, st] = await Promise.all([api.languages(), api.signals(), api.state()]);
-        setLanguages(langs.languages);
-        setSignals(sigs.signals);
-        setService(st.state);
-        if (st.state.running) startedAt.current = Date.now();
-      } catch (e) {
-        setError(String(e));
-      }
-    })();
+    void api
+      .state()
+      .then((r) => {
+        setService(r.state);
+      })
+      .catch(() => undefined);
+    void api
+      .languages()
+      .then((r) => {
+        setLanguages(r.languages);
+      })
+      .catch(() => undefined);
+  }, []);
 
-    const slug = account.church?.slug ?? '';
+  useEffect(() => {
     const client = new RealtimeClient(`/api/live/ws?church=${encodeURIComponent(slug)}&role=operator`, {
-      onMessage: (m) => {
-        if (m.t === 'state') {
-          setService(m.service);
-          if (m.service.running && startedAt.current === null) startedAt.current = Date.now();
-          if (!m.service.running) startedAt.current = null;
-        } else if (m.t === 'listeners') {
-          setListeners(m.listeners);
-        }
+      onMessage(message) {
+        if (message.t === 'state') setService(message.service);
+        else if (message.t === 'listeners') setRoster(message.listeners);
       },
     });
     client.start();
-    rt.current = client;
-    const tick = setInterval(() => {
-      forceTick((n) => n + 1);
-    }, 15000);
     return () => {
       client.close();
-      clearInterval(tick);
     };
-  }, [account.church?.slug]);
+  }, [slug]);
 
-  async function start(): Promise<void> {
-    try {
-      const { state } = await api.start();
-      setService(state);
-      startedAt.current = Date.now();
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-  async function stop(): Promise<void> {
-    try {
-      const { state } = await api.stop();
-      setService(state);
-      startedAt.current = null;
-    } catch (e) {
-      setError(String(e));
-    }
-  }
+  // The microphone: resume the meter after a reload if it was on before, and let go of it on leaving.
+  useEffect(() => {
+    if (OperatorMic.wasEnabled()) void mic.enable();
+    return () => {
+      mic.dispose();
+    };
+  }, [mic]);
 
-  const running = service?.running ?? false;
-  const address = `${location.host}/${account.church?.slug ?? ''}`;
+  // While the service runs, this browser sends its microphone (also after a reload mid-service).
+  useEffect(() => {
+    if (running && micReady && mic.sending.peek() === 'idle') void mic.publish();
+    if (!running && mic.sending.peek() !== 'idle') void mic.unpublish();
+  }, [running, micReady, mic]);
+
+  // Keep "running for N minutes" current, and the screen awake during a service.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 15_000);
+    let lock: WakeLockSentinel | null = null;
+    const hold = (): void => {
+      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+      void navigator.wakeLock
+        .request('screen')
+        .then((sentinel) => {
+          lock = sentinel;
+        })
+        .catch(() => undefined);
+    };
+    hold();
+    document.addEventListener('visibilitychange', hold);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', hold);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [running]);
+
+  const guard = (work: () => Promise<void>): void => {
+    setBusy(true);
+    setError(null);
+    void work()
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+  const start = (): void => {
+    guard(async () => {
+      const r = await api.start();
+      setNow(Date.now());
+      setService(r.state);
+    });
+  };
+  const stop = (): void => {
+    guard(async () => {
+      const r = await api.stop();
+      setService(r.state);
+      setConfirmStop(false);
+    });
+  };
+  const saveLanguages = (codes: readonly string[]): void => {
+    guard(async () => {
+      const r = await api.setLanguages(codes);
+      setLanguages(r.languages);
+    });
+  };
+
+  const listenerCount = roster.filter((p) => p.role === 'listener').length;
+  const churchName = account.church?.name ?? t('app.name');
 
   return (
-    <main class="tm">
-      <header class="tm-head">
-        <div>
-          <h1 class="tm-church">{account.church?.name ?? 'Sanctuary Voice'}</h1>
-          <p class="tm-sub">{running ? `Traducerea merge de ${roMinutes(minutesSince(startedAt.current))}` : 'Traducerea este oprită'}</p>
-        </div>
-        <Pill icon="headphones" onClick={onSignOut}>
-          {account.displayName}
-        </Pill>
-      </header>
-
-      {error !== null ? <p class="tm-error">{error}</p> : null}
-
-      {!running ? (
-        <section class="tm-grid">
-          <Card title="Microfon">
-            <p class="tm-muted">Alege microfonul și pornește. Vorbitorul poate vorbi română sau norvegiană — limba se recunoaște singură.</p>
-          </Card>
-          <Card title="Limbi de traducere">
-            <div class="tm-chips">
-              {languages.map((l) => (
-                <Pill key={l.code} active>
-                  {l.displayName}
-                </Pill>
-              ))}
-              {languages.length === 0 ? <p class="tm-muted">Nicio limbă încă. Adaugă limbi în setări.</p> : null}
-            </div>
-          </Card>
-          <div class="tm-start">
-            <Button variant="primary" size="lg" icon="play" onClick={() => {
-                void start();
-              }} disabled={languages.length === 0}>
-              Pornește traducerea
-            </Button>
-          </div>
-          <Card title="QR permanent">
-            <p class="tm-address">{address}</p>
-            <p class="tm-muted">Adresa nu se schimbă niciodată. Pagina de tipărire a codului QR vine în pasul următor.</p>
-          </Card>
-        </section>
-      ) : (
-        <Live
-          service={service}
-          listeners={listeners}
-          signals={signals}
-          churchName={account.church?.name ?? ''}
-          languageName={(code) => languages.find((l) => l.code === code)?.displayName ?? code}
-          onStop={() => {
-            void stop();
-          }}
-          onSignal={(id) => {
-            void api.fireSignal(id).catch((e: unknown) => {
-              setError(String(e));
-            });
-          }}
-          onResolve={(d) => {
-            void api.resolve(d).catch((e: unknown) => {
-              setError(String(e));
-            });
-          }}
-          onBlock={(d) => {
-            void api.block(d, true).catch((e: unknown) => {
-              setError(String(e));
-            });
-          }}
-          onReload={(d) => {
-            void api.command(d, 'reload').catch((e: unknown) => {
-              setError(String(e));
-            });
-          }}
-        />
-      )}
-    </main>
-  );
-}
-
-/** A listener's last diagnostics report says whether sound is actually playing. */
-function isPlaying(diag: ListenerInfo['diag']): boolean {
-  return diag !== null && (diag as { playing?: unknown }).playing === true;
-}
-
-function listenerCount(service: ServiceSnapshot | null): number {
-  return service?.languages.reduce((n, l) => n + l.consumers, 0) ?? 0;
-}
-
-function Live(props: {
-  service: ServiceSnapshot | null;
-  listeners: readonly ListenerInfo[];
-  signals: readonly SignalDef[];
-  churchName: string;
-  languageName: (code: string) => string;
-  onStop: () => void;
-  onSignal: (id: string) => void;
-  onResolve: (device: string) => void;
-  onBlock: (device: string) => void;
-  onReload: (device: string) => void;
-}): JSX.Element {
-  const lagFor = (lang: string | null): number | null => props.service?.languages.find((l) => l.language === lang)?.lagMs ?? null;
-  return (
-    <section class="tm-live">
-      <div class="tm-live-top">
-        <span class="tm-count">{roListeners(listenerCount(props.service))}</span>
-        <Button variant="danger" icon="pause" onClick={props.onStop}>
-          Oprește traducerea
+    <main class={running ? 'tm tm--wide' : 'tm tm--narrow'}>
+      <div class="tm-top">
+        <span class="tm-top__app">{t('app.name')}</span>
+        <LanguageSwitch />
+        <Button variant="ghost" onClick={onSignOut}>
+          {t('app.signOut')}
         </Button>
       </div>
 
-      <Card title="Semnale rapide">
-        <div class="tm-signals">
-          {props.signals.map((s) => (
+      {running ? (
+        <header class="tm-head">
+          <div>
+            <h1 class="tm-title">{t('state.running', { duration: durationText(service.startedAtMs, now) })}</h1>
+            <p class="tm-sub">
+              <span>{churchName}</span>
+              <span class="tm-sub__count">{tCount('listeners', listenerCount)}</span>
+            </p>
+          </div>
+          {confirmStop ? (
+            <div class="tm-stop" role="group" aria-label={t('stop.confirm')}>
+              <p class="tm-stop__ask">{t('stop.confirm')}</p>
+              <Button variant="danger" onClick={stop} disabled={busy}>
+                {t('stop.yes')}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setConfirmStop(false);
+                }}
+              >
+                {t('stop.no')}
+              </Button>
+            </div>
+          ) : (
             <Button
-              key={s.id}
-              variant="secondary"
+              variant="danger"
               onClick={() => {
-                props.onSignal(s.id);
+                setConfirmStop(true);
               }}
             >
-              {s.translations['ro'] ?? s.translations['en'] ?? s.id}
+              {t('stop.action')}
             </Button>
-          ))}
-        </div>
-      </Card>
+          )}
+        </header>
+      ) : (
+        <header class="tm-head">
+          <div>
+            <h1 class="tm-title">{churchName}</h1>
+            <p class="tm-sub">{t('state.stopped')}</p>
+          </div>
+        </header>
+      )}
 
-      <Card title="Limbi">
-        <div class="tm-langrows">
-          {(props.service?.languages ?? []).map((l) => (
-            <div key={l.language} class="tm-langrow">
-              <span class="tm-langrow__name">{props.languageName(l.language)}</span>
-              <span class="tm-muted">{l.consumers > 0 ? roListeners(l.consumers) : 'în așteptare'}</span>
-              <span class={['tm-lag', l.lagMs > 4000 ? 'is-warn' : ''].filter(Boolean).join(' ')}>{l.muted ? 'mut' : `${String(Math.round(l.lagMs / 100) / 10)} s`}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {error !== null ? (
+        <p class="tm-error" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      <Card title="Ascultători">
-        <table class="tm-table">
-          <thead>
-            <tr>
-              <th>Cod</th>
-              <th>Limbă</th>
-              <th>Stare</th>
-              <th>Întârziere</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {props.listeners.map((d) => {
-              const lag = lagFor(d.language);
-              return (
-                <tr key={d.connId} class={d.problem ? 'is-problem' : ''}>
-                  <td>{d.deviceCode}</td>
-                  <td>{d.language === null ? '—' : props.languageName(d.language)}</td>
-                  <td>{d.problem ? 'Are nevoie de ajutor' : isPlaying(d.diag) ? 'Ascultă' : 'Conectat'}</td>
-                  <td>{lag === null ? '—' : `${String(Math.round(lag / 100) / 10)} s`}</td>
-                  <td class="tm-actions">
-                    {d.problem ? (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          props.onResolve(d.deviceCode);
-                        }}
-                      >
-                        Rezolvat
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        props.onReload(d.deviceCode);
-                      }}
-                    >
-                      <Icon name="signal" size={16} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        props.onBlock(d.deviceCode);
-                      }}
-                    >
-                      Blochează
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-            {props.listeners.length === 0 ? (
-              <tr>
-                <td colSpan={5} class="tm-muted">
-                  Niciun ascultător conectat încă.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-        <p class="tm-footnote">Întârzierea arată timpul de traducere pe limbă. Întârzierea de livrare pe telefon și cea a căștilor Bluetooth nu se pot măsura fără sunet real.</p>
-      </Card>
-    </section>
+      {service === null ? (
+        <p class="tm-muted" aria-busy="true">
+          {t('app.loading')}
+        </p>
+      ) : running ? (
+        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} />
+      ) : (
+        <>
+          <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />
+          <ListenerRules account={account} />
+        </>
+      )}
+    </main>
   );
 }

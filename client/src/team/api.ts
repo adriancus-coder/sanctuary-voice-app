@@ -2,6 +2,10 @@
  * The team app's server calls (operator + sign-in). Cookies carry the session, so
  * every request is same-origin with credentials.
  */
+import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
+
+export type { ServiceSnapshot, ListenerInfo };
+
 export interface Account {
   readonly id: string;
   readonly email: string;
@@ -13,23 +17,6 @@ export interface AuthState {
   readonly needsFirstRun: boolean;
   readonly account: Account | null;
 }
-export interface LanguageState {
-  readonly language: string;
-  readonly consumers: number;
-  readonly active: boolean;
-  readonly connected: boolean;
-  readonly muted: boolean;
-  readonly lagMs: number;
-  readonly latencyMs: number | null;
-  readonly speed: number;
-  readonly droppedMs: number;
-}
-export interface ServiceSnapshot {
-  readonly churchId: string;
-  readonly running: boolean;
-  readonly source: string | null;
-  readonly languages: readonly LanguageState[];
-}
 export interface EventLanguage {
   readonly code: string;
   readonly nativeName: string | null;
@@ -37,9 +24,71 @@ export interface EventLanguage {
   readonly displayName: string;
   readonly position: number;
 }
-export interface SignalDef {
+export interface SignalLanguageStatus {
+  readonly code: string;
+  readonly text: string;
+  readonly translated: boolean;
+  readonly voiced: boolean;
+}
+export interface SignalStatus {
   readonly id: string;
   readonly translations: Record<string, string>;
+  readonly languages: readonly SignalLanguageStatus[];
+}
+export interface SignalsView {
+  readonly signals: readonly SignalStatus[];
+  readonly canTranslate: boolean;
+  readonly canVoice: boolean;
+}
+export interface DelaySample {
+  readonly atMs: number;
+  readonly translationMs: number | null;
+  readonly deliveryMs: number;
+}
+export interface Visit {
+  readonly connectedAt: string;
+  readonly disconnectedAt: string;
+  readonly language: string | null;
+  readonly device: string | null;
+  readonly status: string;
+  readonly problem: boolean;
+  readonly weak: boolean;
+  readonly delaySamples: number;
+  readonly avgDeliveryMs: number | null;
+  readonly maxDeliveryMs: number | null;
+}
+export interface ListenerDetail {
+  readonly listener: ListenerInfo | null;
+  readonly translation: { readonly latencyMs: number | null; readonly queuedMs: number } | null;
+  readonly series: readonly DelaySample[];
+  readonly history: { readonly name: string | null; readonly firstSeenAt: string; readonly lastSeenAt: string; readonly services: number } | null;
+  readonly visits: readonly Visit[];
+  readonly blocked: boolean;
+}
+export interface QrView {
+  readonly url: string;
+  readonly address: string;
+  readonly svg: string;
+  readonly church: { readonly name: string; readonly slug: string };
+  readonly lines: readonly { readonly code: string; readonly name: string; readonly line: string }[];
+}
+export interface ChurchSettings {
+  readonly voiceName: string | null;
+  readonly listenerLimit: number | null;
+}
+export type MessagePreset = 'start-audio' | 'volume' | 'headphones';
+export type RemoteCommand = 'reconnect' | 'test-tone' | 'switch-text' | 'change-language' | 'low-bandwidth' | 'reload';
+
+/** A failed call: the server's own code (for wording in the team's language) and message. */
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -49,11 +98,13 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!res.ok) {
-    const problem = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    throw new Error(problem?.error?.message ?? `${url} → ${String(res.status)}`);
+    const problem = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    throw new ApiError(res.status, problem?.error?.code ?? 'error', problem?.error?.message ?? `${url} → ${String(res.status)}`);
   }
   return (await res.json()) as T;
 }
+
+const enc = encodeURIComponent;
 
 export const api = {
   authState: () => call<AuthState>('GET', '/api/auth/state'),
@@ -64,10 +115,25 @@ export const api = {
   state: () => call<{ state: ServiceSnapshot }>('GET', '/api/live/state'),
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),
   stop: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/stop'),
+  operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),
+
   languages: () => call<{ languages: EventLanguage[] }>('GET', '/api/team/languages'),
-  signals: () => call<{ signals: SignalDef[] }>('GET', '/api/live/signals'),
-  fireSignal: (id: string) => call<{ ok: boolean }>('POST', `/api/live/signals/${encodeURIComponent(id)}`),
-  command: (target: string, command: string, data?: Record<string, unknown>) => call<{ ok: boolean }>('POST', '/api/live/command', { target, command, ...(data ? { data } : {}) }),
-  resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${encodeURIComponent(device)}/resolve`),
-  block: (deviceCode: string, blocked: boolean) => call<{ ok: boolean }>('POST', '/api/live/block', { deviceCode, blocked }),
+  setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
+  settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),
+  setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
+  qr: () => call<QrView>('GET', '/api/team/qr'),
+
+  signals: () => call<SignalsView>('GET', '/api/live/signals'),
+  fireSignal: (id: string) => call<{ ok: boolean; id: string }>('POST', `/api/live/signals/${enc(id)}`),
+  cancelSignal: (id: string) => call<{ ok: boolean }>('POST', `/api/live/signals/${enc(id)}/cancel`),
+  broadcast: (text: string) => call<{ ok: boolean; id: string; texts: Record<string, string> }>('POST', '/api/live/broadcast', { text }),
+
+  listener: (device: string) => call<ListenerDetail>('GET', `/api/live/listeners/${enc(device)}`),
+  nameListener: (device: string, name: string | null) => call<{ ok: boolean }>('PUT', `/api/live/listeners/${enc(device)}/name`, { name }),
+  messagePreset: (deviceCode: string, preset: MessagePreset) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, preset }),
+  messageText: (deviceCode: string, text: string) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, text }),
+  command: (target: string, command: RemoteCommand, data?: Record<string, unknown>) => call<{ ok: boolean }>('POST', '/api/live/command', { target, command, ...(data ? { data } : {}) }),
+  resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
+  blocked: () => call<{ blocked: string[] }>('GET', '/api/live/blocked'),
+  block: (deviceCode: string, blocked: boolean) => call<{ ok: boolean; blocked: string[] }>('POST', '/api/live/block', { deviceCode, blocked }),
 };
