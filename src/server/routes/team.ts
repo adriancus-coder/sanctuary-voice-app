@@ -13,7 +13,8 @@ import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner } from '../auth/guard.ts';
 import { isEmail, normaliseEmail } from '../auth/tokens.ts';
 import { invitationEmail } from '../mail/templates.ts';
-import { nativeName } from '../../i18n/resolve.ts';
+import QRCode from 'qrcode';
+import { nativeName, listenLine } from '../../i18n/resolve.ts';
 import type { ChurchLanguage } from '../churches/languages.ts';
 
 /** Adds the name the team sees: the church's own name for it, else the language's name in itself. */
@@ -124,6 +125,20 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (!target.hasPassword) throw badRequest('That member has no password, so removing their passkeys would lock them out. Reset their password first.');
     const removed = ctx.passkeys.removeAllForAccount(id);
     return reply.send({ removed });
+  });
+
+  // ── The permanent listener address and its QR code ──────────────────────
+  // The address is the church's slug and never changes, so one printed code
+  // serves every service.
+  app.get('/api/team/qr', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const church = ctx.churches.getById(account.churchId);
+    if (!church) throw notFound('No church.');
+    const url = `${ctx.config.publicBaseUrl}/${church.slug}`;
+    // Dark-on-light with a quiet zone, error correction M: prints and scans well.
+    const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#15193a', light: '#ffffff' } });
+    const lines = ctx.churchLanguages.list(church.id).map((l) => ({ code: l.code, name: l.nativeName ?? nativeName(l.code), line: listenLine(l.code) }));
+    return reply.send({ url, address: url.replace(/^https?:\/\//, ''), svg, church: { name: church.name, slug: church.slug }, lines });
   });
 
   // ── Event languages (the choose-language buttons listeners see) ──────────

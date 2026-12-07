@@ -110,3 +110,29 @@ describe('team: roles and the last owner', () => {
     await t.app.close();
   });
 });
+
+describe('team: the permanent QR', () => {
+  it('gives the church’s fixed address as a QR, with a listen line per event language', async () => {
+    const t = await freshApp();
+    const owner = await ownerSession(t);
+    await t.app.inject({ method: 'PUT', url: '/api/team/languages', headers: { cookie: owner.header() }, payload: { languages: [{ code: 'nb' }, { code: 'ru' }] } });
+
+    const res = await inj(t.app, owner, 'GET', '/api/team/qr');
+    assert.equal(res.statusCode, 200);
+    const qr = res.json<{ url: string; address: string; svg: string; church: { slug: string }; lines: { code: string; line: string }[] }>();
+    assert.ok(qr.url.endsWith(`/${qr.church.slug}`));
+    assert.ok(!qr.address.startsWith('http'));
+    assert.ok(qr.svg.startsWith('<svg'));
+    assert.deepEqual(
+      qr.lines.map((l) => l.code),
+      ['nb', 'ru'],
+    );
+    assert.ok(qr.lines.every((l) => l.line.length > 0));
+
+    // The same address every time: it is what gets printed.
+    assert.equal((await inj(t.app, owner, 'GET', '/api/team/qr')).json<{ url: string }>().url, qr.url);
+    // Team only.
+    assert.equal((await t.app.inject({ method: 'GET', url: '/api/team/qr' })).statusCode, 401);
+    await t.app.close();
+  });
+});
