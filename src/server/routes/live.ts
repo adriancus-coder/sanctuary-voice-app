@@ -15,13 +15,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
-import { notFound } from '../errors.ts';
+import { notFound, forbidden, tooMany } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, currentAuth } from '../auth/guard.ts';
 import { newId, newDeviceCode } from '../ids.ts';
 import { mintToken, trackName, requireLiveKit } from '../live/livekit.ts';
+import { signalText } from '../live/signals.ts';
 import type { ConsumerKind } from '../live/service.ts';
-import type { Conn, ConnRole, ClientMessage } from '../live/realtime.ts';
+import type { Conn, ConnRole, ClientMessage, ServerMessage } from '../live/realtime.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i, 'Not a valid language code.');
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
@@ -36,6 +37,7 @@ const wsQuery = z.object({
   role: z.enum(['operator', 'listener', 'line-out', 'worship']),
   language: LANGUAGE.optional(),
   device: DEVICE_CODE.optional(),
+  name: z.string().min(1).max(40).optional(),
 });
 
 function consumerKind(role: ConnRole): ConsumerKind | null {
@@ -92,6 +94,14 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     const body = parseBody(listenBody, request.body);
     const livekit = requireLiveKit(ctx.config.livekit);
     const deviceCode = body.deviceCode ?? newDeviceCode();
+
+    if (ctx.blockedDevices.isBlocked(church.id, deviceCode)) throw forbidden('This device has been blocked by the team.');
+    const limit = ctx.churchSettings.get(church.id).listenerLimit;
+    if (limit !== null && ctx.hub.countListeners(church.id) >= limit && body.deviceCode === undefined) {
+      throw tooMany('This service is full. Please ask the team.');
+    }
+    ctx.deviceHistory.touch(church.id, deviceCode, { language: body.language, newService: body.deviceCode === undefined });
+
     const minted = await mintToken(livekit, { churchId: church.id, identity: deviceCode, role: 'listener' });
     return reply.send({
       church: { slug: church.slug, name: church.name },
@@ -131,6 +141,10 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       role: query.role,
       deviceCode: query.device ?? newDeviceCode(),
       language: query.language ?? null,
+      name: query.name ?? null,
+      connectedAtMs: Date.now(),
+      diag: null,
+      problem: false,
       send: (message) => {
         if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
       },
@@ -140,10 +154,16 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
 
     const kind = consumerKind(conn.role);
-    if (kind && conn.language) {
-      void ctx.live.addConsumer(church.id, conn.language, conn.id, kind).catch((err: unknown) => {
-        ctx.log.warn('live addConsumer failed', { churchId: church.id, language: conn.language, error: String(err) });
-      });
+    if (kind) {
+      ctx.hub.broadcastListeners(church.id); // tell operators a device joined
+      if (conn.language) {
+        void ctx.live.addConsumer(church.id, conn.language, conn.id, kind).catch((err: unknown) => {
+          ctx.log.warn('live addConsumer failed', { churchId: church.id, language: conn.language, error: String(err) });
+        });
+      }
+    } else {
+      // An operator wants the current roster right away.
+      conn.send({ t: 'listeners', listeners: ctx.hub.listeners(church.id) });
     }
 
     socket.on('message', (raw: RawData) => {
@@ -160,12 +180,13 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
             ctx.log.warn('live resubscribe failed', { churchId: church.id, language: next, error: String(err) });
           });
           conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
+          ctx.hub.broadcastListeners(church.id);
           break;
         }
         case 'diag':
         case 'problem':
-          // Listener diagnostics: recorded by the operator panel in a later stage.
-          ctx.log.debug('listener diagnostics', { churchId: church.id, device: conn.deviceCode, state: message.state });
+          ctx.hub.recordDiag(church.id, conn.id, message.state, message.t === 'problem');
+          ctx.hub.broadcastListeners(church.id);
           break;
         case 'played':
         case 'ping':
@@ -175,7 +196,99 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     socket.on('close', () => {
       ctx.hub.remove(church.id, conn.id);
-      if (kind && conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
+      if (kind) {
+        if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
+        ctx.hub.broadcastListeners(church.id);
+      }
     });
+  });
+
+  registerOperatorActions(app, ctx);
+}
+
+const REMOTE_COMMANDS = ['reconnect', 'test-tone', 'switch-text', 'change-language', 'low-bandwidth', 'reload'] as const;
+
+/** Operator actions on the live service and on individual listeners (team only, over HTTP). */
+function registerOperatorActions(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/api/live/listeners', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ listeners: ctx.hub.listeners(account.churchId), state: ctx.live.snapshot(account.churchId) });
+  });
+
+  app.get('/api/live/history', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ history: ctx.deviceHistory.list(account.churchId) });
+  });
+
+  app.get('/api/live/signals', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    return reply.send({ signals: ctx.signals.list(account.churchId) });
+  });
+
+  // Fire a quick signal: each listener gets it in their own language, at once,
+  // bypassing the engine. (Voicing the cue is a later addition; see the report.)
+  app.post('/api/live/signals/:id', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const id = (request.params as { id: string }).id;
+    const def = ctx.signals.get(account.churchId, id);
+    if (!def) throw notFound('No such signal.');
+    const leavesInMs = 6000;
+    for (const lang of ctx.churchLanguages.list(account.churchId)) {
+      ctx.hub.toLanguage(account.churchId, lang.code, { t: 'signal', id, text: signalText(def, lang.code), audioUrl: null, leavesInMs });
+    }
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/live/signals/:id/cancel', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const id = (request.params as { id: string }).id;
+    ctx.hub.toChurch(account.churchId, { t: 'signal-cancel', id });
+    return reply.send({ ok: true });
+  });
+
+  // A typed message to one listener. NOTE: on-the-spot translation into the
+  // listener's language is not wired (no text translator); the text is delivered
+  // as written. See docs/PROGRESS.md.
+  app.post('/api/live/message', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ deviceCode: DEVICE_CODE, text: z.string().min(1).max(400) }), request.body);
+    ctx.hub.toDevice(account.churchId, body.deviceCode, { t: 'message', text: body.text });
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/live/command', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(
+      z.object({
+        target: z.union([z.literal('all'), DEVICE_CODE]),
+        command: z.enum(REMOTE_COMMANDS),
+        data: z.record(z.string(), z.unknown()).optional(),
+      }),
+      request.body,
+    );
+    const message: ServerMessage = { t: 'command', command: body.command, ...(body.data ? { data: body.data } : {}) };
+    if (body.target === 'all') ctx.hub.toChurch(account.churchId, message);
+    else ctx.hub.toDevice(account.churchId, body.target, message);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/live/listeners/:device/resolve', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const device = (request.params as { device: string }).device;
+    ctx.hub.resolveProblem(account.churchId, device);
+    ctx.hub.broadcastListeners(account.churchId);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/api/live/block', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ deviceCode: DEVICE_CODE, blocked: z.boolean() }), request.body);
+    if (body.blocked) {
+      ctx.blockedDevices.block(account.churchId, body.deviceCode);
+      ctx.hub.toDevice(account.churchId, body.deviceCode, { t: 'command', command: 'reload' });
+    } else {
+      ctx.blockedDevices.unblock(account.churchId, body.deviceCode);
+    }
+    return reply.send({ ok: true, blocked: ctx.blockedDevices.list(account.churchId) });
   });
 }

@@ -166,6 +166,44 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'operator',
+    up: (db) => {
+      db.exec(`
+        -- Devices an operator has blocked from listening, by their short code.
+        CREATE TABLE blocked_device (
+          church_id  TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          code       TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (church_id, code)
+        ) STRICT;
+
+        -- One row per device code per church: its history across services.
+        CREATE TABLE device_history (
+          church_id     TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          code          TEXT NOT NULL,
+          name          TEXT,
+          last_language TEXT,
+          first_seen_at TEXT NOT NULL,
+          last_seen_at  TEXT NOT NULL,
+          services      INTEGER NOT NULL DEFAULT 1,
+          PRIMARY KEY (church_id, code)
+        ) STRICT;
+
+        -- A church's own quick-signal list (overrides the built-in defaults when
+        -- present). translations is a JSON object { lang: text }.
+        CREATE TABLE church_signal (
+          church_id    TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          id           TEXT NOT NULL,
+          position     INTEGER NOT NULL,
+          translations TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          PRIMARY KEY (church_id, id)
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

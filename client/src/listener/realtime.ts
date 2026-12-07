@@ -25,6 +25,17 @@ export interface ServiceSnapshot {
   readonly source: string | null;
   readonly languages: readonly LanguageState[];
 }
+export interface ListenerInfo {
+  readonly connId: string;
+  readonly deviceCode: string;
+  readonly role: 'operator' | 'listener' | 'line-out' | 'worship';
+  readonly language: string | null;
+  readonly name: string | null;
+  readonly connectedAtMs: number;
+  readonly problem: boolean;
+  readonly diag: Record<string, unknown> | null;
+}
+
 export type ServerMessage =
   | { readonly t: 'hello'; readonly deviceCode: string; readonly language: string | null }
   | { readonly t: 'state'; readonly service: ServiceSnapshot }
@@ -35,7 +46,9 @@ export type ServerMessage =
   | { readonly t: 'message'; readonly text: string }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
-  | { readonly t: 'song-clear' };
+  | { readonly t: 'song-clear' }
+  | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
+  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
 export interface RealtimeHandlers {
   onMessage(message: ServerMessage): void;

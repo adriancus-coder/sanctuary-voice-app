@@ -37,7 +37,7 @@ function harness() {
 
 function listener(hub: RealtimeHub, churchId: string, language: string): ServerMessage[] {
   const msgs: ServerMessage[] = [];
-  const conn: Conn = { id: `c-${language}`, churchId, role: 'listener', deviceCode: `d-${language}`, language, send: (m) => msgs.push(m) };
+  const conn: Conn = { id: `c-${language}`, churchId, role: 'listener', deviceCode: `d-${language}`, language, name: null, connectedAtMs: 0, diag: null, problem: false, send: (m) => msgs.push(m) };
   hub.add(conn);
   return msgs;
 }

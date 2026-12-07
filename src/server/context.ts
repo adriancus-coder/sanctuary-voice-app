@@ -21,6 +21,7 @@ import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts'
 import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
+import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore } from './live/operator-store.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -40,6 +41,9 @@ export interface AppContext {
   readonly mailer: Mailer;
   readonly hub: RealtimeHub;
   readonly live: LiveServiceRegistry;
+  readonly blockedDevices: BlockedDeviceStore;
+  readonly deviceHistory: DeviceHistoryStore;
+  readonly signals: ChurchSignalStore;
 }
 
 export interface ContextOverrides {
@@ -84,5 +88,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     mailer,
     hub,
     live,
+    blockedDevices: new BlockedDeviceStore(db),
+    deviceHistory: new DeviceHistoryStore(db),
+    signals: new ChurchSignalStore(db),
   };
 }

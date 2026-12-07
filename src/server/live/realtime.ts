@@ -14,6 +14,18 @@ import type { ServiceSnapshot } from './service.ts';
 
 export type ConnRole = 'operator' | 'listener' | 'line-out' | 'worship';
 
+/** A connected listener/line-out/worship device, as the operator panel sees it. */
+export interface ListenerInfo {
+  readonly connId: string;
+  readonly deviceCode: string;
+  readonly role: ConnRole;
+  readonly language: string | null;
+  readonly name: string | null;
+  readonly connectedAtMs: number;
+  readonly problem: boolean;
+  readonly diag: Record<string, unknown> | null;
+}
+
 export type ServerMessage =
   | { readonly t: 'hello'; readonly deviceCode: string; readonly language: string | null }
   | { readonly t: 'state'; readonly service: ServiceSnapshot }
@@ -24,7 +36,10 @@ export type ServerMessage =
   | { readonly t: 'message'; readonly text: string }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null }
-  | { readonly t: 'song-clear' };
+  | { readonly t: 'song-clear' }
+  // Operator-facing (listeners ignore these):
+  | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
+  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
 export type ClientMessage =
   | { readonly t: 'subscribe'; readonly language: string }
@@ -39,6 +54,11 @@ export interface Conn {
   readonly role: ConnRole;
   readonly deviceCode: string;
   language: string | null;
+  name: string | null;
+  readonly connectedAtMs: number;
+  /** Last diagnostics this device reported, and whether it raised a problem. */
+  diag: Record<string, unknown> | null;
+  problem: boolean;
   send(message: ServerMessage): void;
 }
 
@@ -99,6 +119,44 @@ export class RealtimeHub {
       if (language === undefined || c.language === language) n++;
     }
     return n;
+  }
+
+  /** The listener/line-out/worship devices connected to a church, for the operator panel. */
+  listeners(churchId: string): ListenerInfo[] {
+    const out: ListenerInfo[] = [];
+    for (const c of this.#group(churchId)) {
+      if (c.role === 'operator') continue;
+      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag });
+    }
+    return out;
+  }
+
+  /** Pushes the current listener list to every operator in the church. */
+  broadcastListeners(churchId: string): void {
+    const listeners = this.listeners(churchId);
+    for (const c of this.#group(churchId)) if (c.role === 'operator') c.send({ t: 'listeners', listeners });
+  }
+
+  #find(churchId: string, connId: string): Conn | undefined {
+    return this.#byChurch.get(churchId)?.get(connId);
+  }
+
+  /** Records a device's reported diagnostics; `problem` true also raises its flag. */
+  recordDiag(churchId: string, connId: string, diag: Record<string, unknown>, problem: boolean): void {
+    const conn = this.#find(churchId, connId);
+    if (!conn) return;
+    conn.diag = diag;
+    if (problem) conn.problem = true;
+  }
+
+  /** Clears the problem flag on every connection of a device (operator "mark resolved"). */
+  resolveProblem(churchId: string, deviceCode: string): void {
+    for (const c of this.#group(churchId)) if (c.deviceCode === deviceCode) c.problem = false;
+  }
+
+  setName(churchId: string, connId: string, name: string | null): void {
+    const conn = this.#find(churchId, connId);
+    if (conn) conn.name = name;
   }
 
   listChurches(): string[] {

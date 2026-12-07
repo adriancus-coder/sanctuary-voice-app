@@ -13,6 +13,13 @@ import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner } from '../auth/guard.ts';
 import { isEmail, normaliseEmail } from '../auth/tokens.ts';
 import { invitationEmail } from '../mail/templates.ts';
+import { nativeName } from '../../i18n/resolve.ts';
+import type { ChurchLanguage } from '../churches/languages.ts';
+
+/** Adds the name the team sees: the church's own name for it, else the language's name in itself. */
+function withDisplayName(l: ChurchLanguage): ChurchLanguage & { displayName: string } {
+  return { ...l, displayName: l.nativeName ?? nativeName(l.code) };
+}
 
 export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/team/members', (request, reply) => {
@@ -122,7 +129,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
   // ── Event languages (the choose-language buttons listeners see) ──────────
   app.get('/api/team/languages', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    return reply.send({ languages: ctx.churchLanguages.list(account.churchId) });
+    return reply.send({ languages: ctx.churchLanguages.list(account.churchId).map(withDisplayName) });
   });
 
   app.put('/api/team/languages', (request, reply) => {
@@ -139,7 +146,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       account.churchId,
       body.languages.map((l) => ({ code: l.code, nativeName: l.nativeName ?? null })),
     );
-    return reply.send({ languages });
+    return reply.send({ languages: languages.map(withDisplayName) });
   });
 
   // ── Live settings (voice preset, listener limit) ─────────────────────────
