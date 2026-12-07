@@ -145,6 +145,32 @@ describe('live realtime channel (WebSocket)', () => {
   });
 });
 
+describe('live realtime channel: people who arrive before the service starts', () => {
+  it('opens the language of a listener who was already waiting when Start is pressed', async () => {
+    const live = mockLive();
+    const t = await freshApp({}, live);
+    const jar = await owner(t);
+    const slug = churchSlug(t);
+    const churchId = t.ctx.churches.list()[0]?.id ?? '';
+
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=WAIT`);
+    await once(ws, 'open');
+    await waitFor(() => t.ctx.hub.countListeners(churchId) === 1);
+    assert.equal(t.ctx.live.snapshot(churchId).languages.length, 0); // nothing translates before Start
+
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en'));
+
+    // And the session closes again when that person leaves.
+    ws.close();
+    await once(ws, 'close');
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.length === 0);
+    await t.app.close();
+  });
+});
+
 async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
   const start = Date.now();
   while (!predicate()) {

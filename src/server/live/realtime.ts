@@ -149,6 +149,15 @@ export class RealtimeHub {
     return n;
   }
 
+  /** Every connected device that consumes a language (listeners, line-outs), with the language it chose. */
+  consumers(churchId: string): { id: string; language: string; role: Exclude<ConnRole, 'operator'> }[] {
+    const out: { id: string; language: string; role: Exclude<ConnRole, 'operator'> }[] = [];
+    for (const c of this.#group(churchId)) {
+      if (c.role !== 'operator' && c.language !== null) out.push({ id: c.id, language: c.language, role: c.role });
+    }
+    return out;
+  }
+
   /** The listener/line-out/worship devices connected to a church, for the operator panel. */
   listeners(churchId: string): ListenerInfo[] {
     const out: ListenerInfo[] = [];

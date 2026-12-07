@@ -167,6 +167,13 @@ export class LiveServiceRegistry {
     }, this.#frameMs);
     this.#entries.set(churchId, { service, stopPump });
     this.#log.info('live service started', { churchId });
+    // People open the page before the service starts: whoever is already
+    // connected becomes a consumer now, so their language starts translating.
+    for (const c of this.#hub.consumers(churchId)) {
+      void service.addConsumer(c.language, c.id, c.role).catch((err: unknown) => {
+        this.#log.warn('live addConsumer failed', { churchId, language: c.language, error: String(err) });
+      });
+    }
     for (const tap of this.#taps) tap.onStarted?.(churchId);
   }
 
@@ -182,10 +189,9 @@ export class LiveServiceRegistry {
   }
 
   /**
-   * Registers a consumer for a language. If the service is not running the
-   * consumer is still recorded (the session opens as soon as Start is pressed and
-   * the service is running), so the caller may add a consumer before or after
-   * Start without racing.
+   * Registers a consumer for a language. Before the service runs this does
+   * nothing: whoever is connected then is registered by `#create` when Start is
+   * pressed, so the caller may connect before or after Start.
    */
   async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind): Promise<void> {
     const entry = this.#entries.get(churchId);
