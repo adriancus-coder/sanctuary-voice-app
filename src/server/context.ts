@@ -18,7 +18,7 @@ import { InvitationStore } from './auth/invitations.ts';
 import { PasswordResetStore } from './auth/reset.ts';
 import { ChallengeStore } from './auth/challenges.ts';
 import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts';
-import { MemoryMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
+import { MemoryMailer, NoMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
 import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore, DiagnosticStore } from './live/operator-store.ts';
@@ -81,7 +81,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const { config, db, log } = input;
   const mailer =
     overrides.mailer ??
-    (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : new MemoryMailer(log));
+    (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : config.isProduction ? new NoMailer() : new MemoryMailer(log));
   const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl, androidFingerprints: config.android.fingerprints });
   const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
   const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;

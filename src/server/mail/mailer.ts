@@ -21,7 +21,7 @@ export interface EmailMessage {
 }
 
 export interface Mailer {
-  readonly kind: 'memory' | 'resend';
+  readonly kind: 'memory' | 'resend' | 'none';
   send(message: EmailMessage): Promise<void>;
 }
 
@@ -40,6 +40,17 @@ export class MemoryMailer implements Mailer {
   }
   lastTo(to: string): EmailMessage | undefined {
     return [...this.sent].reverse().find((m) => m.to.toLowerCase() === to.toLowerCase());
+  }
+}
+
+/**
+ * Production without an email key. Sending fails, so an invitation is reported
+ * as not emailed instead of "sent", and the log says why.
+ */
+export class NoMailer implements Mailer {
+  readonly kind = 'none';
+  send(): Promise<void> {
+    return Promise.reject(new Error('Email is not set up on this server (RESEND_API_KEY is missing).'));
   }
 }
 
