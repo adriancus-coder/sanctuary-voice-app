@@ -104,6 +104,26 @@ Signals ("please stand", …) and operator messages do not go through the speech
 engine. They are translated as text, voiced in advance where voice is set up,
 and sent on the realtime channel, so they arrive in about a second.
 
+### Headphones (installed app only)
+
+Translated sound must not play into the room from a phone's speaker. The
+Android plugin `Listening` (`android/.../ListeningPlugin.java`, `Headphones.java`)
+only reports: `headphones()` answers whether a wired, USB or Bluetooth output is
+connected, and the event `headphonesChange` follows every change, including
+Android's early warning that sound is about to move to the speaker. The page
+decides (`src/lib/headphones.ts`, `client/src/listener/state.ts`): inside the
+app, with the church setting `requireHeadphones` on (the default) and no
+headphones, it starts no sound, pauses what plays, and resumes when they are
+back if the person had asked for sound. The playback service stays up while
+waiting, so this works with the screen locked. The phone adds `headphones` and
+`heldForHeadphones` to its report; the server uses them only when the report
+comes from the installed app (`listener-health.ts`).
+
+In a browser or the installed web app nothing is asked, shown or measured, and
+the line-out page does not take part. A later iOS app implements the same
+plugin name, method and event (from the audio session's route), and the page
+works unchanged.
+
 ## Realtime channel
 
 `/api/live/ws` (WebSocket). Roles: `listener`, `line-out`, `operator`. The server

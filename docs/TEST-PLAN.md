@@ -53,6 +53,10 @@ wrong. Write down what happens; the notes column is there for that.
 | 18 | Remote actions on phone A: **Play a test tone**, **Reconnect**, **Switch to text**, **Change the language** | Each does what it says | |
 | 19 | Lock phone A for two minutes | iPhone in Safari: note whether sound continues. Android app: sound must continue with the screen off (**first time**) | |
 | 20 | Bluetooth headphones on phone B | Sound plays; note the extra delay by ear | |
+| 20a | Android app, no headphones connected: choose a language (**first time**) | No sound and no play button; "Connect headphones to listen" in that language. The operator sees **No headphones** on that phone | |
+| 20b | Android app: connect wired headphones, start the sound, then pull the plug | Sound in the headphones; on pulling the plug it stops at once, nothing comes out of the phone's speaker, and the operator's row turns red with **No headphones** | |
+| 20c | Android app: lock the screen, then connect Bluetooth headphones | The sound comes back by itself with the screen locked; switch them off and it stops again | |
+| 20d | Same phone in Chrome (not the app), no headphones | Plays from the speaker as before; the operator shows no headphone note | |
 | 21 | Line-out: open the link at the mixer, tap to start (**first time**) | Sound at the mixer; the Line-out card counts one output | |
 | 22 | Leave it running for 25 minutes of continuous speech (a recording is fine) | No gap longer than a few seconds; **reconnecting** appears briefly about every ten minutes and clears; the delay does not grow | |
 | 23 | Worship app: put a song section on screen (if used) | Phones show the section in their language and read it once; nothing for the song's own language | |
@@ -134,5 +138,9 @@ For honesty, the list of what this plan proves for the first time:
   built-in virtual authenticator).
 - The Android app on a device: installing, opening the church's address in the
   app, sound with the screen off, passkeys inside the app.
+- The headphones rule of the Android app on a phone: reading the audio output,
+  stopping "at once" on unplugging (the app is told by Android, then pauses the
+  page's sound), and coming back with the screen locked. Only the page's side
+  was exercised, in a browser with a stand-in for the phone.
 - The worship app talking to a deployed server.
 - The line-out page into a real mixer.

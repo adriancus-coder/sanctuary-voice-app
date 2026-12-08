@@ -77,6 +77,13 @@ requires one for playback with the screen off) and may ask permission to show
 it. It keeps no data of its own beyond what the site keeps in the phone's
 storage.
 
+So that translated sound does not play into the room, the app looks at which
+kind of audio output is connected (the phone's speaker, wired, USB or Bluetooth)
+and tells the page only "headphones: yes or no". Android needs no permission
+for this, and the app does not read the names of Bluetooth devices. The team
+sees that yes or no in the listeners list while the phone is connected; it is
+not written to the stored diagnostics. A browser is never asked.
+
 ## Things the church should decide
 
 - Tell the congregation that the service is translated by an AI service and that

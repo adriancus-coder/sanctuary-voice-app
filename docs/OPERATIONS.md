@@ -57,11 +57,25 @@ in, the likely cause and the advice. The cases:
 | **Left the app** | They left the app or locked the phone | Ask them to open the page again; the sound resumes by itself. In the Android app the sound continues with the screen off |
 | **Weak connection** | Their internet keeps dropping | **Switch to text**: reading needs far less than sound. (**Low-bandwidth mode** currently only marks the phone; it does not yet lower the sound quality.) |
 | **Audio is not arriving** | The sound is on but nothing reaches the phone | Press **Reconnect** |
+| **No headphones** (red, installed app only) | No headphones are connected, so the app keeps the sound off | Hand them a pair of headphones, or send the headphones message. The sound starts by itself once they are connected |
 | **Receiving audio normally**, yet they hear nothing | Volume or headphones | Send the volume or headphones message, or **Play a test tone** |
 | No state yet | The phone has not reported | Wait a few seconds, or **Reconnect** |
 
 What the app cannot do from a distance: start the sound, change the volume, or
 connect headphones. Browsers do not allow it. For those, send a message.
+
+**Headphones.** The installed Android app plays no translated sound from the
+phone's own speaker: without wired or Bluetooth headphones it shows "Connect
+headphones to listen" in the listener's language, stops at once when they are
+pulled out, and starts again by itself when they are back. The listeners list
+shows **No headphones** for such a phone; it turns red and counts as a problem
+once the person has asked for sound. A test tone is not played on that phone
+either (it reports "not played"). A phone in a browser is not checked and never
+carries this note. The app cannot tell Bluetooth headphones from a Bluetooth
+speaker, nor a USB audio adapter from USB headphones: both count as headphones.
+The owner can turn the rule off in **Settings → Listening → Require headphones
+for listening**; a phone picks the change up the next time the page is opened.
+The line-out page is never held back.
 
 **Delay.** The opened listener shows the total delay split in two.
 **Translation** is the same for everyone in that language. **Delivery to the
