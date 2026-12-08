@@ -1,0 +1,178 @@
+# Deploying
+
+Two parts. **Part A** puts this branch on a new service at the test address,
+`next.sanctuaryvoice.com`, without touching what runs today. **Part B** makes it
+production by switching the production service's branch to `next`; the public
+domain stays the same.
+
+What these steps rest on: Render's pages could not be opened from the session
+that wrote this (render.com was blocked), so the Blueprint fields come from
+Render's own published reference files and the dashboard labels are from
+memory. Where a label differs, the meaning is what counts. The build and start
+commands themselves were run here on the pinned Node release and the service
+answered on `/health`.
+
+## What you need first
+
+| Account | What to get | Where it goes |
+| --- | --- | --- |
+| Google AI Studio (Gemini API), paid tier | One API key | `GOOGLE_API_KEY` |
+| LiveKit Cloud | A project: its address (`wss://…livekit.cloud`), an API key and its secret | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
+| Resend | An API key; the domain `sanctuaryvoice.com` verified for sending | `RESEND_API_KEY` |
+| DNS for `sanctuaryvoice.com` | The right to add one CNAME record | Part A, step 6 |
+
+The Gemini key must be on a paid tier: on the free tier Google may use the
+content to improve its products, which the privacy notes rule out
+(`PRIVACY.md`).
+
+## Part A — the test address
+
+1. **Open the Blueprint.** Render Dashboard → New → Blueprint. Choose the
+   repository `adriancus-coder/sanctuary-voice-app` and the branch **`next`**
+   (the branch is chosen on that screen; it is not `main`).
+2. **Create new, adopt nothing.** If Render asks whether to use or associate
+   existing resources, choose to create new ones. The plan it shows must list
+   exactly one web service, `sanctuary-voice-next`, with one disk, and no change
+   to any existing service. If it lists anything else, stop and do not apply.
+3. **Fill in the keys** it asks for: `GOOGLE_API_KEY`, `LIVEKIT_URL`,
+   `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `RESEND_API_KEY`. Leave
+   `ANDROID_APK_URL` and `ANDROID_APP_FINGERPRINTS` blank for now. A blank value
+   only switches that feature off; it can be filled in later under the service's
+   Environment.
+4. **Apply** and wait for the first deploy to finish.
+5. **Check it is up.** Open `https://<service>.onrender.com/health` (Render shows
+   the address on the service page). It must answer
+   `"status":"ok","db":"ok"` and, under `features`, `true` for `liveAudio`,
+   `email` and `engine`. A `false` there means that key is missing.
+6. **Point the test address at it.** The Blueprint already asks for the custom
+   domain `next.sanctuaryvoice.com`. At your DNS provider add a CNAME record:
+   name `next`, target `<service>.onrender.com`. Render verifies it and issues
+   the certificate; the service's Custom Domains section shows when it is ready.
+7. **Create the church straight away.** Open
+   `https://next.sanctuaryvoice.com/team`. On a new installation the first
+   visitor creates the church and its owner account, so do this before sharing
+   the address with anyone. Then add a passkey under Settings.
+8. **Set it up.** Add the event languages, check the microphone on the start
+   screen, invite the rest of the team (they get an email), and open the
+   church's address `https://next.sanctuaryvoice.com/<church>` on a phone.
+9. **Run the test plan** in `TEST-PLAN.md` at least once on a weekday, then at a
+   real service, before Part B.
+
+Sign-in with a passkey works only on the `sanctuaryvoice.com` addresses, not on
+the `onrender.com` address: passkeys are tied to the domain.
+
+Do not print the QR sheet from the test address: it carries the address it was
+made on. Print it after Part B.
+
+### More churches
+
+The first church is made in step 7. Each further church is added from the
+service's Shell tab:
+
+```bash
+npm run add-church -- --name "Biserica Betel" --email owner@example.org --slug betel
+```
+
+It prints an invitation link for that church's owner, valid 7 days. Send it to
+them yourself; no email is sent.
+
+## Part B — replacing production
+
+Production keeps its service and its domain; only what it runs changes. Do this
+on a weekday, never near a service.
+
+**Before you change anything, write down** the production service's current
+branch, build command, start command and health check path. That is the way
+back.
+
+1. **Take a copy of the test data** (only if the church, team and settings made
+   on the test address should carry over). In the test service's Shell:
+
+   ```bash
+   npm run backup -- /var/data/handover.db
+   ```
+
+   Download `handover.db` from the test service's disk and keep it. Render
+   documents copying files from and to a disk over SSH (`scp`); that page could
+   not be read here, so follow Render's current instructions for it.
+
+   Starting fresh instead is also fine: skip this step and step 6, and repeat
+   Part A steps 7–8 on production. Passkeys and invitations then have to be made
+   again.
+2. **Add a disk** to the production service: mount path `/var/data`, 1 GB. From
+   then on each deploy of that service stops the old instance before starting
+   the new one (a pause of roughly a minute), and the service runs as a single
+   instance.
+3. **Set the environment** of the production service to the same variables as
+   the test service (`.env.example` explains each), with one difference:
+   `PUBLIC_BASE_URL` is the production address, `https://…`, without a trailing
+   slash. Include `NODE_VERSION`, `NODE_ENV=production`,
+   `DATABASE_PATH=/var/data/sanctuary.db`, `RP_ID=sanctuaryvoice.com` and a new
+   `COOKIE_SECRET`. Variables of the old app can stay; this app ignores names it
+   does not know. Check the ones with the same name (for example a LiveKit or
+   Gemini key) hold the values you mean.
+4. **Change the commands** in the production service's settings: build command
+   `npm ci --include=dev && npm run build:client`, start command `npm start`,
+   health check path `/health`.
+5. **Turn auto-deploy off** for production. Then a push to `next` never restarts
+   production by surprise; you deploy by hand when no service is running.
+6. **Put the data in place** (only if you did step 1): copy `handover.db` to the
+   production disk as `/var/data/sanctuary.db` before the first start of the new
+   app, with the production service suspended or not yet switched.
+7. **Switch the branch** of the production service to `next` and deploy.
+8. **Check**: `https://<production address>/health` answers `ok` with all three
+   features `true`; sign in at `/team`; open the church's address on a phone;
+   run the "before" part of `TEST-PLAN.md`.
+9. **Afterwards**:
+   - Print the QR sheet from production (Team → the start screen).
+   - Worship app: its connection to Sanctuary Voice must point at the production
+     address. Pair again if you started fresh.
+   - Android app: set the repository variable `SV_APP_URL` to the production
+     address and build again (same signing key, so it installs as an update);
+     set `ANDROID_APP_FINGERPRINTS` and `ANDROID_APK_URL` on production.
+   - Suspend the test service `sanctuary-voice-next` once production has carried
+     a real service. Its disk keeps its data while suspended.
+
+### Going back
+
+Switch the production service's branch back to what you wrote down, restore the
+old build command, start command and health check path, and deploy. The disk and
+the new variables can stay; the old app does not use them.
+
+### Things to know
+
+- If production is itself managed by a Blueprint from another branch, that
+  Blueprint may put the old settings back on its next sync. Check the service's
+  page for a Blueprint label before Part B, and if there is one, change the
+  settings there as well or turn its sync off.
+- The service's region cannot be changed. `render.yaml` asks for Frankfurt for
+  the new test service; production stays where it is.
+- A deploy closes every open connection. Phones and the operator screen
+  reconnect by themselves, but a running translation is stopped and must be
+  started again. Never deploy during a service (`OPERATIONS.md`).
+
+## The Android app
+
+The app is built by GitHub, not by Render (`.github/workflows/android-apk.yml`).
+
+1. Make a signing key once, on your own computer, and keep it safe; the same key
+   must sign every later version:
+
+   ```bash
+   keytool -genkeypair -v -keystore sanctuary-voice.jks -alias sanctuary-voice -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. In the repository's Settings → Secrets and variables → Actions add the four
+   secrets `ANDROID_KEYSTORE_BASE64` (the output of
+   `base64 -w0 sanctuary-voice.jks`), `ANDROID_KEYSTORE_PASSWORD`,
+   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+3. Start a build by pushing a tag: `git tag app-v1 && git push origin app-v1`.
+   (The "Run workflow" button appears only once the workflow file is on the
+   repository's default branch.)
+4. From the finished run download the artifact `sanctuary-voice-android` and
+   copy the certificate fingerprint from the run's summary.
+5. Host the APK at an https address of your choice and set `ANDROID_APK_URL` and
+   `ANDROID_APP_FINGERPRINTS` on the service.
+
+What Google currently requires of apps installed outside its store is in
+`PROGRESS.md` (stage 7).

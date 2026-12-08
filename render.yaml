@@ -1,0 +1,82 @@
+# Render Blueprint for Sanctuary Voice (`next`).
+#
+# It describes ONE NEW web service, `sanctuary-voice-next`, built from the
+# `next` branch, with its own persistent disk. It names no existing service.
+# When Render asks whether to use existing resources, choose to create new ones
+# (do not adopt or associate): the services that run production today must stay
+# exactly as they are. The steps are in docs/DEPLOY.md.
+#
+# Not validated here (render.com is not reachable from the build session).
+# Before the first sync, run:  render blueprints validate render.yaml
+
+services:
+  - type: web
+    name: sanctuary-voice-next
+    runtime: node
+    # Closest region to the congregation. It cannot be changed afterwards.
+    region: frankfurt
+    # 1 CPU, 2 GB. The process decodes and encodes audio for every language, so
+    # the smallest plan is not assumed to be enough; lower it only after a real
+    # service has been measured. A disk needs a paid plan in any case.
+    plan: standard
+    branch: next
+    # A push to `next` deploys. Because of the disk, a deploy stops the running
+    # instance first: never push during a service (docs/OPERATIONS.md).
+    autoDeployTrigger: commit
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - android/**
+        - .github/**
+        - "*.md"
+    # Dev dependencies are needed to build the web client (NODE_ENV=production
+    # would otherwise skip them).
+    buildCommand: npm ci --include=dev && npm run build:client
+    # Node runs the TypeScript sources directly; there is no server build.
+    startCommand: npm start
+    healthCheckPath: /health
+    numInstances: 1
+    domains:
+      - next.sanctuaryvoice.com
+    disk:
+      name: sanctuary-voice-next-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      # Pin Node: package.json says ">=24", which Render would resolve to the
+      # newest release.
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/sanctuary.db
+      - key: PUBLIC_BASE_URL
+        value: https://next.sanctuaryvoice.com
+      - key: RP_ID
+        value: sanctuaryvoice.com
+      - key: COOKIE_SECRET
+        generateValue: true
+      - key: LOG_LEVEL
+        value: info
+      - key: EMAIL_FROM
+        value: Sanctuary Voice <no-reply@sanctuaryvoice.com>
+      - key: ANDROID_APP_ID
+        value: com.sanctuaryvoice.app
+      # Secrets and values only the owner has. Render asks for them once, when
+      # the Blueprint is first applied. Any left blank can be filled in later
+      # under the service's Environment; that feature is simply off until then.
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ANDROID_APK_URL
+        sync: false
+      - key: ANDROID_APP_FINGERPRINTS
+        sync: false
