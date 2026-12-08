@@ -1,28 +1,52 @@
 # Sanctuary Voice — `next`
 
-Clean-slate rewrite of Sanctuary Voice: live interpretation of church services
-(speech in → translated speech and text out) for phones and the main screen.
+Live translation of a church service. The speaker's voice goes in once; each
+person hears it in their own language on their phone, and can read it. Listeners
+need no account and no app: they scan the church's QR code.
 
-This branch has **no shared history** with `main`. It is built from scratch in
-TypeScript on the current Node LTS (Node 24) and will **later replace `main` by
-switching the Render service's branch to `next`**, so the public domain never
-changes. Nothing here is deployed yet.
+This branch is a clean rewrite with no shared history with `main`. It runs as
+one web service and is meant to replace production by switching the production
+service's branch to `next`, so the public address does not change.
+**It is not deployed yet.**
+
+## Where to read
+
+| | |
+| --- | --- |
+| `docs/SPEC.md` | The brief the app was built to, verbatim |
+| `docs/PROGRESS.md` | What is done, with commits, and what has not been verified for real |
+| `docs/ARCHITECTURE.md` | The pieces, and the path of sound and text |
+| `docs/DEPLOY.md` | The test address step by step, then replacing production |
+| `docs/OPERATIONS.md` | What to do when something fails during a service |
+| `docs/TEST-PLAN.md` | Before, during and after a real service |
+| `docs/COSTS.md` | What a service costs, from the providers' current prices |
+| `docs/PRIVACY.md` | What is handled, where it goes, how long it stays |
+| `docs/BRIDGE.md` | The connection to the worship app |
+| `docs/ENGINE-TEST.md` | How the translation engine was chosen |
 
 ## Requirements
 
-- Node 24 (current LTS). Types are stripped by Node itself; there is no build step.
-- API keys are read from the environment only (see `.env.example`). They are
-  never committed, and neither are recordings of a service.
+- Node 24. Node runs the TypeScript sources directly; only the web client is
+  built.
+- Keys are read from the environment only (`.env.example` explains every
+  variable). They are never committed, and neither are recordings of a service.
 
 ## Commands
 
 ```bash
 npm install
-npm run check        # typecheck + lint + tests
-npm run typecheck
-npm run lint
-npm test
+npm run check          # typecheck + lint + tests; must pass before every commit
+npm run dev:server     # the server, restarting on change (port 8080)
+npm run dev:client     # the web client with hot reload
+npm run build:client   # the production web client into client/dist
+npm start              # the server as it runs in production
+npm run add-church -- --name "…" --email owner@…   # another church
+npm run backup -- <file>                            # copy the database
+npm run android:sync   # prepare the Android project (needs Node 24)
 ```
+
+Without keys the server still starts: the team screens work, and each missing
+feature (live audio, translation, email) says so when it is used.
 
 ## Engine test
 

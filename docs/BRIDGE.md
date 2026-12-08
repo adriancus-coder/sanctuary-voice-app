@@ -1,0 +1,110 @@
+# The worship-app bridge
+
+The church's worship app (`adriancus-coder/worship-app`) shows lyrics on the
+main screen. Through the bridge it tells Sanctuary Voice which song section is
+being sung, and receives the live translation as text for its own translation
+screens. This page describes the Sanctuary Voice side. The worship app's side is
+described in that repository's `docs/BRIDGE.md` (branch `dev`), which this side
+was written against.
+
+## What it does
+
+- **Songs to listeners.** The worship app sends the setlist's sections ahead of
+  time and then says which section is on screen. Listeners see that section in
+  their language (the song screen) and, unless they turned it off, hear it read
+  once. Nothing is produced for the language the song is sung in.
+- **Speech text to the worship app.** While the service runs, the translated
+  text of the speech goes to the worship app, per language, as partial and final
+  lines.
+
+## Connecting, for the team
+
+1. In Sanctuary Voice: Team → Settings → **Worship app** → **Show a pairing
+   code** (owner only). The code is 6–8 characters, valid for 10 minutes, and
+   works once.
+2. In the worship app: enter the code where it asks for the Sanctuary Voice
+   connection. The two are now paired; this is done once per church.
+3. On a service day the connection is started from the worship app, without a
+   code: it picks the church's service from the list Sanctuary Voice gives it.
+   Without pairing, **Show a code for one event** gives a code for the worship
+   app's "Connect with a code".
+4. The **Songs** card on the operator screen shows whether the worship app is
+   connected, the song on screen and how many lyrics are translated.
+
+A connection is valid for 12 hours, so it is made again for each service day.
+**Unpair** ends the pairing and closes its connections; **Disconnect** closes
+one open connection.
+
+**Send the translation to the worship app's screens** (Songs → Connection
+settings) decides whether speech text is sent. While it is on and the worship
+app is connected, every event language is translated even with no listeners,
+which costs engine time. With it off, the worship app still drives the songs
+but receives no speech text.
+
+## The wire
+
+Server to server, called by the worship app's server. Answers are
+`{ ok: true, … }` or `{ ok: false, error: '<code>' }`.
+
+| Call | Authorisation | Purpose |
+| --- | --- | --- |
+| `POST /api/bridge/pair` `{ code, churchName }` | the pairing code | Returns a pairing token and the church's id and name |
+| `GET /api/bridge/events` | pairing token | The church's single live service (`live` while it runs) |
+| `POST /api/bridge/connect` `{ svEventId, worshipEventName }` | pairing token | Returns a bridge token for today's connection |
+| `POST /api/bridge/exchange` `{ code }` | a typed connection code | Same result as connect |
+| `GET /api/bridge/status` | bridge token | Whether the connection is still valid |
+| `POST /api/bridge/revoke` | bridge token | Ends this connection |
+| `POST /api/bridge/unpair` | pairing token | Ends the pairing |
+
+Live events use Socket.IO, namespace `/bridge`, with the bridge token in the
+handshake:
+
+| Direction | Event | Content |
+| --- | --- | --- |
+| worship app → here | `setlist.sections` | Every section: `hash`, `text`, `title`, `label` (up to 600) |
+| worship app → here | `song.current` | The section on screen, its language, and optionally the next section's label and hash |
+| worship app → here | `song.clear` | No song on screen |
+| here → worship app | `bridge.ready` | The event id and the target languages |
+| here → worship app | `translation.partial` | A line in progress: `{ entryId, partial: true, translations: { lang: text } }` |
+| here → worship app | `translation.final` | A finished line: `{ id, translations: { lang: text } }` |
+
+Listeners' phones fetch a prepared song voice from
+`GET /api/churches/:slug/songs/:hash/:lang`.
+
+## How songs are prepared
+
+- Each section is translated as text once per language and remembered by its
+  hash, so a repeated chorus costs nothing more.
+- Voice is prepared ahead: the first section of each song, then one step ahead
+  of what is on screen, and only for languages someone is listening to.
+- The setlist does not say which language a song is in. It is learned from the
+  first `song.current` and remembered while the server runs.
+- Song titles stay as written; section labels ("Verse 1", "Chorus") are
+  translated.
+- Translations and voices are held in memory only (voices within 48 MB) and are
+  dropped when the service stops; lyrics when the worship app disconnects.
+
+## What is stored
+
+Only SHA-256 hashes of pairing codes, pairing tokens and bridge tokens, with the
+church they belong to. The values themselves are held by the worship app.
+Guessing a code is limited by a strict rate limit on the two calls that accept
+one.
+
+## When it does not work
+
+| What you see | Likely cause | What to do |
+| --- | --- | --- |
+| The worship app rejects the pairing code | The code is older than 10 minutes or was already used | Make a new code |
+| The Songs card says not connected on a service day | Yesterday's connection has expired (12 hours) | Connect the event again from the worship app |
+| Songs appear but nothing is read aloud | The listener turned song voice off, or the voice was not ready in time | The text is still shown; the next section is prepared ahead |
+| Listeners in one language see no song | The song is in that language | Expected |
+| The worship app shows no speech text | Sending the translation is switched off, or the service is not started | Switch it on under Songs → Connection settings; start the translation |
+| After moving to another address | The worship app still points at the old address | Change the address in the worship app and pair again |
+
+## What has been tried
+
+The worship app's own client code (unmodified, from its `dev` branch) was run
+here against a local server: pair, events, connect, status, the socket, songs,
+speech text, revoke and unpair. A deployed worship app talking to a deployed
+Sanctuary Voice over https has not been tried.
