@@ -18,7 +18,8 @@
     "start": "node src/server/index.ts",
     "engine-test": "node src/engine-test/cli.ts",
     "android:sync": "node src/android/sync.ts",
-    "add-church": "node src/server/cli/add-church.ts"
+    "add-church": "node src/server/cli/add-church.ts",
+    "backup": "node src/server/cli/backup.ts"
   },
   "devDependencies": {
     "@capacitor/android": "^9.1.1",
