@@ -11,7 +11,8 @@ genesis** below is the authoritative definition of the full Sanctuary Voice
 rewrite (the eight app-build stages) and the **listener-interface-language
 addition**; it was pasted by the user into the app-build session and is recorded
 here verbatim from that session's own transcript — not read from `main` / `dev`.
-Prompts 1–3 are the earlier engine-test / drift prompts. Read all three of this
+Prompts 1–3 are the earlier engine-test / drift prompts. **Prompt 4** is the
+headphones addition and its correction. Read all three of this
 file, `CLAUDE.md` and `docs/PROGRESS.md` at the start of every stage.
 
 ---
@@ -357,6 +358,65 @@ fully satisfied (tracked in `docs/PROGRESS.md`).
 >    before every commit; never commit secrets.
 > 4. Commit these three files with marker NEXT-SPEC and push. Then carry on.
 > 5. From now on, re-read docs/SPEC.md at the start of each stage.
+
+---
+
+## Prompt 4 — ADDITION: headphones, and its CORRECTION, verbatim
+
+Received together on 8 December 2026, after stages 1–8 were reported, in a
+message that repeated Prompt 3 and then gave the addition and, directly after
+it, a correction. Both are recorded word for word. **Where they differ, the
+correction wins.**
+
+```text
+ADDITION — HEADPHONES (add it to docs/SPEC.md and build it in the stages it belongs to)
+Goal: translated audio must not play out loud in the room from a phone's speaker.
+- Android app (stage 7): detect the audio output route natively. Do not start audio
+  unless wired or Bluetooth headphones are connected; show "Conectează căștile ca să
+  asculți" instead. If the headphones are disconnected while listening, stop the audio
+  at once and show the same message; resume by itself when they are connected again.
+  Report the state to the operator. The same rule must be ready for the later iOS app.
+- Web / PWA (stage 4): browsers cannot report this reliably. Before the first start show
+  a step "Pune-ți căștile" with one button "Am căștile puse"; remember it for the
+  service. Start at low volume and raise it over about 3 seconds. Where a browser does
+  expose the output device without asking for extra permissions, use it; never block a
+  listener when the state cannot be known, and never ask for microphone permission for
+  this.
+- Operator panel (stage 5): a listener's state includes "fără căști" when known, and
+  "căști neconfirmate" when the device cannot tell.
+- Line-out pages are exempt: they are meant to play into a mixer or transmitter.
+- Church setting, on by default: "Cere căști pentru ascultare". All strings in every
+  listener language.
+```
+
+```text
+CORRECTION to the HEADPHONES addition (update docs/SPEC.md accordingly)
+The headphones rule applies ONLY to the installed app (Android now, iOS later).
+In the browser / PWA do nothing about headphones: no "Pune-ți căștile" step, no
+"Am căștile puse" button, no volume ramp, no output-device detection. The browser
+listener flow stays exactly as in the original spec.
+In the operator panel show "fără căști" only for listeners using the installed app;
+browser listeners get no headphone state at all.
+Everything else in the addition stands: the app does not start audio without wired or
+Bluetooth headphones, stops at once when they are disconnected, resumes when they are
+back, line-out is exempt, and the church setting "Cere căști pentru ascultare" is on by
+default.
+```
+
+### What is in force (a reading aid, not the user's words)
+
+- **Installed app only** (Android now, the same rule ready for iOS): no audio
+  unless wired or Bluetooth headphones are connected; "Conectează căștile ca să
+  asculți" is shown instead; audio stops at once when they are disconnected and
+  resumes by itself when they are back; the state is reported to the operator.
+- **Browser and PWA**: nothing about headphones. The web / PWA bullet of the
+  addition is withdrawn in full, and with it "căști neconfirmate".
+- **Operator panel**: "fără căști" only for listeners using the installed app;
+  browser listeners carry no headphone state.
+- **Line-out** pages are exempt.
+- **Church setting** "Cere căști pentru ascultare", on by default.
+- The strings exist in every listener language (ro, nb, en, ru) and, for the
+  team, in ro, en, nb.
 
 ---
 
