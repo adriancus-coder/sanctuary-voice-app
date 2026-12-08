@@ -108,6 +108,7 @@ export interface QrView {
 export interface ChurchSettings {
   readonly voiceName: string | null;
   readonly listenerLimit: number | null;
+  readonly requireHeadphones: boolean;
 }
 /** The connection to the worship app, as the team sees it. Tokens never reach the browser. */
 export interface BridgeView {
@@ -197,6 +198,7 @@ export const api = {
   setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
   settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
+  setRequireHeadphones: (requireHeadphones: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { requireHeadphones }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
 
   signals: () => call<SignalsView>('GET', '/api/live/signals'),

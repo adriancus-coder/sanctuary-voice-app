@@ -322,6 +322,17 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 9,
+    name: 'require_headphones',
+    up: (db) => {
+      db.exec(`
+        -- "Cere căști pentru ascultare": the installed app plays translated
+        -- sound only with headphones connected. On unless the church turns it off.
+        ALTER TABLE church_settings ADD COLUMN require_headphones INTEGER NOT NULL DEFAULT 1;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

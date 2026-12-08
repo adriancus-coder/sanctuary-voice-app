@@ -4,8 +4,10 @@
  * the worship app, the person's own sign-in, and the way to the team page.
  */
 import type { JSX } from 'preact';
-import { Button, Card } from '../ui/index.ts';
-import type { Account } from './api.ts';
+import { useEffect, useState } from 'preact/hooks';
+import { Button, Card, Switch } from '../ui/index.ts';
+import { api, type Account } from './api.ts';
+import { errorText } from './TeamApp.tsx';
 import { LanguageSwitch } from './TeamApp.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
@@ -30,6 +32,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
           {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
         </div>
       </header>
+      <ListeningSettings account={account} />
       <LineOutLinks account={account} />
       <WorshipSettings account={account} />
       <YourSignIn />
@@ -42,5 +45,60 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </Card>
     </main>
+  );
+}
+
+/**
+ * "Cere căști pentru ascultare". On unless the church turns it off. Only the
+ * installed app can tell whether headphones are connected, so the hint says
+ * plainly where the rule applies.
+ */
+function ListeningSettings({ account }: { account: Account }): JSX.Element {
+  const [required, setRequired] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const owner = account.role === 'owner';
+
+  useEffect(() => {
+    api
+      .settings()
+      .then((r) => {
+        setRequired(r.settings.requireHeadphones);
+      })
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      });
+  }, []);
+
+  function change(next: boolean): void {
+    const before = required;
+    setRequired(next);
+    setError(null);
+    api
+      .setRequireHeadphones(next)
+      .then((r) => {
+        setRequired(r.settings.requireHeadphones);
+      })
+      .catch((err: unknown) => {
+        setRequired(before);
+        setError(errorText(err));
+      });
+  }
+
+  return (
+    <Card title={t('settings.listening')} id="listening">
+      <Switch
+        label={t('settings.requireHeadphones')}
+        hint={t('settings.requireHeadphonesHint')}
+        checked={required ?? true}
+        disabled={!owner || required === null}
+        onChange={change}
+      />
+      {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
+      {error !== null ? (
+        <p class="tm-error tm-gap-top" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Card>
   );
 }

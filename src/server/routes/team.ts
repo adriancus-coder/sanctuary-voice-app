@@ -180,6 +180,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       z.object({
         voiceName: z.string().min(1).max(60).nullable().optional(),
         listenerLimit: z.number().int().positive().max(100_000).nullable().optional(),
+        requireHeadphones: z.boolean().optional(),
       }),
       request.body,
     );

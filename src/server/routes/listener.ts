@@ -41,6 +41,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       interfaceLocales,
       // Where the Android app can be downloaded, when the team has published one.
       androidApkUrl: ctx.config.android.apkUrl,
+      // "Cere căști pentru ascultare": acted on by the installed app only.
+      requireHeadphones: ctx.churchSettings.get(church.id).requireHeadphones,
     });
   });
 

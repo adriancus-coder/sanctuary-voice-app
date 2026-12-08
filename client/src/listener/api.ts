@@ -15,6 +15,8 @@ export interface ChurchInfo {
   readonly interfaceLocales: readonly string[];
   /** Where the Android app can be downloaded, when the team has published one. */
   readonly androidApkUrl?: string | null;
+  /** The church asks for headphones; only the installed app can act on it. */
+  readonly requireHeadphones?: boolean;
 }
 export interface Bundle {
   readonly lang: string;

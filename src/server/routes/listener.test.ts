@@ -155,4 +155,28 @@ describe('church settings', () => {
     assert.equal(body.settings.listenerLimit, 150);
     await t.app.close();
   });
+
+  it('asks for headphones by default, tells the listener page, and the owner can turn it off', async () => {
+    const t = await freshApp();
+    const jar = await owner(t);
+    const slug = t.ctx.churches.list()[0]?.slug ?? '';
+    const info = async (): Promise<boolean | undefined> => (await t.app.inject({ method: 'GET', url: `/api/churches/${slug}` })).json<{ requireHeadphones?: boolean }>().requireHeadphones;
+
+    const first = await inj(t.app, jar, 'GET', '/api/team/settings');
+    assert.equal(first.json<{ settings: { requireHeadphones: boolean } }>().settings.requireHeadphones, true);
+    assert.equal(await info(), true);
+
+    const off = await inj(t.app, jar, 'PATCH', '/api/team/settings', { requireHeadphones: false });
+    assert.equal(off.json<{ settings: { requireHeadphones: boolean } }>().settings.requireHeadphones, false);
+    assert.equal(await info(), false);
+
+    // Another setting leaves it as it was; a line-out key made later does too.
+    await inj(t.app, jar, 'PATCH', '/api/team/settings', { listenerLimit: 40 });
+    t.ctx.churchSettings.resetLineOutKey(t.ctx.churches.list()[0]?.id ?? '');
+    assert.equal(await info(), false);
+
+    const bad = await inj(t.app, jar, 'PATCH', '/api/team/settings', { requireHeadphones: 'yes' });
+    assert.equal(bad.statusCode, 400);
+    await t.app.close();
+  });
 });
