@@ -16,9 +16,13 @@
     "dev:client": "vite",
     "build:client": "vite build",
     "start": "node src/server/index.ts",
-    "engine-test": "node src/engine-test/cli.ts"
+    "engine-test": "node src/engine-test/cli.ts",
+    "android:sync": "node src/android/sync.ts"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
     "@eslint/js": "^10.0.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/better-sqlite3": "^7.6.13",

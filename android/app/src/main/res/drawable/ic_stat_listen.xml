@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar mark shown while the translation plays: the same five bars, in white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="1.5"
+        android:scaleY="1.5">
+        <path android:fillColor="#FFFFFF" android:pathData="M118,234a18,18 0 0 1 36,0v44a18,18 0 0 1 -36,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M178,184a18,18 0 0 1 36,0v144a18,18 0 0 1 -36,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M238,144a18,18 0 0 1 36,0v224a18,18 0 0 1 -36,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M298,204a18,18 0 0 1 36,0v104a18,18 0 0 1 -36,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M358,244a18,18 0 0 1 36,0v24a18,18 0 0 1 -36,0z" />
+    </group>
+</vector>

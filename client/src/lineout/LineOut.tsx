@@ -14,6 +14,7 @@ import { fetchChurch, type ChurchInfo, type ListenGrant } from '../listener/api.
 import { ListenerAudio, requestWakeLock, type AudioLink } from '../listener/audio.ts';
 import { RealtimeClient, type ServiceSnapshot } from '../listener/realtime.ts';
 import { languageInTeamLang, loadTeamStrings, stringsReady, t } from '../team/i18n.ts';
+import { keepSoundAlive, letSoundRest } from '../native.ts';
 
 type Problem = 'bad-link' | 'no-audio' | 'no-church';
 const RETRY_MS = 4000;
@@ -236,6 +237,13 @@ function Output({ place, language, onProblem, onChangeLanguage }: OutputProps): 
       clearInterval(timer);
     };
   }, [on, channel, link]);
+
+  // In the Android app the output keeps sounding with the screen off.
+  useEffect(() => {
+    if (!on) return undefined;
+    void keepSoundAlive('', t('out.title'));
+    return () => void letSoundRest();
+  }, [on]);
 
   // Keep the screen on while the sound is on; the lock is lost when the page is hidden, so take it again.
   useEffect(() => {

@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  Shown by the Android app when the site cannot be reached. It is bundled in the
+  app, so it must stand alone: no scripts or styles from the server. It says so
+  in the phone's language (English when that is not one of the four) and opens
+  the site again as soon as the network returns.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#15193A" />
+    <title>Sanctuary Voice</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        padding: 24px;
+        box-sizing: border-box;
+        background: #15193a;
+        color: #ffffff;
+        font: 18px/1.4 system-ui, sans-serif;
+        text-align: center;
+      }
+      p {
+        margin: 0;
+        max-width: 28rem;
+        color: #a9afd6;
+      }
+      button {
+        min-height: 48px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 18px;
+        background: #f5b83d;
+        color: #15193a;
+        font: 600 18px/1 system-ui, sans-serif;
+      }
+      button:focus-visible {
+        outline: 3px solid #ffffff;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="line">No internet connection. It tries again by itself.</p>
+    <button id="retry" type="button">Try again</button>
+    <script>
+      (function () {
+        var lines = {
+          ro: ['Nu există conexiune la internet. Se încearcă din nou, singur.', 'Încearcă din nou'],
+          nb: ['Ingen internettforbindelse. Den prøver igjen av seg selv.', 'Prøv igjen'],
+          ru: ['Нет подключения к интернету. Попытка повторится сама.', 'Повторить'],
+        };
+        var lang = (navigator.language || 'en').toLowerCase().split('-')[0];
+        if (lang === 'no' || lang === 'nn') lang = 'nb';
+        var chosen = lines[lang];
+        if (chosen) {
+          document.documentElement.lang = lang;
+          document.getElementById('line').textContent = chosen[0];
+          document.getElementById('retry').textContent = chosen[1];
+        }
+        // The site the app opens. The app build writes the real address here; served
+        // from the site itself, the page's own origin is that address.
+        var home = '__SV_APP_URL__';
+        if (home.indexOf('__') === 0) home = location.origin + '/';
+        function again() {
+          // The start page takes the person back to the church this phone used last.
+          location.replace(home);
+        }
+        document.getElementById('retry').addEventListener('click', again);
+        window.addEventListener('online', again);
+        setInterval(function () {
+          if (navigator.onLine) again();
+        }, 8000);
+      })();
+    </script>
+  </body>
+</html>

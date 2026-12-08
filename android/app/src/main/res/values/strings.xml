@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sanctuary Voice</string>
+    <string name="title_activity_main">Sanctuary Voice</string>
+    <string name="package_name">com.sanctuaryvoice.app</string>
+    <string name="custom_url_scheme">com.sanctuaryvoice.app</string>
+    <!-- The notice Android shows while the translation plays with the screen off. -->
+    <string name="playback_channel">Translation playing</string>
+    <string name="playback_text">The translation is playing</string>
+</resources>

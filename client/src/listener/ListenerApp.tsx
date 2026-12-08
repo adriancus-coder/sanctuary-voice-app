@@ -12,7 +12,8 @@ import { startupLine } from './startup-lines.ts';
 import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
-import { bundle as bundleSignal } from './i18n.ts';
+import { bundle as bundleSignal, t } from './i18n.ts';
+import { keepSoundAlive, letSoundRest } from '../native.ts';
 import * as S from './state.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
 
@@ -286,12 +287,15 @@ export function ListenerApp(): JSX.Element {
     if (!a) return;
     if (a.wantsPlaying) {
       a.pause();
+      void letSoundRest();
     } else {
       await startAudio(a);
     }
   }
 
   async function startAudio(a: ListenerAudio): Promise<void> {
+    // In the Android app: asked on this tap, so the sound goes on with the screen locked.
+    void keepSoundAlive(S.church.value?.church.name ?? '', t('listen.heading.on'));
     await a.play();
     releaseWakeLock.current ??= await requestWakeLock();
   }
@@ -299,6 +303,7 @@ export function ListenerApp(): JSX.Element {
   function changeLanguage(): void {
     realtime.current?.close();
     audio.current?.close();
+    void letSoundRest();
     realtime.current = null;
     audio.current = null;
     S.playing.value = false;
@@ -345,6 +350,7 @@ export function ListenerApp(): JSX.Element {
   function teardown(): void {
     realtime.current?.close();
     audio.current?.close();
+    void letSoundRest();
     releaseWakeLock.current?.();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
     if (retryTimer.current !== null) clearTimeout(retryTimer.current);
