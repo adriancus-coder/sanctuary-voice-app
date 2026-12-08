@@ -35,6 +35,9 @@ export interface ListenerHealth {
   readonly lowBandwidth: boolean;
   readonly device: string | null;
   readonly app: string | null;
+  /** Only from the installed app; null for a browser. */
+  readonly headphones: boolean | null;
+  readonly heldForHeadphones: boolean;
 }
 export interface Delivery {
   readonly transitMs: number;

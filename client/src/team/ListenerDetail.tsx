@@ -12,12 +12,14 @@ import { DelayChart } from './DelayChart.tsx';
 import { errorText } from './TeamApp.tsx';
 import { t, tCount, secondsText, timeText, dateText, dateTimeText, languageInTeamLang } from './i18n.ts';
 
-export type Cause = 'away' | 'weak' | 'notStarted' | 'stalled' | 'receiving' | 'unknown';
+export type Cause = 'noHeadphones' | 'away' | 'weak' | 'notStarted' | 'stalled' | 'receiving' | 'unknown';
 
 /** The most likely reason a listener hears nothing, from what their phone reported. */
 export function causeOf(listener: ListenerInfo): Cause {
   if (listener.diag === null) return 'unknown';
   const h = listener.health;
+  // The installed app keeps the sound off without headphones: nothing else explains it better.
+  if (h.heldForHeadphones) return 'noHeadphones';
   if (h.status === 'away') return 'away';
   if (h.weak) return 'weak';
   if (h.audioOk === false) return 'stalled';
@@ -28,7 +30,7 @@ export function causeOf(listener: ListenerInfo): Cause {
 
 /** Flagged by the person themselves, or visibly not getting sound. */
 export function hasProblem(listener: ListenerInfo): boolean {
-  return listener.problem || listener.health.weak || listener.health.audioOk === false;
+  return listener.problem || listener.health.weak || listener.health.audioOk === false || listener.health.heldForHeadphones;
 }
 
 function seconds(ms: number | null): string {

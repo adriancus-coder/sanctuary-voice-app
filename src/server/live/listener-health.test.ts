@@ -4,7 +4,7 @@ import { deriveHealth, describeDevice } from './listener-health.ts';
 
 describe('deriveHealth', () => {
   it('is "opened" with nothing known before the phone reports', () => {
-    assert.deepEqual(deriveHealth(null), { status: 'opened', weak: false, audioOk: null, lowBandwidth: false, device: null, app: null });
+    assert.deepEqual(deriveHealth(null), { status: 'opened', weak: false, audioOk: null, lowBandwidth: false, device: null, app: null, headphones: null, heldForHeadphones: false });
   });
 
   it('names what the person is doing', () => {
@@ -29,6 +29,25 @@ describe('deriveHealth', () => {
     assert.equal(h.lowBandwidth, true);
     assert.equal(h.device, 'Android 14 · Chrome 131');
     assert.equal(h.app, 'web 0.0.1');
+  });
+
+  it('knows about headphones only from the installed app', () => {
+    const none = deriveHealth({ app: 'app 1.0.0', headphones: false, heldForHeadphones: true });
+    assert.equal(none.headphones, false);
+    assert.equal(none.heldForHeadphones, true);
+    const waiting = deriveHealth({ app: 'app 1.0.0', headphones: false, heldForHeadphones: false });
+    assert.equal(waiting.headphones, false);
+    assert.equal(waiting.heldForHeadphones, false);
+    const wearing = deriveHealth({ app: 'app 1.0.0', headphones: true, heldForHeadphones: true });
+    assert.equal(wearing.headphones, true);
+    assert.equal(wearing.heldForHeadphones, false);
+    // The app could not tell: no state.
+    assert.equal(deriveHealth({ app: 'app 1.0.0' }).headphones, null);
+    // A browser has no headphone state at all, whatever it sends.
+    const browser = deriveHealth({ app: 'web 1.0.0', headphones: false, heldForHeadphones: true });
+    assert.equal(browser.headphones, null);
+    assert.equal(browser.heldForHeadphones, false);
+    assert.equal(deriveHealth({ headphones: false }).headphones, null);
   });
 });
 

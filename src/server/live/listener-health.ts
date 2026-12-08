@@ -18,9 +18,16 @@ export interface ListenerHealth {
   readonly device: string | null;
   /** The app's own version, when the phone reports one. */
   readonly app: string | null;
+  /**
+   * Whether headphones are connected. Only the installed app can tell; for a
+   * browser this is always null, and the team is shown nothing about it.
+   */
+  readonly headphones: boolean | null;
+  /** The person asked for sound and the app keeps it off for want of headphones. */
+  readonly heldForHeadphones: boolean;
 }
 
-const UNKNOWN: ListenerHealth = { status: 'opened', weak: false, audioOk: null, lowBandwidth: false, device: null, app: null };
+const UNKNOWN: ListenerHealth = { status: 'opened', weak: false, audioOk: null, lowBandwidth: false, device: null, app: null, headphones: null, heldForHeadphones: false };
 
 export function deriveHealth(diag: Record<string, unknown> | null): ListenerHealth {
   if (diag === null) return UNKNOWN;
@@ -35,6 +42,9 @@ export function deriveHealth(diag: Record<string, unknown> | null): ListenerHeal
   else status = 'opened';
   const ua = diag['ua'] ?? diag['userAgent'];
   const app = diag['app'];
+  // Taken only from the installed app ("app 1.2.0"); a browser's word on headphones is not used.
+  const inApp = typeof app === 'string' && app.startsWith('app ');
+  const headphones = inApp && typeof diag['headphones'] === 'boolean' ? diag['headphones'] : null;
   return {
     status,
     weak: diag['weak'] === true,
@@ -42,6 +52,8 @@ export function deriveHealth(diag: Record<string, unknown> | null): ListenerHeal
     lowBandwidth: diag['lowBandwidth'] === true,
     device: typeof ua === 'string' && ua.length > 0 ? describeDevice(ua) : null,
     app: typeof app === 'string' && app.length > 0 ? app.slice(0, 40) : null,
+    headphones,
+    heldForHeadphones: headphones === false && diag['heldForHeadphones'] === true,
   };
 }
 

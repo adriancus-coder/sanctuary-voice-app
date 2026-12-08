@@ -230,8 +230,12 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
 
 function statusNote(listener: ListenerInfo): string | null {
   const h = listener.health;
+  // Wanted sound, and the app holds it back: that is why they hear nothing.
+  if (h.heldForHeadphones) return t('status.noHeadphones');
   if (h.weak) return t('status.weak');
   if (h.audioOk === false) return t('status.audioStalled');
+  // Known only for the installed app; a browser listener never gets this note.
+  if (h.headphones === false) return t('status.noHeadphones');
   if (h.lowBandwidth) return t('status.lowBandwidth');
   if (h.audioOk === true) return t('status.audioOk');
   return null;
@@ -275,7 +279,7 @@ function ListenerRow({
         <td data-label={t('col.state')}>
           <div>
             <span class="tm-state">{t(STATUS_KEY[listener.health.status])}</span>
-            {note !== null ? <span class={['tm-state__note', listener.health.weak || listener.health.audioOk === false ? 'is-bad' : ''].filter(Boolean).join(' ')}>{note}</span> : null}
+            {note !== null ? <span class={['tm-state__note', listener.health.weak || listener.health.audioOk === false || listener.health.heldForHeadphones ? 'is-bad' : ''].filter(Boolean).join(' ')}>{note}</span> : null}
             {problem ? <span class="tm-state__cause">{t(`cause.${causeOf(listener)}`)}</span> : null}
           </div>
         </td>
