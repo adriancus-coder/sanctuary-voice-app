@@ -29,8 +29,43 @@
   flex-direction: column;
   gap: var(--sv-space-4);
 }
-.tm-auth__note {
-  margin-bottom: var(--sv-space-4);
+.tm-auth .tm-auth__note {
+  margin: 0 0 var(--sv-space-4);
+}
+/* "or with email and password": a quiet line between the two ways in. */
+.tm-auth__or {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  margin: var(--sv-space-4) 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.tm-auth__or::before,
+.tm-auth__or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--sv-border);
+}
+.tm-auth .tm-auth__aside {
+  display: flex;
+  width: fit-content;
+  margin: var(--sv-space-3) auto 0;
+}
+.tm-auth__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+}
+/* A link that is a button underneath (it changes the card, it does not navigate). */
+button.tm-link {
+  background: none;
+  border: 0;
+  padding-block: 0;
+  font: inherit;
+  font-weight: var(--sv-weight-medium);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* ---- Top bar: app name, interface language, sign out -------------------- */
@@ -1109,4 +1144,66 @@
 /* A link that looks like a button (opens the line-out page) carries no underline. */
 a.sv-btn {
   text-decoration: none;
+}
+
+/* ---- Team page and "your sign-in" --------------------------------------- */
+.tm-member__you {
+  font-weight: var(--sv-weight-regular);
+}
+.tm-member__actions {
+  flex: 1 1 100%;
+}
+.tm-invite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-4);
+}
+.tm-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.tm-choice__legend {
+  padding: 0;
+  margin-bottom: var(--sv-space-2);
+  font-weight: var(--sv-weight-medium);
+}
+.tm-choice__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sv-space-3);
+  min-height: 44px;
+  padding: var(--sv-space-3);
+  border: 1px solid var(--sv-border-strong);
+  border-radius: var(--sv-radius-sm);
+  cursor: pointer;
+}
+.tm-choice__item:has(input:checked) {
+  border-color: var(--sv-text);
+  background: var(--sv-bg);
+}
+.tm-choice__item input {
+  margin: 0.2em 0 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--sv-text);
+}
+.tm-choice__item > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+}
+.tm-choice__name {
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-inline__end {
+  align-self: flex-end;
+}
+.tm-set__section {
+  margin-top: var(--sv-space-5);
+  padding-top: var(--sv-space-4);
+  border-top: 1px solid var(--sv-border);
 }

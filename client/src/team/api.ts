@@ -6,12 +6,45 @@ import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
 
 export type { ServiceSnapshot, ListenerInfo };
 
+export type Role = 'owner' | 'operator';
 export interface Account {
   readonly id: string;
   readonly email: string;
   readonly displayName: string;
-  readonly role: 'owner' | 'operator';
+  readonly role: Role;
+  readonly hasPassword?: boolean;
+  readonly passkeyCount?: number;
   readonly church?: { readonly slug: string; readonly name: string } | null;
+}
+/** One of the signed-in person's passkeys. */
+export interface Passkey {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastUsedAt?: string | null;
+}
+/** Someone on the church's team, as the team page lists them. */
+export interface Member {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: Role;
+  readonly disabled: boolean;
+  readonly hasPassword: boolean;
+  readonly passkeyCount: number;
+  readonly isSelf: boolean;
+}
+export interface PendingInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly expiresAt: string;
+}
+/** What an invitation link shows before it is accepted. */
+export interface InvitationView {
+  readonly email: string;
+  readonly role: Role;
+  readonly churchName: string | null;
 }
 export interface AuthState {
   readonly needsFirstRun: boolean;
@@ -129,6 +162,31 @@ export const api = {
   signIn: (email: string, password: string) => call<{ account: Account }>('POST', '/api/auth/sign-in', { email, password }),
   firstRun: (input: { churchName: string; email: string; displayName: string; password: string }) => call<{ account: Account }>('POST', '/api/auth/first-run', input),
   signOut: () => call<{ ok: boolean }>('POST', '/api/auth/sign-out'),
+
+  passkeySignInOptions: () => call<PublicKeyCredentialRequestOptionsJSON>('POST', '/api/auth/passkeys/auth/options'),
+  passkeySignIn: (response: unknown) => call<{ account: Account }>('POST', '/api/auth/passkeys/auth', { response }),
+  passkeyOptions: () => call<PublicKeyCredentialCreationOptionsJSON>('POST', '/api/auth/passkeys/options'),
+  addPasskey: (response: unknown, name: string) => call<{ passkey: Passkey }>('POST', '/api/auth/passkeys', { response, name }),
+  passkeys: () => call<{ passkeys: Passkey[] }>('GET', '/api/auth/passkeys'),
+  renamePasskey: (id: string, name: string) => call<{ passkey: { id: string; name: string } }>('PATCH', `/api/auth/passkeys/${enc(id)}`, { name }),
+  removePasskey: (id: string) => call<{ ok: boolean }>('DELETE', `/api/auth/passkeys/${enc(id)}`),
+  me: () => call<{ account: Account }>('GET', '/api/auth/me'),
+  setPassword: (password: string, currentPassword?: string) =>
+    call<{ ok: boolean }>('POST', '/api/auth/password', { password, ...(currentPassword !== undefined ? { currentPassword } : {}) }),
+  requestReset: (email: string) => call<{ ok: boolean }>('POST', '/api/auth/password-reset/request', { email }),
+  confirmReset: (token: string, password: string) => call<{ ok: boolean }>('POST', '/api/auth/password-reset/confirm', { token, password }),
+  invitation: (token: string) => call<InvitationView>('GET', `/api/auth/invitations/${enc(token)}`),
+  acceptInvitation: (token: string, input: { displayName: string; password?: string }) =>
+    call<{ account: Account; needsCredential: boolean }>('POST', `/api/auth/invitations/${enc(token)}/accept`, input),
+
+  members: () => call<{ members: Member[] }>('GET', '/api/team/members'),
+  updateMember: (id: string, change: { role?: Role; disabled?: boolean }) =>
+    call<{ member: { id: string; role: Role; disabled: boolean } }>('PATCH', `/api/team/members/${enc(id)}`, change),
+  signOutMember: (id: string) => call<{ revoked: number }>('POST', `/api/team/members/${enc(id)}/revoke-sessions`),
+  removeMemberPasskeys: (id: string) => call<{ removed: number }>('DELETE', `/api/team/members/${enc(id)}/passkeys`),
+  invite: (email: string, role: Role) => call<{ invitation: PendingInvitation; emailed: boolean }>('POST', '/api/team/invitations', { email, role }),
+  invitations: () => call<{ invitations: PendingInvitation[] }>('GET', '/api/team/invitations'),
+  cancelInvitation: (id: string) => call<{ ok: boolean }>('DELETE', `/api/team/invitations/${enc(id)}`),
 
   state: () => call<{ state: ServiceSnapshot }>('GET', '/api/live/state'),
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),

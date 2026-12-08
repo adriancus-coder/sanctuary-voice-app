@@ -1,0 +1,327 @@
+/**
+ * The team page (light world, one narrow column): who can sign in to this
+ * church, how each person signs in, and, for an owner, inviting someone,
+ * changing a role, stopping access and signing a person out everywhere.
+ */
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { Button, Card, TextField } from '../ui/index.ts';
+import { api, type Account, type Member, type PendingInvitation, type Role } from './api.ts';
+import { errorText, LanguageSwitch } from './TeamApp.tsx';
+import { dateText, t, tCount } from './i18n.ts';
+
+/** How a person signs in, in a few words: "2 passkeys, password". */
+function methods(m: Member): string {
+  const parts = [m.passkeyCount > 0 ? tCount('passkeys', m.passkeyCount) : '', m.hasPassword ? t('team.password') : ''].filter((p) => p !== '');
+  return parts.length > 0 ? parts.join(', ') : t('team.noMethod');
+}
+
+export function Members({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
+  const owner = account.role === 'owner';
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [pending, setPending] = useState<PendingInvitation[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = (): void => {
+    void api
+      .members()
+      .then((r) => {
+        setMembers(r.members);
+      })
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      });
+    if (owner) {
+      void api
+        .invitations()
+        .then((r) => {
+          setPending(r.invitations);
+        })
+        .catch(() => undefined);
+    }
+  };
+  useEffect(load, []);
+
+  /** Runs one owner action on a member, then shows the list as the server now has it. */
+  const act = (work: () => Promise<string | null>): void => {
+    setError(null);
+    setNote(null);
+    setStopping(false);
+    void work()
+      .then((said) => {
+        setNote(said);
+        load();
+      })
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      });
+  };
+
+  return (
+    <main class="tm tm--narrow">
+      <div class="tm-top">
+        <a class="tm-link tm-top__back" href="/team/settings">
+          {t('team.back')}
+        </a>
+        <LanguageSwitch />
+        <Button variant="ghost" onClick={onSignOut}>
+          {t('app.signOut')}
+        </Button>
+      </div>
+      <header class="tm-head">
+        <div>
+          <h1 class="tm-title">{t('team.title')}</h1>
+          {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
+        </div>
+      </header>
+
+      <Card title={t('team.people')}>
+        {error !== null ? (
+          <p class="tm-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {note !== null ? (
+          <p class="tm-status is-ok" role="status">
+            {note}
+          </p>
+        ) : null}
+        <ul class="tm-set__list">
+          {(members ?? []).map((m) => (
+            <li key={m.id}>
+              <div class="tm-set__what">
+                <span class="tm-set__name">
+                  {m.displayName}
+                  {m.isSelf ? <span class="tm-muted tm-member__you"> ({t('team.you')})</span> : null}
+                </span>
+                <span class="tm-muted tm-small tm-outlink">{m.email}</span>
+                <span class="tm-muted tm-small">
+                  {t(`role.${m.role}`)}, {methods(m)}
+                </span>
+                {m.disabled ? <span class="tm-status is-bad">{t('team.stopped')}</span> : null}
+              </div>
+              {owner && !m.isSelf ? (
+                <Button
+                  variant="ghost"
+                  aria-expanded={open === m.id}
+                  onClick={() => {
+                    setStopping(false);
+                    setOpen(open === m.id ? null : m.id);
+                  }}
+                >
+                  {open === m.id ? t('team.close') : t('team.manage')}
+                </Button>
+              ) : null}
+              {owner && open === m.id ? (
+                stopping ? (
+                  <div class="tm-set__confirm" role="group" aria-label={t('team.stop')}>
+                    <p>{t('team.stopConfirm', { name: m.displayName })}</p>
+                    <Button
+                      variant="danger"
+                      onClick={() => {
+                        act(async () => {
+                          await api.updateMember(m.id, { disabled: true });
+                          return null;
+                        });
+                      }}
+                    >
+                      {t('team.stop')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setStopping(false);
+                      }}
+                    >
+                      {t('team.keep')}
+                    </Button>
+                  </div>
+                ) : (
+                  <div class="tm-row tm-member__actions">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        const role: Role = m.role === 'owner' ? 'operator' : 'owner';
+                        act(async () => {
+                          await api.updateMember(m.id, { role });
+                          return null;
+                        });
+                      }}
+                    >
+                      {m.role === 'owner' ? t('team.makeOperator') : t('team.makeOwner')}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        act(async () => t('team.signedOut', { devices: tCount('devices', (await api.signOutMember(m.id)).revoked) }));
+                      }}
+                    >
+                      {t('team.signOutAll')}
+                    </Button>
+                    {m.hasPassword && m.passkeyCount > 0 ? (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          act(async () => t('team.passkeysRemoved', { passkeys: tCount('passkeys', (await api.removeMemberPasskeys(m.id)).removed) }));
+                        }}
+                      >
+                        {t('team.removePasskeys')}
+                      </Button>
+                    ) : null}
+                    {m.disabled ? (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          act(async () => {
+                            await api.updateMember(m.id, { disabled: false });
+                            return null;
+                          });
+                        }}
+                      >
+                        {t('team.restore')}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="danger"
+                        onClick={() => {
+                          setStopping(true);
+                        }}
+                      >
+                        {t('team.stop')}
+                      </Button>
+                    )}
+                  </div>
+                )
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {owner ? null : <p class="tm-muted tm-gap-top">{t('team.ownerOnly')}</p>}
+      </Card>
+
+      {owner ? (
+        <Invite
+          pending={pending}
+          onChange={() => {
+            load();
+          }}
+        />
+      ) : null}
+    </main>
+  );
+}
+
+function Invite({ pending, onChange }: { pending: PendingInvitation[]; onChange: () => void }): JSX.Element {
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Role>('operator');
+  const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: Event): Promise<void> {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaid(null);
+    try {
+      const result = await api.invite(email, role);
+      setSaid(result.emailed ? { text: t('team.inviteSent', { email: result.invitation.email }), ok: true } : { text: t('team.inviteNotEmailed'), ok: false });
+      setEmail('');
+      onChange();
+    } catch (err) {
+      setError(errorText(err));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Card title={t('team.invite')}>
+      <p class="tm-muted">{t('team.inviteNote')}</p>
+      <form
+        class="tm-invite tm-gap-top"
+        onSubmit={(e) => {
+          void submit(e);
+        }}
+      >
+        <TextField
+          label={t('signin.email')}
+          type="email"
+          autocomplete="off"
+          required
+          value={email}
+          onInput={(e) => {
+            setEmail(e.currentTarget.value);
+          }}
+        />
+        <fieldset class="tm-choice">
+          <legend class="tm-choice__legend">{t('team.inviteRole')}</legend>
+          {(['operator', 'owner'] as const).map((r) => (
+            <label key={r} class="tm-choice__item">
+              <input
+                type="radio"
+                name="invite-role"
+                checked={role === r}
+                onChange={() => {
+                  setRole(r);
+                }}
+              />
+              <span>
+                <span class="tm-choice__name">{t(`role.${r}`)}</span>
+                <span class="tm-muted tm-small">{t(r === 'owner' ? 'team.ownerHint' : 'team.operatorHint')}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {error !== null ? (
+          <p class="tm-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {said !== null ? (
+          <p class={said.ok ? 'tm-status is-ok' : 'tm-warning'} role="status">
+            {said.text}
+          </p>
+        ) : null}
+        <div>
+          <Button variant="primary" type="submit" disabled={busy}>
+            {t('team.inviteSubmit')}
+          </Button>
+        </div>
+      </form>
+
+      {pending.length > 0 ? (
+        <div class="tm-set__after">
+          <h4 class="tm-set__heading tm-gap-top">{t('team.pending')}</h4>
+          <ul class="tm-set__list">
+            {pending.map((i) => (
+              <li key={i.id}>
+                <div class="tm-set__what">
+                  <span class="tm-set__name">{i.email}</span>
+                  <span class="tm-muted tm-small">
+                    {t(`role.${i.role}`)}, {t('team.pendingUntil', { date: dateText(i.expiresAt) })}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void api
+                      .cancelInvitation(i.id)
+                      .then(onChange)
+                      .catch((err: unknown) => {
+                        setError(errorText(err));
+                      });
+                  }}
+                >
+                  {t('team.pendingCancel')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
+  );
+}

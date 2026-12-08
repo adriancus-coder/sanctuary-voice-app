@@ -1,14 +1,15 @@
 /**
  * The team's settings page (light world, one narrow column): what is set once
  * and then left alone: the line-out links for the mixer and the connection to
- * the worship app.
+ * the worship app, the person's own sign-in, and the way to the team page.
  */
 import type { JSX } from 'preact';
-import { Button } from '../ui/index.ts';
+import { Button, Card } from '../ui/index.ts';
 import type { Account } from './api.ts';
 import { LanguageSwitch } from './TeamApp.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
+import { YourSignIn } from './YourSignIn.tsx';
 import { t } from './i18n.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
@@ -31,6 +32,15 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
       </header>
       <LineOutLinks account={account} />
       <WorshipSettings account={account} />
+      <YourSignIn />
+      <Card title={t('settings.team')} id="team">
+        <p class="tm-muted">{t('settings.teamNote')}</p>
+        <div class="tm-gap-top">
+          <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
+            {t('settings.teamOpen')}
+          </a>
+        </div>
+      </Card>
     </main>
   );
 }
