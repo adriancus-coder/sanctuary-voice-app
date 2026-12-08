@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { createLogger } from '../logger.ts';
+import { AppError } from '../errors.ts';
 import { testConfig } from '../test-support.ts';
 import { RealtimeHub, makeConn, type Conn, type ServerMessage } from './realtime.ts';
 import { LiveServiceRegistry, type PumpScheduler } from './registry.ts';
@@ -44,6 +45,18 @@ function listener(hub: RealtimeHub, churchId: string, language: string): ServerM
 const micFrame = (ms = 100) => new Int16Array(Math.round((ms / 1000) * 16000));
 
 describe('LiveServiceRegistry', () => {
+  it('refuses to start, with a named reason, when the translation engine has no key', async () => {
+    const registry = new LiveServiceRegistry({
+      config: testConfig(),
+      log: createLogger({ level: 'silent' }),
+      hub: new RealtimeHub(),
+      transportFactory: () => new MockTransport(),
+    });
+    await assert.rejects(registry.start('ch1'), (err: unknown) => err instanceof AppError && err.statusCode === 503 && err.code === 'engine_unavailable');
+    assert.equal(registry.isRunning('ch1'), false);
+    assert.equal(registry.snapshot('ch1').running, false);
+  });
+
   it('reports stopped and ignores consumers before start', async () => {
     const h = harness();
     assert.equal(h.registry.isRunning('ch1'), false);

@@ -19,6 +19,7 @@ import { LiveService, type ConsumerKind, type ServiceSnapshot } from './service.
 import type { MediaTransport } from './transport.ts';
 import { createLiveKitTransport } from './transport-livekit.ts';
 import { requireLiveKit } from './livekit.ts';
+import { AppError } from '../errors.ts';
 import { RealtimeHub } from './realtime.ts';
 
 /** Default source languages the speaker may use; the engine auto-detects between them. */
@@ -72,6 +73,15 @@ function stoppedSnapshot(churchId: string): ServiceSnapshot {
   return { churchId, running: false, startedAtMs: null, source: null, languages: [] };
 }
 
+/**
+ * The real engine. Without its key a Start must fail with a reason the
+ * operator can read, not leave every language "reconnecting" for ever.
+ */
+function geminiEngine(config: Config): Engine {
+  if (!config.features.engine) throw new AppError(503, 'engine_unavailable', 'The translation engine has no API key on this server.');
+  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false });
+}
+
 export class LiveServiceRegistry {
   readonly #config: Config;
   readonly #log: Logger;
@@ -90,7 +100,7 @@ export class LiveServiceRegistry {
     this.#config = options.config;
     this.#log = options.log;
     this.#hub = options.hub;
-    this.#engineFactory = options.engineFactory ?? (() => new GeminiLiveTranslateEngine({ echoTargetLanguage: false }));
+    this.#engineFactory = options.engineFactory ?? (() => geminiEngine(this.#config));
     this.#transportFactory = options.transportFactory ?? ((churchId) => createLiveKitTransport({ config: requireLiveKit(this.#config.livekit), churchId, log: this.#log }));
     this.#scheduler = options.scheduler ?? intervalScheduler;
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
