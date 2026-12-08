@@ -174,6 +174,32 @@
 .lv-taphear {
   margin-block: var(--sv-space-3);
 }
+/* The installed app without headphones: the message stands where the play control was. */
+.lv-headphones {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin-block: var(--sv-space-3);
+  padding: var(--sv-space-4) var(--sv-space-5);
+  border-radius: var(--sv-radius-lg);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-surface);
+  text-align: center;
+}
+.lv-headphones svg {
+  width: 32px;
+  height: 32px;
+  color: var(--sv-accent);
+}
+.lv-headphones__line {
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+  color: var(--sv-text);
+  text-wrap: balance;
+}
 
 /* Listen and read (screen 3) */
 .lv--read {
@@ -276,6 +302,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lv-playerbar__line--wrap {
+  white-space: normal;
+  color: var(--sv-text);
+}
+.lv-playerbar__headphones {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  color: var(--sv-accent);
+}
+.lv-playerbar__headphones svg {
+  width: 26px;
+  height: 26px;
 }
 .lv-playerbar .lv-device {
   margin: 0;

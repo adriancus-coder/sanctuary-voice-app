@@ -32,6 +32,9 @@ public class PlaybackService extends Service {
     /** A service is over long before this; the locks let go by themselves if the app is forgotten. */
     private static final long LONGEST_MS = 6L * 60L * 60L * 1000L;
 
+    /** True between a successful start and the end of the service. */
+    private static volatile boolean running = false;
+
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
 
@@ -46,40 +49,56 @@ public class PlaybackService extends Service {
         String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0;
         try {
-            ServiceCompat.startForeground(this, NOTICE_ID, notice(title, text), type);
+            ServiceCompat.startForeground(this, NOTICE_ID, notice(this, title, text), type);
         } catch (RuntimeException ex) {
             // Android refused (the app was not on screen). The sound then plays only while the app is open.
             stopSelf();
             return START_NOT_STICKY;
         }
+        running = true;
         stayAwake();
         return START_NOT_STICKY;
     }
 
-    private Notification notice(String title, String text) {
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+    /**
+     * New wording for the notice of a service that is already running, for
+     * example "connect headphones to listen". Works with the app in the
+     * background, where starting the service again is not allowed.
+     */
+    static void updateNotice(Context context, String title, String text) {
+        if (!running) {
+            return;
+        }
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) {
+            manager.notify(NOTICE_ID, notice(context, title, text));
+        }
+    }
+
+    private static Notification notice(Context context, String title, String text) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL,
-                getString(R.string.playback_channel),
+                context.getString(R.string.playback_channel),
                 NotificationManager.IMPORTANCE_LOW
             );
             channel.setShowBadge(false);
             manager.createNotificationChannel(channel);
         }
-        Intent open = new Intent(this, MainActivity.class);
+        Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(
-            this,
+            context,
             0,
             open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        return new NotificationCompat.Builder(this, CHANNEL)
+        return new NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_listen)
-            .setColor(ContextCompat.getColor(this, R.color.accent))
-            .setContentTitle(title != null && !title.isEmpty() ? title : getString(R.string.app_name))
-            .setContentText(text != null && !text.isEmpty() ? text : getString(R.string.playback_text))
+            .setColor(ContextCompat.getColor(context, R.color.accent))
+            .setContentTitle(title != null && !title.isEmpty() ? title : context.getString(R.string.app_name))
+            .setContentText(text != null && !text.isEmpty() ? text : context.getString(R.string.playback_text))
             .setContentIntent(tap)
             .setOngoing(true)
             .setSilent(true)
@@ -134,6 +153,7 @@ public class PlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         letGo();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         super.onDestroy();

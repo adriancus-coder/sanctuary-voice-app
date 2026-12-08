@@ -172,7 +172,9 @@ export function Listen(props: ListenProps): JSX.Element {
 
       {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} />}
 
-      {S.awaitingTap.value ? (
+      {S.heldForHeadphones.value ? (
+        <HeadphonesNotice />
+      ) : S.awaitingTap.value ? (
         <Button variant="primary" size="lg" block class="lv-taphear" onClick={props.onTapToHear}>
           {t('audio.tapToHear')}
         </Button>
@@ -204,6 +206,20 @@ export function Listen(props: ListenProps): JSX.Element {
       <TeamMessage onDismiss={props.onDismissMessage} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/**
+ * The installed app without headphones: this stands where the play control
+ * was. There is nothing to press; connecting headphones is the action.
+ */
+function HeadphonesNotice(): JSX.Element {
+  return (
+    <div class="lv-headphones" role="status">
+      <Icon name="headphones" />
+      <p class="lv-headphones__line">{t('headphones.connect')}</p>
+      {S.wantSound.value ? <p class="lv-note">{t('headphones.resumes')}</p> : null}
+    </div>
   );
 }
 
@@ -257,6 +273,7 @@ function latestText(flow: S.TextFlow): string {
 function Read(props: ListenProps & { running: boolean; playing: boolean; muted: boolean }): JSX.Element {
   const { playing, muted } = props;
   const size = S.textSize.value;
+  const held = S.heldForHeadphones.value;
   return (
     <main class="lv lv--read" style={{ '--lv-read-scale': String(1 + size * 0.14) }}>
       <header class="lv-top">
@@ -316,15 +333,28 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
       <footer class="lv-playerbar">
         <VoiceBars active={playing && !muted} size="sm" />
         <div class="lv-playerbar__text">
-          <span class="lv-playerbar__line">{playing ? t('read.listeningIn', { language: sourceName(S.language.value) }) : t('listen.heading.off')}</span>
+          {held ? (
+            <span class="lv-playerbar__line lv-playerbar__line--wrap" role="status">
+              {t('headphones.connect')}
+            </span>
+          ) : (
+            <span class="lv-playerbar__line">{playing ? t('read.listeningIn', { language: sourceName(S.language.value) }) : t('listen.heading.off')}</span>
+          )}
           <DeviceChip />
         </div>
-        <RoundButton
-          class="lv-playerbar__button"
-          icon={playing && !S.awaitingTap.value ? 'pause' : 'play'}
-          label={playing && !S.awaitingTap.value ? t('listen.pause') : S.awaitingTap.value ? t('audio.tapToHear') : t('listen.play')}
-          onClick={S.awaitingTap.value ? props.onTapToHear : props.onTogglePlay}
-        />
+        {held ? (
+          // Nothing to press: connecting headphones is what brings the sound.
+          <span class="lv-playerbar__headphones">
+            <Icon name="headphones" />
+          </span>
+        ) : (
+          <RoundButton
+            class="lv-playerbar__button"
+            icon={playing && !S.awaitingTap.value ? 'pause' : 'play'}
+            label={playing && !S.awaitingTap.value ? t('listen.pause') : S.awaitingTap.value ? t('audio.tapToHear') : t('listen.play')}
+            onClick={S.awaitingTap.value ? props.onTapToHear : props.onTogglePlay}
+          />
+        )}
       </footer>
 
       <TeamMessage onDismiss={props.onDismissMessage} />

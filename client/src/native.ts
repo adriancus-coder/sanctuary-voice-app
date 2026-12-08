@@ -10,10 +10,21 @@ interface InjectedBridge {
   isNativePlatform?: () => boolean;
 }
 
-/** The app's native side (ListeningPlugin.java): a playback service with its notice. */
+/**
+ * The app's native side: a playback service with its notice, and the state of
+ * the headphones. Android implements it in ListeningPlugin.java. A later iOS
+ * app implements the same plugin, `Listening`, with the same methods and the
+ * same `headphonesChange` event (from the audio session's current route and
+ * its route-change notification), and the rule below works there unchanged.
+ */
 interface ListeningPlugin {
   start(options: { title: string; text: string }): Promise<void>;
   stop(): Promise<void>;
+  /** New wording for the notice while the service runs. */
+  notice(options: { title: string; text: string }): Promise<void>;
+  /** Whether wired or Bluetooth headphones are connected right now. */
+  headphones(): Promise<{ connected: boolean }>;
+  addListener(event: 'headphonesChange', listener: (state: { connected: boolean }) => void): Promise<{ remove(): Promise<void> }>;
 }
 
 /** True inside the Android app (the Capacitor shell), false in any browser. */
@@ -43,10 +54,52 @@ export async function keepSoundAlive(title: string, text: string): Promise<void>
   if (!isNativeApp()) return;
   try {
     const { plugin } = await listening();
-    await plugin.start({ title, text });
+    try {
+      await plugin.start({ title, text });
+    } catch {
+      // Not on screen (the sound came back by itself, headphones reconnected):
+      // Android refuses a new start, but a service that still runs keeps going
+      // and only needs its wording changed.
+      await plugin.notice({ title, text });
+    }
   } catch (err) {
     // The sound still plays while the app is open; only the locked screen is lost.
     console.warn('The playback service did not start', err);
+  }
+}
+
+/** Changes the two lines of the notice (for example to "connect headphones"). Nothing happens when no service runs. */
+export async function changeNotice(title: string, text: string): Promise<void> {
+  if (!isNativeApp() || loading === null) return;
+  try {
+    const { plugin } = await loading;
+    await plugin.notice({ title, text });
+  } catch (err) {
+    console.warn('The notice did not change', err);
+  }
+}
+
+/**
+ * Follows whether headphones are connected: `onChange` is called with the state
+ * now and again on every change. Only the installed app can tell; in a browser
+ * `onChange` is never called. An app built before this existed cannot tell
+ * either, and is treated the same way: no state, nothing held back.
+ * Returns the function that stops following.
+ */
+export async function watchHeadphones(onChange: (connected: boolean) => void): Promise<() => void> {
+  if (!isNativeApp()) return () => undefined;
+  try {
+    const { plugin } = await listening();
+    const handle = await plugin.addListener('headphonesChange', (state) => {
+      onChange(state.connected);
+    });
+    onChange((await plugin.headphones()).connected);
+    return () => {
+      void handle.remove();
+    };
+  } catch (err) {
+    console.warn('The headphones cannot be followed', err);
+    return () => undefined;
   }
 }
 

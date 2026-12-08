@@ -13,13 +13,19 @@ import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type D
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
 import { bundle as bundleSignal, t } from './i18n.ts';
-import { keepSoundAlive, letSoundRest } from '../native.ts';
+import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
+import { headphoneReport } from '../../../src/lib/headphones.ts';
 import * as S from './state.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
 
 function slugFromPath(): string {
   const seg = location.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
   return decodeURIComponent(seg);
+}
+
+/** "app 1.2.0" inside the installed app, "web 1.2.0" in a browser. */
+function appLabel(): string {
+  return `${isNativeApp() ? 'app' : 'web'} ${__APP_VERSION__}`;
 }
 
 function applyBundle(b: Bundle): void {
@@ -54,6 +60,19 @@ export function ListenerApp(): JSX.Element {
       reportState();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    // The installed app only: follow the headphones, and keep the sound off
+    // while there are none. In a browser neither of these ever does anything.
+    let stopFollowing: () => void = () => undefined;
+    let gone = false;
+    void watchHeadphones((connected) => {
+      S.headphones.value = connected;
+    }).then((stop) => {
+      if (gone) stop();
+      else stopFollowing = stop;
+    });
+    const stopHolding = effect(() => {
+      holdForHeadphones(S.heldForHeadphones.value);
+    });
     const timer = setInterval(() => {
       void audio.current?.playout().then((p) => {
         audioOk.current = p.audioOk;
@@ -61,6 +80,9 @@ export function ListenerApp(): JSX.Element {
       });
     }, 5000);
     return () => {
+      gone = true;
+      stopFollowing();
+      stopHolding();
       stopWatching();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(timer);
@@ -78,8 +100,27 @@ export function ListenerApp(): JSX.Element {
       audioOk: audioOk.current,
       connected: S.connected.value,
       ua: navigator.userAgent,
-      app: `web ${__APP_VERSION__}`,
+      app: appLabel(),
+      ...headphoneReport(S.headphoneRule(), S.wantSound.value),
     });
+  }
+
+  /**
+   * The headphones rule of the installed app. Without headphones every sound
+   * stops at once (the translation and any voice cue); when they are back, the
+   * sound returns by itself if the person had asked for it.
+   */
+  function holdForHeadphones(held: boolean): void {
+    const a = audio.current;
+    if (held) {
+      if (a?.wantsPlaying === true) S.wantSound.value = true;
+      a?.pause();
+      a?.stopCue();
+      // The service stays, so the sound can come back with the screen locked.
+      if (S.wantSound.peek()) void changeNotice(S.church.peek()?.church.name ?? '', t('headphones.connect'));
+    } else if (S.wantSound.peek() && a && !a.wantsPlaying) {
+      void startAudio(a);
+    }
   }
 
   /** The server says "this audio left me at atMs": answer with how long it takes to be heard here. */
@@ -176,6 +217,8 @@ export function ListenerApp(): JSX.Element {
     rt.start();
     realtime.current = rt;
 
+    // A new connection waits for the person's tap again.
+    S.wantSound.value = false;
     const a = new ListenerAudio({
       onPlayingChange: (p) => {
         S.playing.value = p;
@@ -265,7 +308,8 @@ export function ListenerApp(): JSX.Element {
         break;
       }
       case 'test-tone':
-        void playTestTone().then((played) => {
+        // A tone from the speaker is still sound in the room: without headphones it is not played.
+        void (S.heldForHeadphones.value ? Promise.resolve(false) : playTestTone()).then((played) => {
           realtime.current?.send({ t: 'tone', played });
         });
         break;
@@ -286,6 +330,7 @@ export function ListenerApp(): JSX.Element {
     const a = audio.current;
     if (!a) return;
     if (a.wantsPlaying) {
+      S.wantSound.value = false;
       a.pause();
       void letSoundRest();
     } else {
@@ -294,8 +339,16 @@ export function ListenerApp(): JSX.Element {
   }
 
   async function startAudio(a: ListenerAudio): Promise<void> {
+    S.wantSound.value = true;
+    const church = S.church.value?.church.name ?? '';
+    if (S.heldForHeadphones.value) {
+      // No headphones: nothing plays. The wish is kept, the service is started
+      // on this tap, and the sound begins by itself once they are connected.
+      void keepSoundAlive(church, t('headphones.connect'));
+      return;
+    }
     // In the Android app: asked on this tap, so the sound goes on with the screen locked.
-    void keepSoundAlive(S.church.value?.church.name ?? '', t('listen.heading.on'));
+    void keepSoundAlive(church, t('listen.heading.on'));
     await a.play();
     releaseWakeLock.current ??= await requestWakeLock();
   }
@@ -306,6 +359,7 @@ export function ListenerApp(): JSX.Element {
     void letSoundRest();
     realtime.current = null;
     audio.current = null;
+    S.wantSound.value = false;
     S.playing.value = false;
     S.awaitingTap.value = false;
     S.song.value = null;
@@ -339,7 +393,8 @@ export function ListenerApp(): JSX.Element {
       lowBandwidth: S.lowBandwidth.value,
       audioOk: audioOk.current,
       ua: navigator.userAgent,
-      app: `web ${__APP_VERSION__}`,
+      app: appLabel(),
+      ...headphoneReport(S.headphoneRule(), S.wantSound.value),
       connected: S.connected.value,
       language: S.language.value,
       languageActive: langState?.active ?? null,

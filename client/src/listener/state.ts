@@ -2,7 +2,9 @@
  * The listener app's reactive state, as signals. One place so screens read the
  * same values and the orchestrator (ListenerApp) is the only writer.
  */
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
+import { isNativeApp } from '../native.ts';
+import { soundHeld, type HeadphoneRule } from '../../../src/lib/headphones.ts';
 import type { ChurchInfo } from './api.ts';
 import type { ServiceSnapshot } from './realtime.ts';
 
@@ -71,6 +73,19 @@ export const lowBandwidth = signal(false);
 export const playing = signal(false);
 /** The listener asked to hear audio (tapped play) but it has not started yet → show the big tap button. */
 export const awaitingTap = signal(false);
+
+/**
+ * Headphones, as the installed app reports them; null in a browser, where
+ * there is no such state.
+ */
+export const headphones = signal<boolean | null>(null);
+/** The person asked for sound and has not paused it (it may be held back meanwhile). */
+export const wantSound = signal(false);
+export function headphoneRule(): HeadphoneRule {
+  return { inApp: isNativeApp(), required: church.value?.requireHeadphones !== false, connected: headphones.value };
+}
+/** The installed app is keeping the sound off until headphones are connected. */
+export const heldForHeadphones = computed(() => soundHeld(headphoneRule()));
 
 export const showText = signal(false);
 export const songVoice = signal(true);
