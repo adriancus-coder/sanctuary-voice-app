@@ -66,6 +66,18 @@ const schema = z.object({
 
 export type RawConfig = z.infer<typeof schema>;
 
+/** Every variable the server reads; `.env.example` and `render.yaml` are checked against it. */
+export const ENV_KEYS: readonly string[] = Object.freeze(Object.keys(schema.shape));
+
+/**
+ * A variable left blank counts as not set. Hosting dashboards and copied
+ * `.env` files produce `NAME=` lines for values nobody filled in, and those
+ * must mean "feature off", not "refuse to start".
+ */
+function withoutBlanks(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ''));
+}
+
 export interface Config {
   readonly nodeEnv: NodeEnv;
   readonly isProduction: boolean;
@@ -103,7 +115,7 @@ function randomSecret(): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = schema.safeParse(env);
+  const parsed = schema.safeParse(withoutBlanks(env));
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `  ${i.path.join('.') || '(root)'}: ${i.message}`).join('\n');
     throw new ConfigError(`Invalid environment:\n${problems}`);

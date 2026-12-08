@@ -26,6 +26,16 @@ describe('loadConfig', () => {
     assert.equal(loadConfig({ ...base, PUBLIC_BASE_URL: 'https://next.sanctuaryvoice.com/' }).publicBaseUrl, 'https://next.sanctuaryvoice.com');
   });
 
+  it('treats a blank value as not set', () => {
+    const c = loadConfig({ ...base, LIVEKIT_URL: '', LIVEKIT_API_KEY: ' ', LIVEKIT_API_SECRET: '', GOOGLE_API_KEY: '', RESEND_API_KEY: '', ANDROID_APK_URL: '', PUBLIC_BASE_URL: '' });
+    assert.equal(c.features.liveAudio, false);
+    assert.equal(c.features.engine, false);
+    assert.equal(c.features.email, false);
+    assert.equal(c.android.apkUrl, null);
+    assert.equal(c.publicBaseUrl, 'http://localhost:8080');
+    assert.throws(() => loadConfig({ NODE_ENV: 'production', COOKIE_SECRET: '' }), ConfigError);
+  });
+
   it('requires a cookie secret in production', () => {
     assert.throws(() => loadConfig({ NODE_ENV: 'production' }), ConfigError);
   });
