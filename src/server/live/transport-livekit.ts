@@ -3,73 +3,31 @@
  * church's room, subscribes to the operator's microphone track and publishes one
  * translated audio track per language.
  *
- * ──────────────────────────────────────────────────────────────────────────
- * NOT EXERCISED IN THIS ENVIRONMENT. There are no LiveKit credentials here and
- * `@livekit/rtc-node` (a native/WebRTC addon) is not installed, so this adapter
- * has not been run against a live room. It is written against the documented
- * `@livekit/rtc-node` v0.13 API (Room / AudioSource / LocalAudioTrack /
- * AudioFrame / AudioStream) and is loaded by a guarded dynamic import, so the
- * server builds, typechecks and runs — and every test drives `MockTransport`
- * instead — whether or not the package is present. Installing the package and
- * pointing LIVEKIT_* at a real project is required to verify it end to end.
- * ──────────────────────────────────────────────────────────────────────────
+ * It uses `@livekit/rtc-node` (LiveKit's server-side WebRTC client, a native
+ * addon). The package is loaded on first use, so everything else (and every
+ * test, which drives `MockTransport`) runs without touching it.
  *
  * The app's state, text, commands and diagnostics do NOT travel over LiveKit;
  * only audio does (see realtime.ts and livekit.ts).
  */
+import type { AudioFrame, AudioSource, RemoteTrack, Room } from '@livekit/rtc-node';
 import { INPUT_SAMPLE_RATE } from '../../engine-test/types.ts';
 import type { Logger } from '../logger.ts';
 import { mintToken, roomName, trackName, type LiveKitConfig } from './livekit.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
 
-/** The subset of `@livekit/rtc-node` this adapter uses, typed locally since the package may be absent. */
-interface AudioFrameLike {
-  readonly data: Int16Array;
-  readonly sampleRate: number;
-  readonly channels: number;
-  readonly samplesPerChannel: number;
-}
-interface AudioSourceLike {
-  captureFrame(frame: AudioFrameLike): Promise<void>;
-  close?(): void;
-}
-interface LocalAudioTrackLike {
-  readonly sid?: string;
-}
-interface RoomLike {
-  connect(url: string, token: string, options?: { autoSubscribe?: boolean; dynacast?: boolean }): Promise<void>;
-  disconnect(): Promise<void>;
-  on(event: string, handler: (...args: readonly unknown[]) => void): void;
-  readonly localParticipant?: {
-    publishTrack(track: LocalAudioTrackLike, options?: unknown): Promise<unknown>;
-  };
-}
-interface AudioStreamLike extends AsyncIterable<AudioFrameLike> {
-  close?(): void;
-}
-interface LiveKitRtcModule {
-  readonly Room: new () => RoomLike;
-  readonly AudioSource: new (sampleRate: number, channels: number) => AudioSourceLike;
-  readonly LocalAudioTrack: { createAudioTrack(name: string, source: AudioSourceLike): LocalAudioTrackLike };
-  readonly AudioFrame: new (data: Int16Array, sampleRate: number, channels: number, samplesPerChannel: number) => AudioFrameLike;
-  readonly AudioStream: new (track: unknown) => AudioStreamLike;
-  readonly RoomEvent: Record<string, string>;
-}
+type LiveKitRtcModule = typeof import('@livekit/rtc-node');
+/** The fields of a received frame this adapter reads. */
+type AudioFrameLike = Pick<AudioFrame, 'data' | 'sampleRate' | 'channels' | 'samplesPerChannel'>;
+
+/** Speech needs little: 32 kbit/s Opus per language keeps a listener under 15 MB an hour. */
+const TRACK_BITRATE = 32_000n;
 
 async function loadRtc(): Promise<LiveKitRtcModule> {
-  // Non-literal specifier so the type checker does not require the module to be
-  // present at build time; the guarded failure below is the only place a missing
-  // package is observed, with an actionable message.
-  const specifier = '@livekit/rtc-node';
   try {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const mod = await import(specifier);
-    return mod as LiveKitRtcModule;
+    return await import('@livekit/rtc-node');
   } catch (cause) {
-    throw new Error(
-      'LiveKit media transport needs the "@livekit/rtc-node" package, which is not installed. Run `npm install @livekit/rtc-node` to enable live audio.',
-      { cause },
-    );
+    throw new Error('The LiveKit media transport could not load "@livekit/rtc-node" (run `npm install`; it needs a supported platform).', { cause });
   }
 }
 
@@ -112,18 +70,18 @@ export interface LiveKitTransportDeps {
 class LiveKitTransport implements MediaTransport {
   readonly #deps: LiveKitTransportDeps;
   #rtc: LiveKitRtcModule | null = null;
-  #room: RoomLike | null = null;
+  #room: Room | null = null;
   #connect: Promise<void> | null = null;
-  readonly #sources = new Map<string, AudioSourceLike>();
+  readonly #sources = new Map<string, AudioSource>();
   #micHandlers: ((pcm: Int16Array) => void)[] = [];
   /** The operator track currently being read as the microphone. */
-  #activeMic: unknown = null;
+  #activeMic: RemoteTrack | null = null;
 
   constructor(deps: LiveKitTransportDeps) {
     this.#deps = deps;
   }
 
-  async #ensureConnected(): Promise<{ rtc: LiveKitRtcModule; room: RoomLike }> {
+  async #ensureConnected(): Promise<{ rtc: LiveKitRtcModule; room: Room }> {
     this.#connect ??= this.#doConnect();
     await this.#connect;
     if (!this.#rtc || !this.#room) throw new Error('LiveKit transport failed to connect.');
@@ -134,17 +92,27 @@ class LiveKitTransport implements MediaTransport {
     const rtc = await loadRtc();
     const room = new rtc.Room();
     const minted = await mintToken(this.#deps.config, { churchId: this.#deps.churchId, identity: 'worker', role: 'worker', name: 'Translator' });
-    room.on(rtc.RoomEvent['TrackSubscribed'] ?? 'trackSubscribed', (...args) => {
-      const track = args[0];
-      void this.#readMic(rtc, track);
+    const { churchId, log } = this.#deps;
+    // Only the team's operator may publish into the room, so a subscribed audio track is the microphone.
+    room.on(rtc.RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === rtc.TrackKind.KIND_AUDIO) void this.#readMic(rtc, track);
     });
-    await room.connect(minted.url, minted.token, { autoSubscribe: true, dynacast: true });
+    room.on(rtc.RoomEvent.Reconnecting, () => {
+      log.warn('livekit worker reconnecting', { churchId });
+    });
+    room.on(rtc.RoomEvent.Reconnected, () => {
+      log.info('livekit worker reconnected', { churchId });
+    });
+    room.on(rtc.RoomEvent.Disconnected, (reason) => {
+      log.warn('livekit worker disconnected', { churchId, reason: String(reason) });
+    });
+    await room.connect(minted.url, minted.token, { autoSubscribe: true, dynacast: false });
     this.#rtc = rtc;
     this.#room = room;
-    this.#deps.log.info('livekit worker connected', { churchId: this.#deps.churchId, room: roomName(this.#deps.churchId) });
+    log.info('livekit worker connected', { churchId, room: roomName(churchId) });
   }
 
-  async #readMic(rtc: LiveKitRtcModule, track: unknown): Promise<void> {
+  async #readMic(rtc: LiveKitRtcModule, track: RemoteTrack): Promise<void> {
     // One microphone at a time. If a second operator device also publishes, its
     // frames must not be interleaved with the first's: it is ignored until the
     // first one ends.
@@ -153,7 +121,8 @@ class LiveKitTransport implements MediaTransport {
       return;
     }
     this.#activeMic = track;
-    const stream = new rtc.AudioStream(track);
+    // The library hands the frames over already in the engine's format (16 kHz mono).
+    const stream = new rtc.AudioStream(track, { sampleRate: INPUT_SAMPLE_RATE, numChannels: 1 });
     try {
       for await (const frame of stream) {
         const pcm = toEngineMono16k(frame);
@@ -180,9 +149,16 @@ class LiveKitTransport implements MediaTransport {
 
   async openTrack(language: string, sampleRate: number): Promise<TrackSink> {
     const { rtc, room } = await this.#ensureConnected();
+    const { churchId, log } = this.#deps;
     const source = new rtc.AudioSource(sampleRate, 1);
     const track = rtc.LocalAudioTrack.createAudioTrack(trackName(language), source);
-    await room.localParticipant?.publishTrack(track);
+    const options = new rtc.TrackPublishOptions({
+      source: rtc.TrackSource.SOURCE_MICROPHONE,
+      // No discontinuous transmission: a listener must hear the pause, not a cut.
+      dtx: false,
+      audioEncoding: { maxBitrate: TRACK_BITRATE },
+    });
+    const publication = await room.localParticipant?.publishTrack(track, options);
     this.#sources.set(language, source);
     return {
       language,
@@ -190,18 +166,23 @@ class LiveKitTransport implements MediaTransport {
       writeFrame: (pcm) => {
         const frame = new rtc.AudioFrame(pcm, sampleRate, 1, pcm.length);
         source.captureFrame(frame).catch((err: unknown) => {
-          this.#deps.log.warn('livekit captureFrame failed', { churchId: this.#deps.churchId, language, error: String(err) });
+          log.warn('livekit captureFrame failed', { churchId, language, error: String(err) });
         });
       },
       close: () => {
-        source.close?.();
         this.#sources.delete(language);
+        const sid = publication?.sid;
+        const ended = sid !== undefined && room.localParticipant ? room.localParticipant.unpublishTrack(sid) : Promise.resolve();
+        ended
+          .then(() => source.close())
+          .catch((err: unknown) => {
+            log.warn('livekit track close failed', { churchId, language, error: String(err) });
+          });
       },
     };
   }
 
   async close(): Promise<void> {
-    for (const s of this.#sources.values()) s.close?.();
     this.#sources.clear();
     this.#micHandlers = [];
     try {
