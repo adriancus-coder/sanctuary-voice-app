@@ -1,0 +1,135 @@
+name: Android app
+
+# Builds the Android app as a signed APK and keeps it as a downloadable artifact
+# of the run (Actions → this run → Artifacts → sanctuary-voice-android).
+#
+# It runs when the app's own files change on `next`, when a tag `app-v…` is
+# pushed, or by hand. GitHub shows the "Run workflow" button only once this file
+# is on the repository's default branch; until then, push a tag:
+#   git tag app-v1 && git push origin app-v1
+#
+# Signing material comes from repository secrets only (Settings → Secrets and
+# variables → Actions). Nothing about the key is in the repository:
+#   ANDROID_KEYSTORE_BASE64     the keystore file, base64 on one line
+#   ANDROID_KEYSTORE_PASSWORD   the keystore's password
+#   ANDROID_KEY_ALIAS           the key's name inside the keystore
+#   ANDROID_KEY_PASSWORD        the key's password
+# Optional repository variable:
+#   SV_APP_URL                  the site the app opens (default: the test address)
+#
+# Without the four secrets the run still compiles the app, to show the project
+# builds, then stops with an error: no installable app is produced unsigned.
+
+on:
+  push:
+    branches: [next]
+    tags: ['app-v*']
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'client/public/app-offline.html'
+      - 'src/android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SV_APP_URL: ${{ vars.SV_APP_URL || 'https://next.sanctuaryvoice.com' }}
+  SV_VERSION_CODE: ${{ github.run_number }}
+
+jobs:
+  apk:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the web client
+        run: npm run build:client
+
+      - name: Copy it into the Android project
+        run: |
+          echo "SV_VERSION_NAME=$(node -p "require('./package.json').version").${SV_VERSION_CODE}" >> "$GITHUB_ENV"
+          npm run android:sync
+
+      - name: Look for the signing secrets
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the signed app
+        if: steps.signing.outputs.ready == 'true'
+        working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SV_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SV_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SV_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export SV_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$SV_KEYSTORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          rm -f "$SV_KEYSTORE_FILE"
+          mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/sanctuary-voice.apk"
+
+      - name: Report the app's certificate
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          digest="$("$tools/apksigner" verify --print-certs "$RUNNER_TEMP/sanctuary-voice.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          fingerprint="$(printf '%s' "$digest" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          {
+            echo "### Sanctuary Voice for Android ${SV_VERSION_NAME}"
+            echo ""
+            echo "- Opens: ${SV_APP_URL}"
+            echo "- Certificate (SHA-256), the value for \`ANDROID_APP_FINGERPRINTS\` on the server:"
+            echo ""
+            echo "      ${fingerprint}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the APK
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sanctuary-voice-android
+          path: ${{ runner.temp }}/sanctuary-voice.apk
+          if-no-files-found: error
+
+      - name: Compile only (no signing secrets)
+        if: steps.signing.outputs.ready != 'true'
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Stop, no signed app was built
+        if: steps.signing.outputs.ready != 'true'
+        run: |
+          echo "::error::The app compiles, but the signing secrets are not set, so no APK was produced. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD under Settings → Secrets and variables → Actions, then run this again."
+          exit 1
