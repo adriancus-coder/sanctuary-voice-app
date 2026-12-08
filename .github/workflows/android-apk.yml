@@ -123,10 +123,11 @@ jobs:
           path: ${{ runner.temp }}/sanctuary-voice.apk
           if-no-files-found: error
 
+      # The same release build (shrinking included), left unsigned and not kept.
       - name: Compile only (no signing secrets)
         if: steps.signing.outputs.ready != 'true'
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleRelease
 
       - name: Stop, no signed app was built
         if: steps.signing.outputs.ready != 'true'
