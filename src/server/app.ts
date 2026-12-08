@@ -26,9 +26,27 @@ import { registerLineOutRoutes } from './routes/lineout.ts';
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
 
+/**
+ * What a request log line says about the address: the path only, with anything
+ * that works as a key replaced. Query strings carry invitation, reset and
+ * line-out keys, and some paths carry a token; none of that belongs in a log.
+ */
+export function loggedUrl(url: string): string {
+  const path = url.split('?', 1)[0] ?? '';
+  return path.replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g, '/:key');
+}
+
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: ctx.config.logLevel === 'silent' ? false : { level: ctx.config.logLevel },
+    logger:
+      ctx.config.logLevel === 'silent'
+        ? false
+        : {
+            level: ctx.config.logLevel,
+            // No address of the person and no keys: listeners have no account,
+            // and their IP address is not something the service keeps.
+            serializers: { req: (request: { method: string; url: string }) => ({ method: request.method, url: loggedUrl(request.url) }) },
+          },
     trustProxy: true, // behind Render's proxy; needed for correct client IP in rate limiting
     bodyLimit: 1_000_000,
   });

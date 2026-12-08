@@ -1,6 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshApp } from './test-support.ts';
+import { loggedUrl } from './app.ts';
+
+describe('loggedUrl', () => {
+  it('keeps the path and drops the query and anything that works as a key', () => {
+    assert.equal(loggedUrl('/team/invite?token=abcDEF123456789012345678'), '/team/invite');
+    assert.equal(loggedUrl('/api/auth/invitations/sSOuXVhJvC03c9qU9fDCR6SwXXuMz5o5SbU2XbltEJc'), '/api/auth/invitations/:key');
+    assert.equal(loggedUrl('/api/auth/invitations/sSOuXVhJvC03c9qU9fDCR6SwXXuMz5o5SbU2XbltEJc/accept'), '/api/auth/invitations/:key/accept');
+    assert.equal(loggedUrl('/api/churches/betel/songs/0123456789abcdef0123456789abcdef/en'), '/api/churches/betel/songs/:key/en');
+    assert.equal(loggedUrl('/api/churches/biserica-filadelfia'), '/api/churches/biserica-filadelfia');
+    assert.equal(loggedUrl('/health'), '/health');
+  });
+});
 
 describe('app', () => {
   it('serves /health as ok with features', async () => {
