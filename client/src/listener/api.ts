@@ -13,6 +13,8 @@ export interface ChurchInfo {
   readonly church: { readonly slug: string; readonly name: string };
   readonly languages: readonly EventLanguage[];
   readonly interfaceLocales: readonly string[];
+  /** Where the Android app can be downloaded, when the team has published one. */
+  readonly androidApkUrl?: string | null;
 }
 export interface Bundle {
   readonly lang: string;

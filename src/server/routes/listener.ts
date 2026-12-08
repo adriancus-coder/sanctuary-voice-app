@@ -39,7 +39,26 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       church: { slug: church.slug, name: church.name },
       languages,
       interfaceLocales,
+      // Where the Android app can be downloaded, when the team has published one.
+      androidApkUrl: ctx.config.android.apkUrl,
     });
+  });
+
+  // Digital Asset Links: tells Android that the app signed with this certificate
+  // belongs to this site, so the permanent address opens the installed app and
+  // the site's passkeys can be used inside it. Empty until a fingerprint is set.
+  app.get('/.well-known/assetlinks.json', PUBLIC_LIMIT, (_request, reply) => {
+    const { appId, fingerprints } = ctx.config.android;
+    const statements =
+      fingerprints.length === 0
+        ? []
+        : [
+            {
+              relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
+              target: { namespace: 'android_app', package_name: appId, sha256_cert_fingerprints: fingerprints },
+            },
+          ];
+    return reply.type('application/json').send(statements);
   });
 
   // Installed from a church's address, the app opens at that address and

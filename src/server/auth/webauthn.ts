@@ -66,9 +66,25 @@ function toArrayBufferView(u: Uint8Array): Uint8Array<ArrayBuffer> {
   return copy;
 }
 
-export function createWebAuthnService(config: { rpId: string; origin: string }): WebAuthnService {
+/**
+ * The origin Android reports when a passkey is used inside the app instead of a
+ * browser: not the site's address but the app's signing certificate, as
+ * `android:apk-key-hash:` followed by the certificate's SHA-256 in base64url.
+ * `fingerprint` is that SHA-256 the way `keytool` prints it (hex pairs with colons).
+ */
+export function androidAppOrigin(fingerprint: string): string {
+  const hex = fingerprint.replaceAll(':', '');
+  return `android:apk-key-hash:${Buffer.from(hex, 'hex').toString('base64url')}`;
+}
+
+export function createWebAuthnService(config: {
+  rpId: string;
+  origin: string;
+  /** SHA-256 fingerprints of the Android app's signing certificates; passkeys used in the app are accepted too. */
+  androidFingerprints?: readonly string[];
+}): WebAuthnService {
   const rpID = config.rpId;
-  const origins = [config.origin];
+  const origins = [config.origin, ...(config.androidFingerprints ?? []).map(androidAppOrigin)];
   return {
     rpId: rpID,
     origins,

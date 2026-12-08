@@ -19,5 +19,5 @@ function builtIn(line: StartupLine): string {
 export function startupLine(kind: string): string {
   const fromServer = bundle.value?.strings[`error.${kind}`];
   if (fromServer !== undefined) return fromServer;
-  return builtIn(kind === 'noConnection' || kind === 'noChurch' || kind === 'retry' ? kind : 'other');
+  return builtIn(kind === 'noConnection' || kind === 'noChurch' || kind === 'noAddress' || kind === 'retry' ? kind : 'other');
 }

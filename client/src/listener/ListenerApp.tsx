@@ -9,7 +9,7 @@ import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
 import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
-import { loadPrefs, savePrefs, phoneLanguage, type DevicePrefs } from './device.ts';
+import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
 import { bundle as bundleSignal } from './i18n.ts';
@@ -95,12 +95,14 @@ export function ListenerApp(): JSX.Element {
   async function bootstrap(): Promise<void> {
     const s = slug.current;
     if (s === '') {
-      fail(new HttpError('address', 404));
+      S.errorKind.value = 'noAddress';
+      S.phase.value = 'error';
       return;
     }
     try {
       const info = await fetchChurch(s);
       S.church.value = info;
+      rememberChurch(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
       S.showText.value = prefs.text;
@@ -127,6 +129,7 @@ export function ListenerApp(): JSX.Element {
     const kind: S.ErrorKind = status === null ? 'noConnection' : status === 404 ? 'noChurch' : status === 403 ? 'blocked' : status === 429 ? 'full' : status === 503 ? 'noAudio' : 'other';
     S.errorKind.value = kind;
     S.phase.value = 'error';
+    if (kind === 'noChurch' && lastChurch() === slug.current) rememberChurch(null);
     if (retryTimer.current !== null) clearTimeout(retryTimer.current);
     if (kind === 'noConnection' || kind === 'other') {
       retryTimer.current = setTimeout(() => {
@@ -354,7 +357,7 @@ export function ListenerApp(): JSX.Element {
     return (
       <main class="lv lv--error">
         <p role="alert">{startupLine(S.errorKind.value)}</p>
-        {S.errorKind.value === 'noChurch' ? null : (
+        {S.errorKind.value === 'noChurch' || S.errorKind.value === 'noAddress' ? null : (
           <Button
             variant="secondary"
             onClick={() => {

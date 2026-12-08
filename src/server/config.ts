@@ -51,6 +51,17 @@ const schema = z.object({
   EMAIL_FROM: z.string().min(1).default('Sanctuary Voice <no-reply@sanctuaryvoice.com>'),
 
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+
+  /** Where the signed Android APK can be downloaded; shows the download button when set. */
+  ANDROID_APK_URL: z.url().optional(),
+  /** The Android app's package name (must match the built app). */
+  ANDROID_APP_ID: z.string().min(1).default('com.sanctuaryvoice.app'),
+  /**
+   * SHA-256 fingerprint(s) of the certificate the APK is signed with, comma
+   * separated ("AA:BB:…"). Published at /.well-known/assetlinks.json so the
+   * permanent address opens the app and passkeys work inside it.
+   */
+  ANDROID_APP_FINGERPRINTS: z.string().optional(),
 });
 
 export type RawConfig = z.infer<typeof schema>;
@@ -69,6 +80,7 @@ export interface Config {
   readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
   readonly gemini?: { readonly apiKey: string };
   readonly resend?: { readonly apiKey: string };
+  readonly android: { readonly appId: string; readonly apkUrl: string | null; readonly fingerprints: readonly string[] };
   readonly features: {
     readonly liveAudio: boolean;
     readonly email: boolean;
@@ -133,6 +145,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ...(livekit ? { livekit } : {}),
     ...(gemini ? { gemini } : {}),
     ...(resend ? { resend } : {}),
+    android: Object.freeze({
+      appId: c.ANDROID_APP_ID,
+      apkUrl: c.ANDROID_APK_URL ?? null,
+      // Accepts "AA:BB:…" or bare hex, any case; published as upper-case colon pairs.
+      fingerprints: Object.freeze(
+        (c.ANDROID_APP_FINGERPRINTS ?? '')
+          .split(',')
+          .map((f) => f.replace(/[^0-9a-fA-F]/g, '').toUpperCase())
+          .filter((f) => f.length === 64)
+          .map((f) => f.match(/../g)?.join(':') ?? f),
+      ),
+    }),
     features: Object.freeze({
       liveAudio: livekit !== undefined,
       email: resend !== undefined,

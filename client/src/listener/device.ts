@@ -47,6 +47,24 @@ export function savePrefs(slug: string, prefs: DevicePrefs): void {
 }
 
 /** The phone's own language as a short code (e.g. "ro" from "ro-RO"), for first-visit preselection. */
+const LAST_CHURCH = 'sv:last-church';
+/** The church this phone opened last, so the installed app opens there again. */
+export function lastChurch(): string | null {
+  try {
+    return localStorage.getItem(LAST_CHURCH);
+  } catch {
+    return null;
+  }
+}
+export function rememberChurch(slug: string | null): void {
+  try {
+    if (slug === null) localStorage.removeItem(LAST_CHURCH);
+    else localStorage.setItem(LAST_CHURCH, slug);
+  } catch {
+    /* private mode: nothing to remember */
+  }
+}
+
 export function phoneLanguage(): string {
   const tag = (typeof navigator !== 'undefined' ? navigator.language : '') || 'en';
   return tag.toLowerCase().split('-')[0] ?? 'en';

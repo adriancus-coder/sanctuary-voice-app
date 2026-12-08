@@ -29,6 +29,17 @@
   line-height: 1.4;
 }
 
+.lv-applink {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sv-touch);
+  padding-inline: var(--sv-space-3);
+  color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+  text-underline-offset: 0.2em;
+}
+
 .lv-church {
   font-size: var(--sv-text-lg);
   font-weight: var(--sv-weight-semibold);

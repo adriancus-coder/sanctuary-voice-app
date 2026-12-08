@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
+import { isNativeApp } from '../native.ts';
 import type { EventLanguage } from './api.ts';
 
 const CHOOSE_PROMPT = 'Velg språk / Choose language / Alege limba / Выберите язык';
@@ -25,6 +26,17 @@ export interface ChooseProps {
   readonly remembered: string | null;
   readonly preselect: string | null;
   readonly onChoose: (code: string) => void;
+}
+
+/** On an Android phone's browser, when the team has published the app: where to get it. */
+function AndroidAppLink(): JSX.Element | null {
+  const url = S.church.value?.androidApkUrl;
+  if (url === undefined || url === null || isNativeApp() || !/Android/i.test(navigator.userAgent)) return null;
+  return (
+    <a class="lv-applink" href={url}>
+      {t('app.android')}
+    </a>
+  );
 }
 
 export function ChooseLanguage({ languages, remembered, preselect, onChoose }: ChooseProps): JSX.Element {
@@ -59,6 +71,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
       </div>
       <p class="lv-note">{t('choose.headsetNote')}</p>
       <DeviceChip />
+      <AndroidAppLink />
     </main>
   );
 }

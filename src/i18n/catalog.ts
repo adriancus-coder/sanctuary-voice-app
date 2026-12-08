@@ -88,6 +88,8 @@ const en: Strings = {
   'error.noAudio': 'The sound is not available right now. Please tell the team.',
   'error.other': 'Something went wrong. It tries again by itself.',
   'error.retry': 'Try again',
+  'error.noAddress': "Scan the church's QR code, or open the link the church gave you.",
+  'app.android': 'Get the Android app',
 };
 
 const ro: Strings = {
@@ -133,6 +135,8 @@ const ro: Strings = {
   'error.noAudio': 'Sunetul nu este disponibil acum. Te rugăm să anunți echipa.',
   'error.other': 'Ceva nu a mers. Se încearcă din nou, singur.',
   'error.retry': 'Încearcă din nou',
+  'error.noAddress': 'Scanează codul QR al bisericii sau deschide linkul primit de la biserică.',
+  'app.android': 'Instalează aplicația pentru Android',
 };
 
 const nb: Strings = {
@@ -178,6 +182,8 @@ const nb: Strings = {
   'error.noAudio': 'Lyden er ikke tilgjengelig akkurat nå. Si fra til teamet.',
   'error.other': 'Noe gikk galt. Den prøver igjen av seg selv.',
   'error.retry': 'Prøv igjen',
+  'error.noAddress': 'Skann menighetens QR-kode, eller åpne lenken du fikk fra menigheten.',
+  'app.android': 'Hent Android-appen',
 };
 
 const ru: Strings = {
@@ -223,6 +229,8 @@ const ru: Strings = {
   'error.noAudio': 'Звук сейчас недоступен. Пожалуйста, сообщите команде.',
   'error.other': 'Что-то пошло не так. Попытка повторится сама.',
   'error.retry': 'Повторить',
+  'error.noAddress': 'Отсканируйте QR-код церкви или откройте ссылку, которую дала церковь.',
+  'app.android': 'Установить приложение для Android',
 };
 
 export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru };

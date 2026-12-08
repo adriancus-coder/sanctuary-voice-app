@@ -82,7 +82,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const mailer =
     overrides.mailer ??
     (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : new MemoryMailer(log));
-  const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl });
+  const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl, androidFingerprints: config.android.fingerprints });
   const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
   const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;
   const hub = new RealtimeHub();

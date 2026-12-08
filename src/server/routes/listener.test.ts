@@ -34,6 +34,29 @@ function slug(t: TestApp): string {
   return church.slug;
 }
 
+describe('android app', () => {
+  it('publishes the asset links and the download address only when they are configured', async () => {
+    const bare = await freshApp();
+    const none = await bare.app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+    assert.deepEqual([none.statusCode, none.json()], [200, []]);
+    const church = bare.ctx.churches.create({ name: 'Betania' });
+    assert.equal((await bare.app.inject({ method: 'GET', url: `/api/churches/${church.slug}` })).json<{ androidApkUrl: string | null }>().androidApkUrl, null);
+    await bare.app.close();
+
+    const print = 'ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89';
+    const t = await freshApp({ ANDROID_APP_FINGERPRINTS: `${print}, not-a-fingerprint`, ANDROID_APK_URL: 'https://downloads.example.org/sanctuary-voice.apk' });
+    const res = await t.app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+    assert.ok(String(res.headers['content-type']).startsWith('application/json'));
+    const [statement] = res.json<{ relation: string[]; target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] } }[]>();
+    assert.ok(statement);
+    assert.ok(statement.relation.includes('delegate_permission/common.handle_all_urls'));
+    assert.deepEqual(statement.target, { namespace: 'android_app', package_name: 'com.sanctuaryvoice.app', sha256_cert_fingerprints: [print.toUpperCase()] });
+    const c2 = t.ctx.churches.create({ name: 'Betania' });
+    assert.equal((await t.app.inject({ method: 'GET', url: `/api/churches/${c2.slug}` })).json<{ androidApkUrl: string }>().androidApkUrl, 'https://downloads.example.org/sanctuary-voice.apk');
+    await t.app.close();
+  });
+});
+
 describe('installable app', () => {
   it("gives each church its own manifest that starts at the church's address", async () => {
     const t = await freshApp();

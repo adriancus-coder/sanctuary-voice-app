@@ -22,6 +22,7 @@ import { DesignGuide } from './design/DesignGuide.tsx';
 import { ListenerApp } from './listener/ListenerApp.tsx';
 import { TeamApp } from './team/TeamApp.tsx';
 import { LineOut } from './lineout/LineOut.tsx';
+import { lastChurch } from './listener/device.ts';
 
 /**
  * Installed from a church's address, the app must open at that address: each
@@ -56,6 +57,9 @@ if (root) {
     // The listener world is dark; the screen stays on in the room.
     document.documentElement.dataset['theme'] = 'dark';
     if (first !== '') setChurchManifest(first);
+    // Opened without an address (the installed app's icon): go to the church this phone used last.
+    const last = first === '' ? lastChurch() : null;
+    if (last !== null) location.replace(`/${encodeURIComponent(last)}`);
     render(<ListenerApp />, root);
   }
 }
