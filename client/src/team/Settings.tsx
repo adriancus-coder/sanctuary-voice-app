@@ -12,6 +12,7 @@ import { LanguageSwitch } from './TeamApp.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
 import { YourSignIn } from './YourSignIn.tsx';
+import { ListenerRules } from './ListenerRules.tsx';
 import { t } from './i18n.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
@@ -33,6 +34,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </header>
       <ListeningSettings account={account} />
+      <ListenerRules account={account} place="settings" />
       <Card title={t('settings.glossary')} id="glossary">
         <p class="tm-muted">{t('settings.glossaryNote')}</p>
         <div class="tm-gap-top">
