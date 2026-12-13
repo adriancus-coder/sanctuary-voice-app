@@ -97,3 +97,9 @@ not block the app build (Gemini is the decided engine).
   (`planDelayFix`). Unit-tested on the mock engine; not yet tried in a real
   service. The same work fixed the automatic jump at 12 s, which lowered the
   queue figure but kept playing the old buffered audio.
+- **"Pentru toți" on the listeners card** — "Reconectează pe toți cu sunetul
+  pornit" (phones reporting sound on) and "Reîncarcă la toți" (every listener
+  phone, after a confirmation), via `POST /api/live/command-all`. Line-outs are
+  never included. Each phone waits a random 0–5 s (50 ms per phone, capped) so
+  a full room does not hit the server at once; the team sees how many phones
+  were reached. Tested on the server and the mock room; not yet in a real service.

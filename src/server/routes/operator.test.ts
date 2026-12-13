@@ -107,6 +107,47 @@ describe('operator: quick signals and commands', () => {
   });
 });
 
+describe('operator: commands for the whole room', () => {
+  it('reconnects every phone with sound on and reloads every listener, saying how many', async () => {
+    const t = await freshApp({}, mockLive());
+    const { jar, slug, port } = await setup(t);
+    const churchId = t.ctx.churches.list()[0]?.id ?? '';
+    const on = connectListener(t, port, slug, 'nb', 'ON11');
+    const off = connectListener(t, port, slug, 'en', 'OFF1');
+    await Promise.all([once(on.ws, 'open'), once(off.ws, 'open')]);
+    on.ws.send(JSON.stringify({ t: 'diag', state: { playing: true, visible: true } }));
+    off.ws.send(JSON.stringify({ t: 'diag', state: { playing: false, visible: true } }));
+    await waitFor(() => t.ctx.hub.listeners(churchId).filter((l) => l.diag !== null).length === 2);
+
+    const reconnect = await inj(t.app, jar, 'POST', '/api/live/command-all', { command: 'reconnect' });
+    assert.equal(reconnect.statusCode, 200);
+    assert.equal(reconnect.json<{ devices: number }>().devices, 1);
+    await waitFor(() => on.received.some((m) => m.t === 'command' && m.command === 'reconnect'));
+    const sent = on.received.find((m) => m.t === 'command');
+    assert.ok(sent?.t === 'command' && typeof sent.data?.['delayMs'] === 'number');
+    assert.ok(!off.received.some((m) => m.t === 'command'));
+
+    const reload = await inj(t.app, jar, 'POST', '/api/live/command-all', { command: 'reload' });
+    assert.equal(reload.json<{ devices: number }>().devices, 2);
+    await waitFor(() => off.received.some((m) => m.t === 'command' && m.command === 'reload'));
+    await waitFor(() => on.received.some((m) => m.t === 'command' && m.command === 'reload'));
+
+    const bad = await inj(t.app, jar, 'POST', '/api/live/command-all', { command: 'test-tone' });
+    assert.equal(bad.statusCode, 400);
+
+    on.ws.close();
+    off.ws.close();
+    await t.app.close();
+  });
+
+  it('is for the team only', async () => {
+    const t = await freshApp({}, mockLive());
+    const res = await t.app.inject({ method: 'POST', url: '/api/live/command-all', payload: { command: 'reload' } });
+    assert.equal(res.statusCode, 401);
+    await t.app.close();
+  });
+});
+
 describe('operator: block and limit', () => {
   it('blocks a device from listening', async () => {
     const t = await freshApp({}, mockLive());
