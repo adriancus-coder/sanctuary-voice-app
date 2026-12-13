@@ -197,6 +197,11 @@
 .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob {
   transform: translateX(20px);
 }
+/* Right to left the knob starts at the right edge, so "on" moves it left; a
+   positive shift there would push it out of the track. */
+[dir='rtl'] .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob {
+  transform: translateX(-20px);
+}
 .sv-switch__input:focus-visible ~ .sv-switch__track {
   outline: 3px solid var(--sv-focus);
   outline-offset: 2px;
