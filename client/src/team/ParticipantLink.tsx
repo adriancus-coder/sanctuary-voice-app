@@ -1,16 +1,16 @@
 /**
- * The church's permanent listener link and QR on the operator's live screen,
- * for whoever arrives after Start. Compact by default (address, copy, show the
+ * The church's permanent listener link and QR on the operator's screens, before
+ * Start and on the live screen, for whoever arrives late. Compact by default (address, copy, show the
  * QR); the QR opens in place so the operator never leaves the live page, and
  * the printable sheet opens in a new tab for the same reason.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon } from '../ui/index.ts';
 import { api, type QrView } from './api.ts';
 import { t } from './i18n.ts';
 
-export function ParticipantLinkCard(): JSX.Element {
+export function ParticipantLinkCard({ children }: { children?: ComponentChildren }): JSX.Element {
   const [qr, setQr] = useState<QrView | null>(null);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -75,6 +75,7 @@ export function ParticipantLinkCard(): JSX.Element {
               </a>
             </>
           ) : null}
+          {children}
         </>
       ) : (
         <p class="tm-muted">{t('app.loading')}</p>

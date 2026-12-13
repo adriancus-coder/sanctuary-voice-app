@@ -609,40 +609,10 @@ a.tm-statusbar__alert:hover {
   min-height: 64px;
   font-size: var(--sv-text-md);
 }
-.tm-qr {
-  display: grid;
-  grid-template-columns: 9.5rem 1fr;
-  gap: var(--sv-space-2) var(--sv-space-4);
-  align-items: center;
-}
-.tm-qr .sv-card__title {
-  grid-column: 1 / -1;
-}
-.tm-qr__code {
-  border: 1px solid var(--sv-border);
-  border-radius: var(--sv-radius-sm);
-  overflow: hidden;
-  line-height: 0;
-}
-.tm-qr__code svg {
-  width: 100%;
-  height: auto;
-}
-.tm-qr__text .sv-btn {
-  text-decoration: none;
-}
 .tm-address {
   font-weight: var(--sv-weight-semibold);
   margin: 0 0 var(--sv-space-2);
   overflow-wrap: anywhere;
-}
-@media (max-width: 26rem) {
-  .tm-qr {
-    grid-template-columns: 1fr;
-  }
-  .tm-qr__code {
-    max-width: 12rem;
-  }
 }
 
 /* Before Start: the speaker's language in one line, changed in Settings. */
