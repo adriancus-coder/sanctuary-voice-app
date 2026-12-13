@@ -4,7 +4,7 @@
  */
 import { computed, signal } from '@preact/signals';
 import { isNativeApp } from '../native.ts';
-import { soundHeld, type HeadphoneRule } from '../../../src/lib/headphones.ts';
+import { confirmNeeded, soundHeld, type HeadphoneRule } from '../../../src/lib/headphones.ts';
 import type { ChurchInfo } from './api.ts';
 import type { ServiceSnapshot } from './realtime.ts';
 
@@ -86,6 +86,14 @@ export function headphoneRule(): HeadphoneRule {
 }
 /** The installed app is keeping the sound off until headphones are connected. */
 export const heldForHeadphones = computed(() => soundHeld(headphoneRule()));
+/** In a browser: the person tapped "Am căștile puse" (kept for this tab). */
+export const headphonesConfirmed = signal(false);
+/** In a browser: the "Pune-ți căștile" step stands open, waiting for the confirmation. */
+export const askingHeadphones = signal(false);
+/** A browser must ask for the confirmation before any sound. */
+export function headphonesUnconfirmed(): boolean {
+  return confirmNeeded(headphoneRule(), headphonesConfirmed.value);
+}
 
 export const showText = signal(false);
 export const songVoice = signal(true);

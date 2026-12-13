@@ -498,6 +498,10 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+.lv-hpconfirm {
+  /* Above a team message: it answers the tap that is happening now. */
+  z-index: 10;
+}
 @keyframes lv-teammsg-in {
   from {
     opacity: 0;
