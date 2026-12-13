@@ -214,6 +214,8 @@ export const api = {
   messagePreset: (deviceCode: string, preset: MessagePreset) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, preset }),
   messageText: (deviceCode: string, text: string) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, text }),
   command: (target: string, command: RemoteCommand, data?: Record<string, unknown>) => call<{ ok: boolean }>('POST', '/api/live/command', { target, command, ...(data ? { data } : {}) }),
+  /** Reload or reconnect every listener phone at once; says how many phones were reached. */
+  commandAll: (command: 'reload' | 'reconnect') => call<{ ok: boolean; command: string; devices: number; spreadMs: number }>('POST', '/api/live/command-all', { command }),
   resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
   fixDelay: (target: { language?: string; deviceCode?: string; connId?: string }) => call<{ ok: boolean; language: string; done: DelayFix[]; failed: DelayFix[] }>('POST', '/api/live/fix-delay', target),
   bridge: () => call<BridgeView>('GET', '/api/team/bridge'),

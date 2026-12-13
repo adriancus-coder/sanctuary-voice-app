@@ -18,6 +18,7 @@ import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphone
 import { headphoneReport } from '../../../src/lib/headphones.ts';
 import { streamTrackName } from '../../../src/lib/voices.ts';
 import * as S from './state.ts';
+import { roomCommandWait } from './room-command.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
 
 function slugFromPath(): string {
@@ -344,9 +345,18 @@ export function ListenerApp(): JSX.Element {
         S.operatorMessage.value = { text: message.text, preset: message.preset };
         if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
         break;
-      case 'command':
-        handleCommand(message.command, message.data ?? {});
+      case 'command': {
+        // A command for the whole room names a short wait, different on every
+        // phone, so they do not all reach the server at the same instant.
+        const data = message.data ?? {};
+        const wait = roomCommandWait(data);
+        if (wait > 0) {
+          setTimeout(() => {
+            handleCommand(message.command, data);
+          }, wait);
+        } else handleCommand(message.command, data);
         break;
+      }
     }
   }
 
