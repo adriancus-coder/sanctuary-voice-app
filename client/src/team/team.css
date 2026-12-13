@@ -645,6 +645,19 @@ a.tm-statusbar__alert:hover {
   }
 }
 
+/* Before Start: the speaker's language in one line, changed in Settings. */
+.tm-speakerline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sv-space-3);
+  margin: 0;
+  color: var(--sv-text-muted);
+}
+.tm-speakerline .tm-link {
+  margin-inline: 0;
+}
+
 /* Live screen: the listener link and QR for late arrivals, compact until asked. */
 .tm-plink__address {
   margin-bottom: var(--sv-space-2);
