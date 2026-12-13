@@ -34,6 +34,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 38 | Phase 2: per-church religious glossary at `/team/glossary`, 50-term starter set, used in every translation prompt (H8) |
 | 39 | Listener app in the language the listener chose: 26 built in, others generated once by the text model and cached, RTL for Arabic and Persian |
 | 41 | Listener UI/UX inspection 1–7: signal banner fits long text, reading screen follows text + "to the new text", RTL switch, loading/weak-connection text, team-message sheet scroll + focus, 44 px pill, switch/placeholder contrast (`--sv-text-muted`), no negative tracking on non-Latin scripts, choose prompt from the church's languages |
+| 42 | Operator monitor: "Ascultă traducerea" card on the live screen; hear one running stream (language + voice) in the operator's browser, volume 0–400 % (+12 dB), limiter, local mute, auto re-attach; hidden subscribe-only token `GET /api/live/monitor-token`, never a consumer or listener |
 
 ## 2. Audit items: status
 
@@ -134,7 +135,14 @@ when they pick another.
 - Not verified: the model-generated strings (no Gemini key here); the 22 new
   catalogs were written without a native speaker's review.
 
-## 6. Test server and what is not verified
+## 6. Operator monitor (#42)
+
+- `GET /api/live/monitor-token` (any team member): LiveKit grant subscribe-only and `hidden`, identity `monitor-<account>-<random>`. The monitor opens no `/api/live/ws`, so it never starts or keeps a stream, is not counted as a listener, and gets no room commands.
+- Only running streams are offered (`active` in the snapshot). A chosen stream that stops stays chosen and plays again by itself when it runs again.
+- Chain in `client/src/team/monitor.ts`: gain (`gainOf`) → DynamicsCompressor limiter (`LIMITER`: −6 dB, 20:1, 3 ms / 150 ms) → analyser → mute → destination, own `AudioContext` unlocked in the headphones tap. A muted `<audio>` element also plays the track (Chrome delivers remote WebRTC audio to Web Audio only then).
+- Not verified: no real sound played here (no LiveKit credentials); iOS Safari with the silent switch may mute Web Audio.
+
+## 7. Test server and what is not verified
 
 - The test server is **dev.sanctuaryvoice.com**, and it deploys the `next`
   branch (Render auto-deploys every commit; `render.yaml` still names the
