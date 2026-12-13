@@ -154,7 +154,6 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
     });
   };
 
-  const listenerCount = roster.filter((p) => p.role === 'listener').length;
   const churchName = account.church?.name ?? t('app.name');
 
   return (
@@ -171,57 +170,57 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       </div>
 
       {running ? (
-        <header class="tm-head">
-          <div>
-            <h1 class="tm-title">{t('state.running', { duration: durationText(service.startedAtMs, now) })}</h1>
-            <p class="tm-sub">
-              <span>{churchName}</span>
-              <span class="tm-sub__count">{tCount('listeners', listenerCount)}</span>
-            </p>
-          </div>
-          {confirmStop ? (
-            <div class="tm-stop" role="group" aria-label={t('stop.confirm')}>
-              <p class="tm-stop__ask">{t('stop.confirm')}</p>
-              <Button variant="danger" onClick={stop} disabled={busy}>
-                {t('stop.yes')}
-              </Button>
+        <StatusBar
+          service={service}
+          languages={languages}
+          listeners={roster.filter((p) => p.role === 'listener')}
+          mic={mic}
+          linkLost={linkLost}
+          duration={durationText(service.startedAtMs, now)}
+          churchName={churchName}
+          actions={
+            confirmStop ? (
+              <div class="tm-stop" role="group" aria-label={t('stop.confirm')}>
+                <p class="tm-stop__ask">{t('stop.confirm')}</p>
+                <Button variant="danger" onClick={stop} disabled={busy}>
+                  {t('stop.yes')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmStop(false);
+                  }}
+                >
+                  {t('stop.no')}
+                </Button>
+              </div>
+            ) : (
               <Button
-                variant="ghost"
+                variant="danger"
                 onClick={() => {
-                  setConfirmStop(false);
+                  setConfirmStop(true);
                 }}
               >
-                {t('stop.no')}
+                {t('stop.action')}
               </Button>
-            </div>
-          ) : (
-            <Button
-              variant="danger"
-              onClick={() => {
-                setConfirmStop(true);
-              }}
-            >
-              {t('stop.action')}
-            </Button>
-          )}
-        </header>
+            )
+          }
+        />
       ) : (
-        <header class="tm-head">
-          <div>
-            <h1 class="tm-title">{churchName}</h1>
-            <p class="tm-sub">{t('state.stopped')}</p>
-          </div>
-        </header>
+        <>
+          <header class="tm-head">
+            <div>
+              <h1 class="tm-title">{churchName}</h1>
+              <p class="tm-sub">{t('state.stopped')}</p>
+            </div>
+          </header>
+          {linkLost ? (
+            <p class="tm-error tm-linklost" role="alert">
+              {t('link.lost')}
+            </p>
+          ) : null}
+        </>
       )}
-
-      {/* While the service runs the status bar carries the lost link with the other alerts. */}
-      {running ? (
-        <StatusBar service={service} languages={languages} listeners={roster.filter((p) => p.role === 'listener')} mic={mic} linkLost={linkLost} duration={durationText(service.startedAtMs, now)} />
-      ) : linkLost ? (
-        <p class="tm-error tm-linklost" role="alert">
-          {t('link.lost')}
-        </p>
-      ) : null}
 
       {error !== null ? (
         <p class="tm-error" role="alert">
