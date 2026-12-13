@@ -6,12 +6,12 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, TextField } from '../ui/index.ts';
-import { api, type EventLanguage, type ListenerDetail as Detail, type ListenerInfo, type MessagePreset, type RemoteCommand, type ServiceSnapshot } from './api.ts';
+import { api, type EventLanguage, type HelpThread, type ListenerDetail as Detail, type ListenerInfo, type MessagePreset, type RemoteCommand, type ServiceSnapshot } from './api.ts';
 import { delayOf } from './delay.ts';
 import { DelayChart } from './DelayChart.tsx';
 import { FixDelayButton } from './FixDelay.tsx';
 import { errorText } from './TeamApp.tsx';
-import { t, tCount, secondsText, timeText, dateText, dateTimeText, languageInTeamLang } from './i18n.ts';
+import { t, tCount, secondsText, timeText, dateText, dateTimeText, languageInTeamLang, teamLang } from './i18n.ts';
 
 export type Cause = 'noHeadphones' | 'away' | 'weak' | 'notStarted' | 'stalled' | 'receiving' | 'unknown';
 
@@ -29,9 +29,65 @@ export function causeOf(listener: ListenerInfo): Cause {
   return 'unknown';
 }
 
+/** The person wrote to the team and the team has not marked it resolved. */
+export function helpOpen(listener: ListenerInfo): boolean {
+  const help = listener.help;
+  return help != null && help.escalated && help.solved !== true;
+}
+
 /** Flagged by the person themselves, or visibly not getting sound. */
 export function hasProblem(listener: ListenerInfo): boolean {
-  return listener.problem || listener.health.weak || listener.health.audioOk === false || listener.health.heldForHeadphones;
+  return listener.problem || helpOpen(listener) || listener.health.weak || listener.health.audioOk === false || listener.health.heldForHeadphones;
+}
+
+/** One line on what the phone's help guide found, for the listener list; null when it was never opened. */
+export function helpNote(listener: ListenerInfo): { text: string; bad: boolean } | null {
+  const help = listener.help;
+  if (help == null) return null;
+  if (help.escalated) return { text: t('help.wrote', { n: help.messages }), bad: help.solved !== true };
+  if (help.solved === true) return { text: t('help.solvedAlone'), bad: false };
+  if (help.issue === null) return null;
+  return { text: t('help.inGuide', { issue: t(`help.issue.${help.issue}`) }), bad: false };
+}
+
+/** What the guide found and the conversation, in the team member's language. */
+function HelpConversation({ help }: { help: HelpThread }): JSX.Element {
+  const tried = help.tried.map((s) => t(`help.step.${s}`)).join(', ');
+  return (
+    <div class="tm-help">
+      <h4 class="tm-detail__heading">{t('help.title')}</h4>
+      {help.issue !== null ? (
+        <p class="tm-help__issue">
+          <strong>{t(`help.issue.${help.issue}`)}</strong>
+          {help.solved === true && !help.escalated ? <span class="tm-status is-ok">{t('help.solvedAlone')}</span> : null}
+        </p>
+      ) : null}
+      <p class="tm-muted tm-small">{tried !== '' ? t('help.tried', { steps: tried }) : t('help.triedNone')}</p>
+      {help.messages.length > 0 ? (
+        <>
+          <h4 class="tm-detail__heading">{t('help.conversation')}</h4>
+          <ol class="tm-chat">
+            {help.messages.map((m) => (
+              <li key={m.id} class={m.from === 'team' ? 'tm-chat__line is-team' : 'tm-chat__line'}>
+                <span class="tm-chat__who">
+                  {m.from === 'team' ? t('help.fromTeam') : t('help.fromListener')} · {timeText(m.atMs)}
+                </span>
+                <span class="tm-chat__text" {...(m.untranslated && m.language !== null ? { lang: m.language } : {})}>
+                  {m.text}
+                </span>
+                {m.original !== null ? (
+                  <span class="tm-chat__original" {...(m.language !== null ? { lang: m.language } : {})}>
+                    {t('help.original', { text: m.original })}
+                  </span>
+                ) : null}
+                {m.untranslated ? <span class="tm-chat__original">{t('help.untranslated')}</span> : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 function seconds(ms: number | null): string {
@@ -57,7 +113,7 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
     let alive = true;
     const load = (): void => {
       void api
-        .listener(code)
+        .listener(code, teamLang.value)
         .then((d) => {
           if (alive) setDetail(d);
         })
@@ -69,7 +125,8 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
       alive = false;
       clearInterval(timer);
     };
-  }, [code]);
+    // A new message from the phone (the list counts them) is fetched at once, not on the next tick.
+  }, [code, teamLang.value, listener.help?.messages ?? 0]);
 
   useEffect(() => {
     if (notice === null) return;
@@ -158,6 +215,7 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
       </section>
 
       <section class="tm-detail__section">
+        {detail?.help ? <HelpConversation help={detail.help} /> : null}
         <h4 class="tm-detail__heading">{t('action.message')}</h4>
         <div class="tm-row">
           <Button
@@ -197,12 +255,16 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
             run(() =>
               api.messageText(code, text).then(() => {
                 setTyped('');
+                void api
+                  .listener(code, teamLang.value)
+                  .then(setDetail)
+                  .catch(() => undefined);
               }),
             );
           }}
         >
           <TextField
-            label={t('action.msgTyped')}
+            label={(detail?.help?.messages.length ?? 0) > 0 ? t('help.reply') : t('action.msgTyped')}
             hint={t('action.msgTypedNote')}
             value={typed}
             maxLength={280}

@@ -7,6 +7,7 @@ import type { RawData } from 'ws';
 import { z } from 'zod';
 import type { ClientMessage } from './realtime.ts';
 import { LISTENER_VOICES } from '../../lib/voices.ts';
+import { HELP_ISSUES, HELP_STEPS, HELP_MESSAGE_ID, HELP_MESSAGE_MAX, HELP_TRIAGE_MAX } from '../../lib/help.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
 const VOICE = z.enum(LISTENER_VOICES.map((v) => v.id) as [string, ...string[]]);
@@ -21,6 +22,9 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('played'), seq: z.number().int().nonnegative(), transitMs: z.number(), bufferMs: z.number().nullable() }),
   z.object({ t: z.literal('tone'), played: z.boolean() }),
   z.object({ t: z.literal('ping'), c: z.number() }),
+  z.object({ t: z.literal('help'), issue: z.enum(HELP_ISSUES).nullable(), tried: z.array(z.enum(HELP_STEPS)).max(20), solved: z.boolean().nullable(), escalated: z.boolean() }),
+  z.object({ t: z.literal('chat'), id: z.string().regex(HELP_MESSAGE_ID), text: z.string().trim().min(1).max(HELP_MESSAGE_MAX) }),
+  z.object({ t: z.literal('triage'), text: z.string().trim().min(1).max(HELP_TRIAGE_MAX) }),
 ]);
 
 export function rawToString(raw: RawData): string {

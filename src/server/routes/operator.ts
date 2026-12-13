@@ -12,6 +12,7 @@ import { requireAuth, requireOwner } from '../auth/guard.ts';
 import type { ServerMessage } from '../live/realtime.ts';
 import { planDelayFix, type DelayFix } from '../live/delay.ts';
 import { ROOM_COMMANDS, planRoomCommand } from '../live/room-command.ts';
+import { TEAM_LOCALES } from '../../i18n/team-catalog.ts';
 
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
@@ -136,6 +137,8 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
       const translated = conn.language !== null ? texts[conn.language] : undefined;
       if (translated !== undefined) ctx.hub.toConn(account.churchId, conn.connId, { t: 'message', text: translated, preset: null });
     }
+    // Part of the phone's conversation with the team, as the team wrote it.
+    ctx.help.addTeamMessage(account.churchId, body.deviceCode, text);
     return reply.send({ ok: true, texts });
   });
 
@@ -240,15 +243,19 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     const { account } = requireAuth(ctx, request);
     const device = parseDevice(request.params);
     ctx.hub.resolveProblem(account.churchId, device);
+    ctx.help.resolve(account.churchId, device);
     ctx.hub.broadcastListeners(account.churchId);
     return reply.send({ ok: true });
   });
 
   // Everything about one listener: who it is now, its delay over this service
   // (translation shared by its language, delivery its own), and its past visits.
-  app.get('/api/live/listeners/:device', (request, reply) => {
+  app.get('/api/live/listeners/:device', async (request, reply) => {
     const { account } = requireAuth(ctx, request);
     const device = parseDevice(request.params);
+    // The language the team member reads in: the listener's messages come translated into it.
+    const lang = z.enum(TEAM_LOCALES).catch('en').parse((request.query as { lang?: unknown }).lang);
+    const help = await ctx.help.view(account.churchId, device, lang, ctx.translator);
     const listener = ctx.hub.listeners(account.churchId).find((l) => l.deviceCode === device) ?? null;
     const timing = listener ? ctx.live.snapshot(account.churchId).languages.find((l) => l.language === listener.language) : undefined;
     return reply.send({
@@ -258,6 +265,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
       history: ctx.deviceHistory.get(account.churchId, device) ?? null,
       visits: ctx.diagnostics.list(account.churchId, device),
       blocked: ctx.blockedDevices.isBlocked(account.churchId, device),
+      help,
     });
   });
 

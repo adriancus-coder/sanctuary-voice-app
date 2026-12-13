@@ -55,6 +55,7 @@ lives five minutes during a passkey ceremony.
 | Song lyrics from the worship app, their translations and voice | Server memory | Translations and voice dropped when the service stops; lyrics when the worship app disconnects |
 | The church's quick signals, their translations and their prepared voice | Database (they are the church's own fixed phrases, not recordings of anyone) | Until changed |
 | Typed operator messages | Translated and sent; not stored | Not stored |
+| The help guide on a listener's phone: the issue chosen and the fixes tried, and the messages between the listener and the team (as written, and translated for the team) | Server memory | Dropped when the service stops, or 6 hours after the last message; never written to disk. A free-text description of the problem and the listener's messages are sent to Google to be sorted or translated, without the device code, name or church |
 
 ## Who else is involved
 

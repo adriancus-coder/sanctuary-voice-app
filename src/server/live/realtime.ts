@@ -13,6 +13,8 @@
 import type { ServiceSnapshot } from './service.ts';
 import { deriveHealth, type ListenerHealth } from './listener-health.ts';
 import type { Delivery } from './delay.ts';
+import type { HelpSummary } from './help-desk.ts';
+import type { HelpIssue, HelpStep } from '../../lib/help.ts';
 
 export type ConnRole = 'operator' | 'listener' | 'line-out' | 'worship';
 
@@ -34,6 +36,8 @@ export interface ListenerInfo {
   readonly delivery: Delivery | null;
   /** The last remote test tone: whether the phone says it played, and when. */
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
+  /** What the phone's guided help found, and whether there is a conversation; null if never opened. */
+  readonly help: HelpSummary | null;
 }
 
 /** One event language as the listener's choose-language screen shows it. */
@@ -66,7 +70,11 @@ export type ServerMessage =
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   // Timing, to listeners: a clock reply, and "audio left the server at atMs".
   | { readonly t: 'pong'; readonly c: number; readonly s: number }
-  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
+  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number }
+  /** The answer to a chat message the phone sent: delivered to the team, or why not. */
+  | { readonly t: 'chat-ack'; readonly id: string; readonly ok: boolean; readonly reason?: 'slow' | 'busy' }
+  /** The issue a description was sorted into; null when it could not be (no AI, a limit, an error). */
+  | { readonly t: 'triage'; readonly issue: HelpIssue | null };
 
 export type ClientMessage =
   | { readonly t: 'subscribe'; readonly language: string; readonly voice?: string | null | undefined }
@@ -76,7 +84,13 @@ export type ClientMessage =
   | { readonly t: 'problem'; readonly state: Record<string, unknown> }
   | { readonly t: 'tone'; readonly played: boolean }
   /** Clock alignment: the phone's time now; answered with a pong carrying the server's. */
-  | { readonly t: 'ping'; readonly c: number };
+  | { readonly t: 'ping'; readonly c: number }
+  /** What the guided help found on the phone. */
+  | { readonly t: 'help'; readonly issue: HelpIssue | null; readonly tried: readonly HelpStep[]; readonly solved: boolean | null; readonly escalated: boolean }
+  /** A message to the team, in the listener's own language. */
+  | { readonly t: 'chat'; readonly id: string; readonly text: string }
+  /** A description to sort into one of the guide's issues. */
+  | { readonly t: 'triage'; readonly text: string };
 
 export interface Conn {
   readonly id: string;
@@ -101,7 +115,17 @@ export function makeConn(base: Pick<Conn, 'id' | 'churchId' | 'role' | 'deviceCo
   return { language: null, voice: null, name: null, connectedAtMs: Date.now(), ...base, diag: null, problem: false, tone: null, delivery: null };
 }
 
+export interface RealtimeHubOptions {
+  /** The help summary of a device, for the listener list. */
+  readonly helpOf?: (churchId: string, deviceCode: string) => HelpSummary | null;
+}
+
 export class RealtimeHub {
+  readonly #helpOf: (churchId: string, deviceCode: string) => HelpSummary | null;
+  constructor(options: RealtimeHubOptions = {}) {
+    this.#helpOf = options.helpOf ?? (() => null);
+  }
+
   readonly #byChurch = new Map<string, Map<string, Conn>>();
   /** Churches with a roster push already scheduled (see broadcastListenersSoon). */
   readonly #rosterPending = new Set<string>();
@@ -189,7 +213,7 @@ export class RealtimeHub {
     const out: ListenerInfo[] = [];
     for (const c of this.#group(churchId)) {
       if (c.role === 'operator') continue;
-      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, voice: c.voice, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, health: deriveHealth(c.diag), delivery: c.delivery, tone: c.tone });
+      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, voice: c.voice, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, health: deriveHealth(c.diag), delivery: c.delivery, tone: c.tone, help: c.role === 'listener' ? this.#helpOf(churchId, c.deviceCode) : null });
     }
     return out;
   }

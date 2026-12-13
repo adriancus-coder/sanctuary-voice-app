@@ -870,8 +870,8 @@
   overflow-wrap: anywhere;
 }
 .lv-hpconfirm {
-  /* Above a team message: it answers the tap that is happening now. */
-  z-index: 10;
+  /* Above a team message and the help sheet: it answers the tap that is happening now. */
+  z-index: 12;
 }
 @keyframes lv-teammsg-in {
   from {
@@ -881,6 +881,218 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lv-teammsg {
+    animation: none;
+  }
+}
+
+/* ── Guided help ("Am o problemă") ─────────────────────────────────────
+   A sheet over the listening screen, in the same dark surface and gold
+   accent as the team message; on a phone it takes the screen, on a wide
+   screen it sits as a card. Every control is at least --sv-touch tall. */
+.lv-help {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, var(--sv-bg) 70%, transparent);
+  animation: lv-teammsg-in var(--sv-dur) var(--sv-ease);
+}
+.lv-help__box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-4);
+  width: 100%;
+  max-width: 34rem;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sv-space-4) var(--sv-space-4) calc(var(--sv-space-5) + env(safe-area-inset-bottom, 0px));
+  background: var(--sv-surface);
+  border-top: 2px solid var(--sv-accent);
+  border-radius: var(--sv-radius-lg) var(--sv-radius-lg) 0 0;
+  box-shadow: var(--sv-shadow);
+}
+@media (min-width: 40rem) {
+  .lv-help {
+    align-items: center;
+  }
+  .lv-help__box {
+    border: 2px solid var(--sv-accent);
+    border-radius: var(--sv-radius-lg);
+    max-height: 90dvh;
+  }
+}
+.lv-help__top {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+}
+.lv-help__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-snug);
+}
+.lv-help__title:focus {
+  outline: none;
+}
+.lv-help__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sv-touch);
+  height: var(--sv-touch);
+  border: 0;
+  border-radius: var(--sv-radius-round);
+  background: transparent;
+  color: var(--sv-text-muted);
+  cursor: pointer;
+}
+button.lv-help__icon:hover {
+  color: var(--sv-text);
+  background: var(--sv-surface-2);
+}
+.lv-help__icon--mark {
+  color: var(--sv-accent);
+  cursor: default;
+}
+[dir='rtl'] .lv-help__icon svg {
+  transform: scaleX(-1);
+}
+.lv-help__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+}
+.lv-help__issues {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--sv-space-2);
+}
+.lv-help__issue {
+  min-height: calc(var(--sv-touch) + var(--sv-space-3));
+  padding: var(--sv-space-3);
+  border: 1px solid var(--sv-border-strong);
+  border-radius: var(--sv-radius);
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
+  font: inherit;
+  font-weight: var(--sv-weight-medium);
+  line-height: var(--sv-leading-snug);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--sv-dur-fast) var(--sv-ease);
+}
+.lv-help__issue:hover {
+  border-color: var(--sv-accent);
+}
+.lv-help__issue:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lv-help__describe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.lv-help__label {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.lv-help__input {
+  width: 100%;
+  font: inherit;
+}
+.lv-help__count {
+  margin: 0;
+  color: var(--sv-accent);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-help__text,
+.lv-help__done {
+  margin: 0;
+  font-size: var(--sv-text-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.lv-help__done {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  color: var(--sv-ok);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-help__note {
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  line-height: 1.4;
+}
+.lv-help__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+}
+.lv-help__row > * {
+  flex: 1 1 9rem;
+}
+.lv-help__link {
+  align-self: center;
+  min-height: var(--sv-touch);
+  padding-inline: var(--sv-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--sv-text-muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lv-help__link:hover {
+  color: var(--sv-text);
+}
+.lv-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  max-height: 40dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv-chat__line {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 85%;
+  padding: var(--sv-space-2) var(--sv-space-3);
+  border-radius: var(--sv-radius);
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  overflow-wrap: anywhere;
+}
+.lv-chat__line.is-me {
+  align-self: flex-end;
+  border-color: var(--sv-accent);
+}
+.lv-chat__who {
+  color: var(--sv-accent);
+  font-size: var(--sv-text-xs);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-chat__failed {
+  color: var(--sv-problem);
+  font-size: var(--sv-text-xs);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-help {
     animation: none;
   }
 }

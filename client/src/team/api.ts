@@ -3,6 +3,7 @@
  * every request is same-origin with credentials.
  */
 import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
+import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
 export type { ServiceSnapshot, ListenerInfo };
 
@@ -86,6 +87,21 @@ export interface SignalsView {
   readonly canTranslate: boolean;
   readonly canVoice: boolean;
 }
+export interface HelpThread {
+  readonly issue: HelpIssue | null;
+  readonly tried: readonly HelpStep[];
+  readonly solved: boolean | null;
+  readonly escalated: boolean;
+  readonly messages: readonly {
+    readonly id: string;
+    readonly from: 'listener' | 'team';
+    readonly text: string;
+    readonly original: string | null;
+    readonly language: string | null;
+    readonly untranslated: boolean;
+    readonly atMs: number;
+  }[];
+}
 export interface DelaySample {
   readonly atMs: number;
   readonly translationMs: number | null;
@@ -110,6 +126,8 @@ export interface ListenerDetail {
   readonly history: { readonly name: string | null; readonly firstSeenAt: string; readonly lastSeenAt: string; readonly services: number } | null;
   readonly visits: readonly Visit[];
   readonly blocked: boolean;
+  /** The phone's guided help and its conversation with the team, in the team member's language. */
+  readonly help?: HelpThread | null;
 }
 export interface QrView {
   readonly url: string;
@@ -237,7 +255,8 @@ export const api = {
   cancelSignal: (id: string) => call<{ ok: boolean }>('POST', `/api/live/signals/${enc(id)}/cancel`),
   broadcast: (text: string) => call<{ ok: boolean; id: string; texts: Record<string, string> }>('POST', '/api/live/broadcast', { text }),
 
-  listener: (device: string) => call<ListenerDetail>('GET', `/api/live/listeners/${enc(device)}`),
+  /** `lang`: the team member's language, which the listener's own messages are translated into. */
+  listener: (device: string, lang: string) => call<ListenerDetail>('GET', `/api/live/listeners/${enc(device)}?lang=${enc(lang)}`),
   nameListener: (device: string, name: string | null) => call<{ ok: boolean }>('PUT', `/api/live/listeners/${enc(device)}/name`, { name }),
   messagePreset: (deviceCode: string, preset: MessagePreset) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, preset }),
   messageText: (deviceCode: string, text: string) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, text }),

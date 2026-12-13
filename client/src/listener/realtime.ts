@@ -12,6 +12,7 @@
  * code into the browser build.
  */
 import type { EventLanguage } from './api.ts';
+import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
 export interface LanguageState {
   readonly language: string;
@@ -83,6 +84,18 @@ export interface ListenerInfo {
   readonly health: ListenerHealth;
   readonly delivery: Delivery | null;
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
+  /** What the phone's guided help found (absent from an older server; null if never opened). */
+  readonly help?: HelpSummary | null;
+}
+
+/** The listener list's view of a phone's help (see the server's help-desk.ts). */
+export interface HelpSummary {
+  readonly issue: HelpIssue | null;
+  readonly tried: readonly HelpStep[];
+  readonly solved: boolean | null;
+  readonly escalated: boolean;
+  readonly messages: number;
+  readonly lastFromListenerAtMs: number | null;
 }
 
 export type ServerMessage =
@@ -101,7 +114,11 @@ export type ServerMessage =
   | { readonly t: 'languages'; readonly languages: readonly EventLanguage[] }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   | { readonly t: 'pong'; readonly c: number; readonly s: number }
-  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
+  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number }
+  /** The server's answer to a chat message this phone sent. */
+  | { readonly t: 'chat-ack'; readonly id: string; readonly ok: boolean; readonly reason?: 'slow' | 'busy' }
+  /** The issue a description was sorted into; null when it could not be. */
+  | { readonly t: 'triage'; readonly issue: HelpIssue | null };
 
 /** No answer to a ping within this long: the socket is treated as dead. */
 export const PONG_TIMEOUT_MS = 10_000;
