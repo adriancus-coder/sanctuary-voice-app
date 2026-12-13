@@ -1,11 +1,16 @@
 /**
  * The few lines the listener app must be able to say before it has reached the
  * server (which is where every other string comes from): no connection, no
- * such church, try again. They are compiled into the client, in every
- * built-in listener language; a test keeps them identical to the catalog's `error.*`
- * strings so the two never drift.
+ * such church, try again, loading. They are compiled into the client, in every
+ * built-in listener language; a test keeps them identical to the catalog's strings
+ * (`error.*`, `app.loading`) so the two never drift.
  */
-export type StartupLine = 'noConnection' | 'noChurch' | 'noAddress' | 'other' | 'retry';
+export type StartupLine = 'noConnection' | 'noChurch' | 'noAddress' | 'other' | 'retry' | 'loading';
+
+/** The catalog string a startup line mirrors: `error.<line>`, except "Loading…" (`app.loading`). */
+export function catalogKeyOf(line: StartupLine): string {
+  return line === 'loading' ? 'app.loading' : `error.${line}`;
+}
 
 export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
   ro: {
@@ -14,6 +19,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scanează codul QR al bisericii sau deschide linkul primit de la biserică.',
     other: 'Ceva nu a mers. Se încearcă din nou, singur.',
     retry: 'Încearcă din nou',
+    loading: 'Se încarcă…',
   },
   nb: {
     noConnection: 'Ingen internettforbindelse. Den prøver igjen av seg selv.',
@@ -21,6 +27,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Skann menighetens QR-kode, eller åpne lenken du fikk fra menigheten.',
     other: 'Noe gikk galt. Den prøver igjen av seg selv.',
     retry: 'Prøv igjen',
+    loading: 'Laster…',
   },
   en: {
     noConnection: 'No internet connection. It tries again by itself.',
@@ -28,6 +35,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: "Scan the church's QR code, or open the link the church gave you.",
     other: 'Something went wrong. It tries again by itself.',
     retry: 'Try again',
+    loading: 'Loading…',
   },
   ru: {
     noConnection: 'Нет подключения к интернету. Попытка повторится сама.',
@@ -35,6 +43,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Отсканируйте QR-код церкви или откройте ссылку, которую дала церковь.',
     other: 'Что-то пошло не так. Попытка повторится сама.',
     retry: 'Повторить',
+    loading: 'Загрузка…',
   },
   es: {
     noConnection: 'No hay conexión a internet. Lo vuelve a intentar solo.',
@@ -42,6 +51,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Escanea el código QR de la iglesia o abre el enlace que te dio la iglesia.',
     other: 'Algo ha fallado. Lo vuelve a intentar solo.',
     retry: 'Intentar de nuevo',
+    loading: 'Cargando…',
   },
   pt: {
     noConnection: 'Sem conexão com a internet. Tenta de novo sozinho.',
@@ -49,6 +59,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Escaneie o código QR da igreja ou abra o link que a igreja lhe deu.',
     other: 'Algo deu errado. Tenta de novo sozinho.',
     retry: 'Tentar de novo',
+    loading: 'Carregando…',
   },
   fr: {
     noConnection: 'Pas de connexion internet. Nouvel essai automatique.',
@@ -56,6 +67,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scannez le code QR de l’église, ou ouvrez le lien que l’église vous a donné.',
     other: 'Un problème est survenu. Nouvel essai automatique.',
     retry: 'Réessayer',
+    loading: 'Chargement…',
   },
   de: {
     noConnection: 'Keine Internetverbindung. Es versucht es von selbst noch einmal.',
@@ -63,6 +75,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scanne den QR-Code der Gemeinde oder öffne den Link, den dir die Gemeinde gegeben hat.',
     other: 'Etwas ist schiefgelaufen. Es versucht es von selbst noch einmal.',
     retry: 'Noch einmal versuchen',
+    loading: 'Wird geladen…',
   },
   it: {
     noConnection: 'Nessuna connessione a internet. Riprova da solo.',
@@ -70,6 +83,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scansiona il codice QR della chiesa oppure apri il link che ti ha dato la chiesa.',
     other: 'Qualcosa è andato storto. Riprova da solo.',
     retry: 'Riprova',
+    loading: 'Caricamento…',
   },
   nl: {
     noConnection: 'Geen internetverbinding. Het probeert het vanzelf opnieuw.',
@@ -77,6 +91,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scan de QR-code van de kerk, of open de link die je van de kerk kreeg.',
     other: 'Er ging iets mis. Het probeert het vanzelf opnieuw.',
     retry: 'Opnieuw proberen',
+    loading: 'Laden…',
   },
   sv: {
     noConnection: 'Ingen internetanslutning. Den försöker igen av sig själv.',
@@ -84,6 +99,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Skanna kyrkans QR-kod, eller öppna länken du fick av kyrkan.',
     other: 'Något gick fel. Den försöker igen av sig själv.',
     retry: 'Försök igen',
+    loading: 'Laddar…',
   },
   da: {
     noConnection: 'Ingen internetforbindelse. Den prøver igen af sig selv.',
@@ -91,6 +107,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Scan kirkens QR-kode, eller åbn det link, du fik af kirken.',
     other: 'Noget gik galt. Den prøver igen af sig selv.',
     retry: 'Prøv igen',
+    loading: 'Indlæser…',
   },
   fi: {
     noConnection: 'Ei internetyhteyttä. Yritetään uudelleen automaattisesti.',
@@ -98,6 +115,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Skannaa seurakunnan QR-koodi tai avaa linkki, jonka sait seurakunnalta.',
     other: 'Jokin meni vikaan. Yritetään uudelleen automaattisesti.',
     retry: 'Yritä uudelleen',
+    loading: 'Ladataan…',
   },
   pl: {
     noConnection: 'Brak połączenia z internetem. Ponowna próba nastąpi sama.',
@@ -105,6 +123,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Zeskanuj kod QR kościoła albo otwórz link, który dostałeś od kościoła.',
     other: 'Coś poszło nie tak. Ponowna próba nastąpi sama.',
     retry: 'Spróbuj ponownie',
+    loading: 'Ładowanie…',
   },
   uk: {
     noConnection: 'Немає підключення до інтернету. Спроба повториться сама.',
@@ -112,6 +131,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Відскануйте QR-код церкви або відкрийте посилання, яке дала церква.',
     other: 'Щось пішло не так. Спроба повториться сама.',
     retry: 'Спробувати ще раз',
+    loading: 'Завантаження…',
   },
   hu: {
     noConnection: 'Nincs internetkapcsolat. Magától újra próbálkozik.',
@@ -119,6 +139,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Olvasd be a gyülekezet QR-kódját, vagy nyisd meg a gyülekezettől kapott linket.',
     other: 'Valami hiba történt. Magától újra próbálkozik.',
     retry: 'Újra',
+    loading: 'Betöltés…',
   },
   cs: {
     noConnection: 'Žádné připojení k internetu. Zkusí to znovu samo.',
@@ -126,6 +147,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Naskenujte QR kód církve, nebo otevřete odkaz, který vám církev dala.',
     other: 'Něco se pokazilo. Zkusí to znovu samo.',
     retry: 'Zkusit znovu',
+    loading: 'Načítání…',
   },
   sk: {
     noConnection: 'Žiadne pripojenie na internet. Skúsi to znova samo.',
@@ -133,6 +155,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Naskenujte QR kód cirkvi alebo otvorte odkaz, ktorý vám cirkev dala.',
     other: 'Niečo sa pokazilo. Skúsi to znova samo.',
     retry: 'Skúsiť znova',
+    loading: 'Načítava sa…',
   },
   bg: {
     noConnection: 'Няма връзка с интернет. Опитва отново само.',
@@ -140,6 +163,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Сканирай QR кода на църквата или отвори връзката, която ти даде църквата.',
     other: 'Нещо се обърка. Опитва отново само.',
     retry: 'Опитай отново',
+    loading: 'Зарежда се…',
   },
   el: {
     noConnection: 'Δεν υπάρχει σύνδεση στο διαδίκτυο. Ξαναδοκιμάζει μόνο του.',
@@ -147,6 +171,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Σάρωσε τον κωδικό QR της εκκλησίας ή άνοιξε τον σύνδεσμο που σου έδωσε η εκκλησία.',
     other: 'Κάτι πήγε στραβά. Ξαναδοκιμάζει μόνο του.',
     retry: 'Δοκίμασε ξανά',
+    loading: 'Φόρτωση…',
   },
   tr: {
     noConnection: 'İnternet bağlantısı yok. Kendiliğinden yeniden dener.',
@@ -154,6 +179,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'Kilisenin QR kodunu tara ya da kilisenin verdiği bağlantıyı aç.',
     other: 'Bir şeyler ters gitti. Kendiliğinden yeniden dener.',
     retry: 'Yeniden dene',
+    loading: 'Yükleniyor…',
   },
   ar: {
     noConnection: 'لا يوجد اتصال بالإنترنت. تتم المحاولة مرة أخرى تلقائيًا.',
@@ -161,6 +187,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'امسح رمز QR الخاص بالكنيسة، أو افتح الرابط الذي أعطتك إياه الكنيسة.',
     other: 'حدث خطأ ما. تتم المحاولة مرة أخرى تلقائيًا.',
     retry: 'حاول مرة أخرى',
+    loading: 'جارٍ التحميل…',
   },
   fa: {
     noConnection: 'اتصال اینترنت نیست. خودش دوباره تلاش می‌کند.',
@@ -168,6 +195,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: 'کد QR کلیسا را اسکن کن یا پیوندی را که کلیسا به تو داده باز کن.',
     other: 'مشکلی پیش آمد. خودش دوباره تلاش می‌کند.',
     retry: 'دوباره تلاش کن',
+    loading: 'در حال بارگذاری…',
   },
   zh: {
     noConnection: '没有网络连接。会自动重试。',
@@ -175,6 +203,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: '请扫描教会的二维码，或打开教会给你的链接。',
     other: '出了点问题。会自动重试。',
     retry: '重试',
+    loading: '正在加载…',
   },
   ko: {
     noConnection: '인터넷 연결이 없습니다. 자동으로 다시 시도합니다.',
@@ -182,6 +211,7 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: '교회의 QR 코드를 스캔하거나 교회에서 받은 링크를 여세요.',
     other: '문제가 생겼습니다. 자동으로 다시 시도합니다.',
     retry: '다시 시도',
+    loading: '불러오는 중…',
   },
   ja: {
     noConnection: 'インターネットに接続していません。自動的にもう一度試します。',
@@ -189,5 +219,6 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     noAddress: '教会のQRコードを読み取るか、教会からもらったリンクを開いてください。',
     other: '問題が発生しました。自動的にもう一度試します。',
     retry: 'もう一度試す',
+    loading: '読み込み中…',
   },
 };

@@ -55,4 +55,9 @@ export const ja: Strings = {
   'error.retry': 'もう一度試す',
   'error.noAddress': '教会のQRコードを読み取るか、教会からもらったリンクを開いてください。',
   'app.android': 'Android アプリを入手',
+  'read.toNewText': '新しいテキストへ',
+  'app.loading': '読み込み中…',
+  'weak.note': '接続が弱くなっています。音声が一時的に途切れることがあります。',
+  'read.area': '礼拝のテキスト',
+  'choose.prompt': '言語を選択',
 };

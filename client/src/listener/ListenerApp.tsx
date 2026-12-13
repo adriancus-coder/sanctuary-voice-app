@@ -7,7 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type EventLanguage, type ListenGrant } from './api.ts';
-import { Button } from '../ui/index.ts';
+import { Button, VoiceBars } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
 import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
@@ -573,7 +573,14 @@ export function ListenerApp(): JSX.Element {
 
   // ── Render ────────────────────────────────────────────────────────────
   const p = S.phase.value;
-  if (p === 'loading') return <main class="lv lv--loading" aria-busy="true" />;
+  if (p === 'loading') {
+    return (
+      <main class="lv lv--loading" aria-busy="true">
+        <VoiceBars active size="lg" />
+        <p role="status">{startupLine('loading')}</p>
+      </main>
+    );
+  }
   if (p === 'error') {
     return (
       <main class="lv lv--error">

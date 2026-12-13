@@ -55,4 +55,9 @@ export const ar: Strings = {
   'error.retry': 'حاول مرة أخرى',
   'error.noAddress': 'امسح رمز QR الخاص بالكنيسة، أو افتح الرابط الذي أعطتك إياه الكنيسة.',
   'app.android': 'احصل على تطبيق أندرويد',
+  'read.toNewText': 'إلى النص الجديد',
+  'app.loading': 'جارٍ التحميل…',
+  'weak.note': 'الاتصال ضعيف. قد ينقطع الصوت للحظة.',
+  'read.area': 'نص الخدمة',
+  'choose.prompt': 'اختر اللغة',
 };

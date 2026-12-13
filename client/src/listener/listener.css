@@ -22,6 +22,7 @@
   color: var(--sv-text-muted);
   gap: var(--sv-space-4);
 }
+.lv--loading p,
 .lv--error p {
   margin: 0;
   max-width: 28rem;
@@ -85,6 +86,10 @@
   font-size: var(--sv-text-sm);
   text-align: center;
   margin: 0;
+}
+/* One language's words stay together; the line breaks between languages. */
+.lv-multiprompt__part {
+  display: inline-block;
 }
 .lv-langs {
   display: flex;
@@ -252,10 +257,32 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* The reading area and, over its bottom edge, the way back to the new text. */
+.lv-flowwrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lv-flow__jump {
+  position: absolute;
+  inset-block-end: var(--sv-space-3);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - var(--sv-space-6));
+}
 .lv-flow {
   display: flex;
   flex-direction: column;
   gap: 0.9em;
+  /* A long word or a URL wraps instead of scrolling the text sideways. */
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  /* The app decides where the text sits (following the new text); the browser's
+     own scroll anchoring would fight it when the text size changes. */
+  overflow-anchor: none;
   padding-block: var(--sv-space-2) var(--sv-space-5);
   font-family: var(--sv-font-read);
   font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
@@ -427,6 +454,7 @@
 }
 .lv-song__text {
   white-space: pre-line;
+  overflow-wrap: anywhere;
   font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
 }
 .lv-song__next {
@@ -470,18 +498,39 @@
   background: var(--sv-accent);
   color: var(--sv-on-accent);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sv-space-6);
+  padding: var(--sv-space-6) var(--sv-space-5);
   z-index: 10;
+  /* Scrolling is the last resort: only a message still taller than the screen
+     at the smallest size scrolls, and `margin: auto` on the text keeps its top
+     reachable (flex centring would push it above the screen). */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: lv-signal-in var(--sv-dur) var(--sv-ease);
 }
 .lv-signal__text {
-  font-size: var(--sv-text-3xl);
+  margin: auto;
+  max-width: 100%;
+  /* Never wider than a narrow phone allows (320 px ≈ 8 big letters a line). */
+  font-size: min(var(--sv-text-3xl), 11vw);
+  line-height: var(--sv-leading-tight);
   font-weight: var(--sv-weight-bold);
   text-align: center;
   letter-spacing: var(--sv-tracking-tight);
-  margin: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+/* The longer the message, the smaller the type, so it still fits one screen. */
+.lv-signal__text--medium {
+  font-size: min(var(--sv-text-2xl), 9vw);
+}
+.lv-signal__text--long {
+  font-size: min(var(--sv-text-xl), 7.5vw);
+  line-height: var(--sv-leading-snug);
+}
+.lv-signal__text--longest {
+  font-size: var(--sv-text-lg);
+  line-height: var(--sv-leading-snug);
 }
 @keyframes lv-signal-in {
   from {
@@ -512,7 +561,13 @@
   border: 2px solid var(--sv-accent);
   border-radius: var(--sv-radius-lg);
   box-shadow: var(--sv-shadow);
+  /* Never taller than the screen: a long message scrolls inside the sheet and
+     the button stays in reach on a small phone. */
+  max-height: calc(100dvh - 2 * var(--sv-space-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   animation: lv-teammsg-in var(--sv-dur) var(--sv-ease);
+}
+.lv-teammsg > * {
+  flex: none;
 }
 .lv-teammsg__label {
   display: flex;
@@ -522,6 +577,12 @@
   color: var(--sv-accent);
   font-size: var(--sv-text-sm);
   font-weight: var(--sv-weight-semibold);
+}
+.lv-teammsg .lv-teammsg__text {
+  flex: 0 1 auto;
+  min-height: 3em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .lv-teammsg__text {
   margin: 0;

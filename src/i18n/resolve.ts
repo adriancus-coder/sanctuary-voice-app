@@ -67,8 +67,13 @@ export function nativeName(lang: string): string {
 }
 
 /** The "Listen to the translation" line in a given language (English fallback). */
-export function listenLine(lang: string): string {
-  return resolveBundle(lang).strings['choose.listenToTranslation'] ?? '';
+export function listenLine(lang: string, overrides: Strings = {}): string {
+  return resolveBundle(lang, overrides).strings['choose.listenToTranslation'] ?? '';
+}
+
+/** "Choose language" in a given language (English fallback), one part of the choose screen's prompt. */
+export function chooseLine(lang: string, overrides: Strings = {}): string {
+  return resolveBundle(lang, overrides).strings['choose.prompt'] ?? '';
 }
 
 const PLACEHOLDER = /\{(\w+)\}/g;

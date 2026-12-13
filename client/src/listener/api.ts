@@ -7,6 +7,8 @@ export interface EventLanguage {
   readonly code: string;
   readonly nativeName: string;
   readonly listenLine: string;
+  /** "Choose language" in this language: the choose screen's prompt is built from these (absent from an older server). */
+  readonly chooseLine?: string;
   readonly dir: 'ltr' | 'rtl';
 }
 export interface ChurchInfo {

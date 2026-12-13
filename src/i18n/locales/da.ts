@@ -55,4 +55,9 @@ export const da: Strings = {
   'error.retry': 'Prøv igen',
   'error.noAddress': 'Scan kirkens QR-kode, eller åbn det link, du fik af kirken.',
   'app.android': 'Hent Android-appen',
+  'read.toNewText': 'Til den nye tekst',
+  'app.loading': 'Indlæser…',
+  'weak.note': 'Svag forbindelse. Lyden kan falde ud et øjeblik.',
+  'read.area': 'Gudstjenestens tekst',
+  'choose.prompt': 'Vælg sprog',
 };

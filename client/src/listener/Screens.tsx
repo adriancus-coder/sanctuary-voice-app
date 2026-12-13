@@ -5,8 +5,8 @@
  * chosen nothing here renders Romanian or English to someone who chose otherwise
  * — the whole bundle is the chosen language.
  */
-import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
@@ -14,7 +14,37 @@ import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
 import type { EventLanguage } from './api.ts';
 
-const CHOOSE_PROMPT = 'Velg språk / Choose language / Alege limba / Выберите язык';
+/** Only when the church's languages are not known (yet): the four the app started with. */
+const CHOOSE_PROMPT_FALLBACK = 'Velg språk / Choose language / Alege limba / Выберите язык';
+
+/**
+ * "Choose language" once in each of the church's languages, in the church's
+ * order, each part marked with its own language and direction so it is set in
+ * the right script and read aloud correctly. Two languages that fall back to
+ * the same words (English for a language still being translated) say it once.
+ */
+function ChoosePrompt({ languages }: { languages: readonly EventLanguage[] }): JSX.Element {
+  const seen = new Set<string>();
+  const parts = languages.filter((l) => {
+    const line = (l.chooseLine ?? '').trim();
+    if (line === '' || seen.has(line)) return false;
+    seen.add(line);
+    return true;
+  });
+  if (parts.length === 0) return <p class="lv-multiprompt">{CHOOSE_PROMPT_FALLBACK}</p>;
+  return (
+    <p class="lv-multiprompt">
+      {parts.map((l, i) => (
+        <span key={l.code}>
+          {i > 0 ? ' / ' : null}
+          <span class="lv-multiprompt__part" lang={l.code} dir={l.dir}>
+            {l.chooseLine}
+          </span>
+        </span>
+      ))}
+    </p>
+  );
+}
 
 function DeviceChip(): JSX.Element | null {
   const code = S.deviceCode.value;
@@ -49,7 +79,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
   return (
     <main class="lv lv--choose">
       <h1 class="lv-church">{churchName}</h1>
-      <p class="lv-multiprompt">{CHOOSE_PROMPT}</p>
+      <ChoosePrompt languages={languages} />
       <div class="lv-langs">
         {ordered.map((lang) => {
           const highlighted = lang.code === remembered || (remembered === null && lang.code === preselect);
@@ -115,7 +145,7 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
   const text = message.text ?? (key !== undefined ? t(key) : '');
   if (text === '') return null;
   return (
-    <div class="lv-teammsg" role="alertdialog" aria-labelledby="lv-teammsg-label" aria-describedby="lv-teammsg-text">
+    <Sheet class="lv-teammsg" labelledBy="lv-teammsg-label" describedBy="lv-teammsg-text" focusKey={text}>
       <p class="lv-teammsg__label" id="lv-teammsg-label">
         <Icon name="alert" size={18} /> {t('msg.fromTeam')}
       </p>
@@ -125,6 +155,32 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
       <Button variant="primary" size="lg" block onClick={onDismiss}>
         {message.preset === 'start-audio' ? t('audio.tapToHear') : t('msg.ok')}
       </Button>
+    </Sheet>
+  );
+}
+
+/**
+ * The raised sheet a team message or the headphones question stands in. While
+ * it is open the keyboard / screen-reader focus is on its first button (a new
+ * message moves it there again), and when it closes focus goes back to where
+ * the person was, instead of being lost at the top of the page.
+ */
+function Sheet({ class: className, labelledBy, describedBy, focusKey, children }: { class: string; labelledBy: string; describedBy: string; focusKey: string; children: ComponentChildren }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<Element | null>(null);
+  useEffect(() => {
+    returnTo.current = document.activeElement;
+    return () => {
+      const back = returnTo.current;
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [focusKey]);
+  return (
+    <div class={className} ref={box} role="alertdialog" aria-labelledby={labelledBy} aria-describedby={describedBy}>
+      {children}
     </div>
   );
 }
@@ -137,7 +193,7 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
 function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }): JSX.Element | null {
   if (!S.askingHeadphones.value) return null;
   return (
-    <div class="lv-teammsg lv-hpconfirm" role="alertdialog" aria-labelledby="lv-hp-title" aria-describedby="lv-hp-text">
+    <Sheet class="lv-teammsg lv-hpconfirm" labelledBy="lv-hp-title" describedBy="lv-hp-text" focusKey="headphones">
       <p class="lv-teammsg__label" id="lv-hp-title">
         <Icon name="headphones" size={18} /> {t('headphones.confirmTitle')}
       </p>
@@ -150,7 +206,7 @@ function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onC
       <Button variant="ghost" block onClick={onCancel}>
         {t('problem.cancel')}
       </Button>
-    </div>
+    </Sheet>
   );
 }
 
@@ -227,7 +283,9 @@ export function Listen(props: ListenProps): JSX.Element {
       )}
 
       {S.weakConnection.value ? (
-        <p class="lv-weak">{S.lowBandwidth.value ? t('lowBandwidth.on') : ''}</p>
+        <p class="lv-weak" role="status">
+          {S.lowBandwidth.value ? t('lowBandwidth.on') : t('weak.note')}
+        </p>
       ) : null}
 
       <div class="lv-switches">
@@ -437,37 +495,98 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
   const box = useRef<HTMLDivElement>(null);
   /** Follow the newest text unless the person scrolled up to re-read something. */
   const follow = useRef(true);
+  /** The person is reading back: offer the way down to the new text. */
+  const [away, setAway] = useState(false);
+  /** Scroll events caused by the text re-flowing (a new text size), not by the person. */
+  const settling = useRef(false);
+  const size = S.textSize.value;
   const progress = flow.progress;
   const last = flow.paragraphs[flow.paragraphs.length - 1];
 
-  useEffect(() => {
+  function toEnd(): void {
     const el = box.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [flow, S.textSize.value]);
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+
+  // New text: stay with it while following.
+  useLayoutEffect(() => {
+    if (follow.current) toEnd();
+  }, [flow]);
+
+  // A new text size re-flows everything. The decision to follow was made before
+  // the change; the scroll events the re-flow fires must not overturn it.
+  useLayoutEffect(() => {
+    if (!follow.current) return;
+    settling.current = true;
+    toEnd();
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (follow.current) toEnd();
+        settling.current = false;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      settling.current = false;
+    };
+  }, [size]);
+
+  function jumpToNew(): void {
+    const el = box.current;
+    if (!el) return;
+    follow.current = true;
+    setAway(false);
+    // At once, not smoothly: a long way back would otherwise still be scrolling
+    // (and not following) when the next words arrive.
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // The reading font arrives after the first paint and re-flows the text.
+  useEffect(() => {
+    let live = true;
+    void document.fonts.ready.then(() => {
+      if (live && follow.current) toEnd();
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   return (
-    <div
-      class="lv-flow"
-      ref={box}
-      lang={S.language.value ?? undefined}
-      dir={bundle.value?.dir ?? 'ltr'}
-      tabIndex={0}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-    >
-      {note !== null ? <p class="lv-flow__note">{note}</p> : null}
-      {flow.paragraphs.map((p) => (
-        <p key={p.entry} class={progress === null && p === last ? 'lv-flow__p is-current' : 'lv-flow__p'}>
-          {p.text}
-        </p>
-      ))}
-      {progress !== null ? (
-        <p class="lv-flow__p is-current">
-          {progress.text.slice(0, progress.freshFrom)}
-          <span class="lv-flow__fresh">{progress.text.slice(progress.freshFrom)}</span>
-        </p>
+    <div class="lv-flowwrap">
+      <div
+        class="lv-flow"
+        ref={box}
+        lang={S.language.value ?? undefined}
+        dir={bundle.value?.dir ?? 'ltr'}
+        tabIndex={0}
+        role="region"
+        aria-label={t('read.area')}
+        onScroll={(e) => {
+          if (settling.current) return;
+          const el = e.currentTarget;
+          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          follow.current = atEnd;
+          setAway(!atEnd);
+        }}
+      >
+        {note !== null ? <p class="lv-flow__note">{note}</p> : null}
+        {flow.paragraphs.map((p) => (
+          <p key={p.entry} class={progress === null && p === last ? 'lv-flow__p is-current' : 'lv-flow__p'}>
+            {p.text}
+          </p>
+        ))}
+        {progress !== null ? (
+          <p class="lv-flow__p is-current">
+            {progress.text.slice(0, progress.freshFrom)}
+            <span class="lv-flow__fresh">{progress.text.slice(progress.freshFrom)}</span>
+          </p>
+        ) : null}
+      </div>
+      {away ? (
+        <Button variant="primary" class="lv-flow__jump" onClick={jumpToNew}>
+          {t('read.toNewText')}
+        </Button>
       ) : null}
     </div>
   );
@@ -502,10 +621,20 @@ function Song({ onToggleSongVoice }: { onToggleSongVoice: (on: boolean) => void 
   );
 }
 
+/** How big a quick signal can be set: a word or two fills the screen, a sentence steps down. */
+function signalSize(text: string): '' | 'medium' | 'long' | 'longest' {
+  const length = text.trim().length;
+  if (length <= 24) return '';
+  if (length <= 60) return 'medium';
+  if (length <= 140) return 'long';
+  return 'longest';
+}
+
 function QuickSignal({ text }: { text: string }): JSX.Element {
+  const size = signalSize(text);
   return (
     <div class="lv-signal" role="alert">
-      <p class="lv-signal__text">{text}</p>
+      <p class={size === '' ? 'lv-signal__text' : `lv-signal__text lv-signal__text--${size}`}>{text}</p>
     </div>
   );
 }

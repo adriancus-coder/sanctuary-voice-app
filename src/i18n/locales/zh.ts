@@ -55,4 +55,9 @@ export const zh: Strings = {
   'error.retry': '重试',
   'error.noAddress': '请扫描教会的二维码，或打开教会给你的链接。',
   'app.android': '下载安卓应用',
+  'read.toNewText': '回到最新文字',
+  'app.loading': '正在加载…',
+  'weak.note': '网络连接较弱，声音可能会短暂中断。',
+  'read.area': '礼拜文字',
+  'choose.prompt': '选择语言',
 };

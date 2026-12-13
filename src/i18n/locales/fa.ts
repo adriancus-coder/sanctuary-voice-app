@@ -55,4 +55,9 @@ export const fa: Strings = {
   'error.retry': 'دوباره تلاش کن',
   'error.noAddress': 'کد QR کلیسا را اسکن کن یا پیوندی را که کلیسا به تو داده باز کن.',
   'app.android': 'دریافت برنامهٔ اندروید',
+  'read.toNewText': 'به متن جدید',
+  'app.loading': 'در حال بارگذاری…',
+  'weak.note': 'اتصال ضعیف است. ممکن است صدا لحظه‌ای قطع شود.',
+  'read.area': 'متن جلسهٔ عبادت',
+  'choose.prompt': 'زبان را انتخاب کنید',
 };

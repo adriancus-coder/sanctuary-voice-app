@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { notFound } from '../errors.ts';
 import { LISTENER_LOCALES } from '../../i18n/catalog.ts';
-import { resolveBundle, nativeName, listenLine } from '../../i18n/resolve.ts';
+import { resolveBundle, nativeName, listenLine, chooseLine, builtInLocale } from '../../i18n/resolve.ts';
 import { directionOf } from '../../i18n/catalog.ts';
 import { resolveTeamBundle } from '../../i18n/team-catalog.ts';
 import type { ListenerLanguage } from '../live/realtime.ts';
@@ -25,12 +25,19 @@ const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' }
 
 /** The church's event languages as the listener's choose-language screen shows them. */
 export function listenerLanguages(ctx: AppContext, churchId: string): ListenerLanguage[] {
-  return ctx.churchLanguages.list(churchId).map((l) => ({
-    code: l.code,
-    nativeName: l.nativeName ?? nativeName(l.code),
-    listenLine: listenLine(l.code),
-    dir: directionOf(l.code),
-  }));
+  return ctx.churchLanguages.list(churchId).map((l) => {
+    // The church's own strings for the language, as its bundle would carry them:
+    // reviewed edits over a built-in catalog, generated drafts for any other.
+    const code = l.code.toLowerCase();
+    const overrides = builtInLocale(code) !== null ? ctx.interfaceStrings.reviewedBundle(churchId, code) : ctx.interfaceStrings.bundle(churchId, code);
+    return {
+      code: l.code,
+      nativeName: l.nativeName ?? nativeName(l.code),
+      listenLine: listenLine(l.code, overrides),
+      chooseLine: chooseLine(l.code, overrides),
+      dir: directionOf(l.code),
+    };
+  });
 }
 
 export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): void {

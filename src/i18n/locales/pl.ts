@@ -55,4 +55,9 @@ export const pl: Strings = {
   'error.retry': 'Spróbuj ponownie',
   'error.noAddress': 'Zeskanuj kod QR kościoła albo otwórz link, który dostałeś od kościoła.',
   'app.android': 'Pobierz aplikację na Androida',
+  'read.toNewText': 'Do nowego tekstu',
+  'app.loading': 'Ładowanie…',
+  'weak.note': 'Słabe połączenie. Dźwięk może na chwilę zanikać.',
+  'read.area': 'Tekst nabożeństwa',
+  'choose.prompt': 'Wybierz język',
 };

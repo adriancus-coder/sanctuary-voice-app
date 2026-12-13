@@ -55,4 +55,9 @@ export const es: Strings = {
   'error.retry': 'Intentar de nuevo',
   'error.noAddress': 'Escanea el código QR de la iglesia o abre el enlace que te dio la iglesia.',
   'app.android': 'Descargar la app para Android',
+  'read.toNewText': 'Al texto nuevo',
+  'app.loading': 'Cargando…',
+  'weak.note': 'Conexión débil. El sonido puede cortarse un momento.',
+  'read.area': 'Texto del culto',
+  'choose.prompt': 'Elige el idioma',
 };

@@ -55,4 +55,9 @@ export const sv: Strings = {
   'error.retry': 'Försök igen',
   'error.noAddress': 'Skanna kyrkans QR-kod, eller öppna länken du fick av kyrkan.',
   'app.android': 'Hämta Android-appen',
+  'read.toNewText': 'Till den nya texten',
+  'app.loading': 'Laddar…',
+  'weak.note': 'Svag anslutning. Ljudet kan försvinna en kort stund.',
+  'read.area': 'Gudstjänstens text',
+  'choose.prompt': 'Välj språk',
 };

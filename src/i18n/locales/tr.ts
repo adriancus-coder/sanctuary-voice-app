@@ -55,4 +55,9 @@ export const tr: Strings = {
   'error.retry': 'Yeniden dene',
   'error.noAddress': 'Kilisenin QR kodunu tara ya da kilisenin verdiği bağlantıyı aç.',
   'app.android': 'Android uygulamasını indir',
+  'read.toNewText': 'Yeni metne git',
+  'app.loading': 'Yükleniyor…',
+  'weak.note': 'Zayıf bağlantı. Ses bir an kesilebilir.',
+  'read.area': 'İbadetin metni',
+  'choose.prompt': 'Dil seçin',
 };
