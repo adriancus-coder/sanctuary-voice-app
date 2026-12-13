@@ -11,6 +11,7 @@ import { api, ApiError, type Account } from './api.ts';
 import { Operator } from './Operator.tsx';
 import { QrPrint } from './QrPrint.tsx';
 import { Settings } from './Settings.tsx';
+import { Glossary } from './Glossary.tsx';
 import { Members } from './Members.tsx';
 import { InvitePage, ResetPage, SignIn } from './Access.tsx';
 import { loadTeamStrings, stringsReady, t, has, teamLang, TEAM_LANGS, type TeamLang } from './i18n.ts';
@@ -87,6 +88,7 @@ export function TeamApp(): JSX.Element {
     if (path === '/team/qr') return <QrPrint />;
     if (path === '/team/settings') return <Settings account={account} onSignOut={signOut} />;
     if (path === '/team/members') return <Members account={account} onSignOut={signOut} />;
+    if (path === '/team/glossary') return <Glossary account={account} onSignOut={signOut} />;
     return <Operator account={account} onSignOut={signOut} />;
   }
   return (

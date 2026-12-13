@@ -1236,3 +1236,44 @@ a.sv-btn {
 .tm-langrow .tm-fixdelay {
   grid-column: 1 / -1;
 }
+
+/* The glossary page: a term's other forms as a compact list, the add/edit form, the live preview. */
+.tm-glossary__forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-1) var(--sv-space-3);
+  margin: var(--sv-space-1) 0 0;
+}
+.tm-glossary__forms div {
+  display: flex;
+  gap: var(--sv-space-1);
+}
+.tm-glossary__forms dt {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.tm-glossary__forms dt::after {
+  content: ':';
+}
+.tm-glossary__forms dd {
+  margin: 0;
+}
+.tm-glossary__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  padding: var(--sv-space-3);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-sm);
+  inline-size: 100%;
+}
+.tm-glossary__preview {
+  white-space: pre-wrap;
+  font-size: var(--sv-text-sm);
+  max-block-size: 24rem;
+  overflow: auto;
+  background: var(--sv-surface-2, transparent);
+  padding: var(--sv-space-3);
+  border-radius: var(--sv-radius-sm);
+  margin: var(--sv-space-3) 0 0;
+}

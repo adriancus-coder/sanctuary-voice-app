@@ -46,6 +46,19 @@ export interface InvitationView {
   readonly role: Role;
   readonly churchName: string | null;
 }
+/** One term of the church's glossary: its agreed form per language. */
+export interface GlossaryEntry {
+  readonly id: string;
+  readonly forms: Readonly<Record<string, string>>;
+  readonly note: string | null;
+}
+export interface GlossaryView {
+  readonly entries: readonly GlossaryEntry[];
+  /** The glossary's columns: the spoken language, the event languages, any other a term uses. */
+  readonly languages: readonly { readonly code: string; readonly name: string }[];
+  /** Built-in starter terms the church does not have yet. */
+  readonly starterMissing: number;
+}
 export interface AuthState {
   readonly needsFirstRun: boolean;
   readonly account: Account | null;
@@ -200,6 +213,12 @@ export const api = {
   languages: () => call<{ languages: EventLanguage[] }>('GET', '/api/team/languages'),
   setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
   settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),
+  glossary: () => call<GlossaryView>('GET', '/api/team/glossary'),
+  addGlossaryEntry: (forms: Record<string, string>, note: string | null) => call<{ entry: GlossaryEntry }>('POST', '/api/team/glossary', { forms, note }),
+  updateGlossaryEntry: (id: string, forms: Record<string, string>, note: string | null) => call<{ entry: GlossaryEntry }>('PUT', `/api/team/glossary/${enc(id)}`, { forms, note }),
+  removeGlossaryEntry: (id: string) => call<{ ok: boolean }>('DELETE', `/api/team/glossary/${enc(id)}`),
+  addGlossaryStarter: () => call<GlossaryView & { added: number }>('POST', '/api/team/glossary/starter'),
+  glossaryLiveInstruction: (language: string) => call<{ instruction: string }>('GET', `/api/team/glossary/live-instruction?language=${enc(language)}`),
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
   setRequireHeadphones: (requireHeadphones: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { requireHeadphones }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
