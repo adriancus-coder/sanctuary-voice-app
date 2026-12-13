@@ -29,6 +29,7 @@ import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 import { BridgeStore } from './bridge/store.ts';
 import { SongService } from './bridge/songs.ts';
 import { BridgeHub } from './bridge/hub.ts';
+import { SongPause } from './live/song-pause.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -63,6 +64,8 @@ export interface AppContext {
   readonly bridgeStore: BridgeStore;
   readonly songs: SongService;
   readonly bridge: BridgeHub;
+  /** Pauses the speech translation while a song is on the worship app's screen. */
+  readonly songPause: SongPause;
 }
 
 export interface ContextOverrides {
@@ -77,6 +80,8 @@ export interface ContextOverrides {
   /** Text and voice seams; pass null to run without them. */
   readonly translator?: TextTranslator | null;
   readonly voice?: VoiceSynth | null;
+  /** How long after a song is cleared the speech translation resumes (tests shorten it). */
+  readonly songResumeAfterMs?: number;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -106,7 +111,14 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug });
-  const bridge = new BridgeHub({ store: bridgeStore, songs, live, log, languagesOf, sendsText: (churchId) => churchSettings.get(churchId).bridgeText });
+  const songPause = new SongPause({
+    apply: (churchId, view) => {
+      live.setSongPause(churchId, view);
+    },
+    enabled: (churchId) => churchSettings.get(churchId).pauseAtSongs,
+    ...(overrides.songResumeAfterMs !== undefined ? { resumeAfterMs: overrides.songResumeAfterMs } : {}),
+  });
+  const bridge = new BridgeHub({ store: bridgeStore, songs, songPause, live, log, languagesOf, sendsText: (churchId) => churchSettings.get(churchId).bridgeText });
   return {
     config,
     db,
@@ -137,5 +149,6 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     bridgeStore,
     songs,
     bridge,
+    songPause,
   };
 }

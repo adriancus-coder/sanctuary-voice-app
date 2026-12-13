@@ -16,7 +16,7 @@
  */
 import { GoogleGenAI } from '@google/genai';
 
-export type TranslationKind = 'notice' | 'song' | 'interface';
+export type TranslationKind = 'notice' | 'song' | 'title' | 'interface';
 
 export interface TranslateRequest {
   readonly text: string;
@@ -38,6 +38,8 @@ const INSTRUCTIONS: Record<TranslationKind, string> = {
   notice:
     'You translate short notices shown on the phones of people attending a church service. Translate faithfully and naturally, in the plain, warm register a church would use. Keep names and numbers as they are. Do not add or explain anything.',
   song: 'You translate the lyrics of Christian worship songs so that people can follow what is being sung. Translate the meaning faithfully, line by line, keeping the line breaks. Do not rhyme at the cost of meaning, and do not add or explain anything.',
+  title:
+    'You translate the titles of Christian worship songs, shown above the translated lyrics so that people know which song is being sung. Translate the meaning of the title naturally and keep it short. Keep names as they are. Do not add quotes or explain anything.',
   interface:
     'You translate the interface strings of a mobile app for following a church service in translation. Keep them short and natural, keep placeholders such as {language} or {code} exactly as written, and do not add or explain anything.',
 };

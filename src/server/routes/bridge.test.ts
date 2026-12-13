@@ -243,7 +243,7 @@ describe('worship bridge: the /bridge socket', () => {
     await waitFor(() => en.received.some((m) => m.t === 'song' && m.audioUrl !== null));
     const song = en.received.findLast((m) => m.t === 'song');
     assert.ok(song?.t === 'song');
-    assert.equal(song.title, 'Ce mare ești Tu');
+    assert.equal(song.title, '[en] Ce mare ești Tu');
     assert.equal(song.section, '[en] Strofa 1');
     assert.equal(song.text, `[en] ${verse.text}`);
     assert.equal(song.nextLabel, '[en] Refren');
@@ -319,6 +319,46 @@ describe('worship bridge: the /bridge socket', () => {
     s.transport.pushMic(new Int16Array(1600).fill(4000));
     await s.clock.advance(200);
     assert.equal(worship.got.length, before);
+
+    worship.socket.close();
+    await t.app.close();
+  });
+
+  it('pauses the speech translation while a song is on screen, lets the operator override it, and resumes after the song', async () => {
+    const s = stand();
+    const t = await freshApp({}, { ...s, songResumeAfterMs: 50 });
+    const { jar, churchId } = await setup(t, ['ro', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const { grant } = await pairAndConnect(t, jar);
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+    const pause = () => t.ctx.live.snapshot(churchId).songPause;
+    assert.deepEqual(pause(), { song: false, paused: false });
+    assert.equal((await inj(t.app, jar, 'GET', '/api/team/bridge')).json<{ pauseAtSongs: boolean }>().pauseAtSongs, true);
+
+    const verse = { hash: SHA(3), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare' };
+    worship.socket.emit('song.current', { ...verse, lang: 'ro' });
+    await waitFor(() => pause().paused);
+    assert.deepEqual(pause(), { song: true, paused: true });
+
+    // "Reia acum": the lyrics stayed on screen while the pastor speaks.
+    const resumed = await inj(t.app, jar, 'POST', '/api/live/song-pause', { paused: false });
+    assert.deepEqual(resumed.json<{ songPause: unknown }>().songPause, { song: true, paused: false });
+    assert.deepEqual(pause(), { song: true, paused: false });
+    assert.deepEqual((await inj(t.app, jar, 'POST', '/api/live/song-pause', { paused: true })).json<{ songPause: unknown }>().songPause, { song: true, paused: true });
+
+    // Cleared: still paused for the short wait, then the speech is translated again.
+    worship.socket.emit('song.clear');
+    await waitFor(() => !pause().song);
+    assert.deepEqual(pause(), { song: false, paused: false });
+
+    // Turned off by the team: a song no longer pauses by itself.
+    const off = await inj(t.app, jar, 'PATCH', '/api/team/bridge', { pauseAtSongs: false });
+    assert.equal(off.json<{ pauseAtSongs: boolean }>().pauseAtSongs, false);
+    worship.socket.emit('song.current', { ...verse, lang: 'ro' });
+    await waitFor(() => pause().song);
+    assert.equal(pause().paused, false);
+    assert.equal((await inj(t.app, jar, 'PATCH', '/api/team/bridge', { pauseAtSongs: 'yes' })).statusCode, 400);
 
     worship.socket.close();
     await t.app.close();

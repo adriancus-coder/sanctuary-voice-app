@@ -65,6 +65,8 @@ export interface ChurchSettings {
    * headphones are connected. Browsers and line-out pages are not affected.
    */
   readonly requireHeadphones: boolean;
+  /** Pause the speech translation while the worship app has a song on screen. */
+  readonly pauseAtSongs: boolean;
 }
 
 /** A partial update; an explicit `undefined` leaves a field unchanged. */
@@ -73,6 +75,7 @@ export interface ChurchSettingsPatch {
   readonly listenerLimit?: number | null | undefined;
   readonly bridgeText?: boolean | undefined;
   readonly requireHeadphones?: boolean | undefined;
+  readonly pauseAtSongs?: boolean | undefined;
 }
 
 interface SettingsRow {
@@ -80,9 +83,10 @@ interface SettingsRow {
   listener_limit: number | null;
   bridge_text: number;
   require_headphones: number;
+  pause_at_songs: number;
 }
 
-const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true };
+const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true, pauseAtSongs: true };
 
 export class ChurchSettingsStore {
   readonly #db: DB;
@@ -91,9 +95,9 @@ export class ChurchSettingsStore {
   }
 
   get(churchId: string): ChurchSettings {
-    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
+    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
     if (!row) return DEFAULT_SETTINGS;
-    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1 };
+    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1, pauseAtSongs: row.pause_at_songs === 1 };
   }
 
   update(churchId: string, patch: ChurchSettingsPatch): ChurchSettings {
@@ -103,14 +107,15 @@ export class ChurchSettingsStore {
       listenerLimit: patch.listenerLimit !== undefined ? patch.listenerLimit : current.listenerLimit,
       bridgeText: patch.bridgeText ?? current.bridgeText,
       requireHeadphones: patch.requireHeadphones ?? current.requireHeadphones,
+      pauseAtSongs: patch.pauseAtSongs ?? current.pauseAtSongs,
     };
     this.#db
       .prepare(
-        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, updated_at)
-         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @now)
-         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, updated_at = @now`,
+        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, updated_at)
+         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @pauseAtSongs, @now)
+         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, pause_at_songs = @pauseAtSongs, updated_at = @now`,
       )
-      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, now: nowIso() });
+      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, pauseAtSongs: next.pauseAtSongs ? 1 : 0, now: nowIso() });
     return next;
   }
 

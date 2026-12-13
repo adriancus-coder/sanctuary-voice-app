@@ -333,6 +333,17 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'pause_at_songs',
+    up: (db) => {
+      db.exec(`
+        -- The speech translation pauses while the worship app has a song on
+        -- screen, and resumes a few seconds after. On unless the church turns it off.
+        ALTER TABLE church_settings ADD COLUMN pause_at_songs INTEGER NOT NULL DEFAULT 1;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

@@ -128,6 +128,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   app.addHook('onClose', async () => {
     clearInterval(pruneTimer);
     await ctx.bridge.close();
+    ctx.songPause.close();
     await ctx.live.stopAll();
   });
 

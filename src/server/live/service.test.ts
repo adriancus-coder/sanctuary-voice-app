@@ -468,6 +468,44 @@ describe('LiveService: a cap on languages running at once (C1)', () => {
   });
 });
 
+describe('LiveService song pause', () => {
+  it('stops sending the microphone to the engine while paused (after a short silence) and resumes at once', async () => {
+    const { engine, transport, service, states } = make();
+    const sent: Buffer[] = [];
+    const openSession = engine.openSession.bind(engine);
+    engine.openSession = async (options, listener) => {
+      const session = await openSession(options, listener);
+      const sendAudio = session.sendAudio.bind(session);
+      session.sendAudio = (buf: Buffer) => {
+        sent.push(buf);
+        sendAudio(buf);
+      };
+      return session;
+    };
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    const loud = () => new Int16Array(1600).fill(8000); // 100 ms
+
+    transport.pushMic(loud());
+    assert.equal(sent.length, 1);
+
+    service.setSongPause({ song: true, paused: true });
+    assert.deepEqual(service.snapshot().songPause, { song: true, paused: true });
+    assert.deepEqual(states.at(-1)?.songPause, { song: true, paused: true });
+    // One second of silence closes the sentence that was cut off; then nothing.
+    for (let i = 0; i < 30; i++) transport.pushMic(loud());
+    const flushed = sent.slice(1);
+    assert.equal(flushed.length, 10);
+    assert.ok(flushed.every((b) => b.every((byte) => byte === 0)));
+
+    service.setSongPause({ song: true, paused: false });
+    transport.pushMic(loud());
+    assert.equal(sent.length, 12);
+    assert.ok(sent.at(-1)?.some((byte) => byte !== 0));
+    await service.stop();
+  });
+});
+
 describe('LiveService fixing the delay', () => {
   it('jumps a language to the live edge on request', async () => {
     const { service } = make();
