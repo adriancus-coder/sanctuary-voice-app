@@ -56,4 +56,6 @@ export const nl: Strings = {
   'error.noAddress': 'Scan de QR-code van de kerk, of open de link die je van de kerk kreeg.',
   'app.android': 'Download de Android-app',
   'read.toNewText': 'Naar de nieuwe tekst',
+  'app.loading': 'Laden…',
+  'weak.note': 'Zwakke verbinding. Het geluid kan even wegvallen.',
 };

@@ -68,4 +68,6 @@ export const en: Strings = {
   'error.noAddress': "Scan the church's QR code, or open the link the church gave you.",
   'app.android': 'Get the Android app',
   'read.toNewText': 'To the new text',
+  'app.loading': 'Loading…',
+  'weak.note': 'Weak connection. The sound may break up for a moment.',
 };

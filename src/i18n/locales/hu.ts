@@ -56,4 +56,6 @@ export const hu: Strings = {
   'error.noAddress': 'Olvasd be a gyülekezet QR-kódját, vagy nyisd meg a gyülekezettől kapott linket.',
   'app.android': 'Android-alkalmazás letöltése',
   'read.toNewText': 'Az új szöveghez',
+  'app.loading': 'Betöltés…',
+  'weak.note': 'Gyenge kapcsolat. A hang egy pillanatra kihagyhat.',
 };

@@ -56,4 +56,6 @@ export const tr: Strings = {
   'error.noAddress': 'Kilisenin QR kodunu tara ya da kilisenin verdiği bağlantıyı aç.',
   'app.android': 'Android uygulamasını indir',
   'read.toNewText': 'Yeni metne git',
+  'app.loading': 'Yükleniyor…',
+  'weak.note': 'Zayıf bağlantı. Ses bir an kesilebilir.',
 };

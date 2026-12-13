@@ -56,4 +56,6 @@ export const ko: Strings = {
   'error.noAddress': '교회의 QR 코드를 스캔하거나 교회에서 받은 링크를 여세요.',
   'app.android': 'Android 앱 받기',
   'read.toNewText': '새 텍스트로',
+  'app.loading': '불러오는 중…',
+  'weak.note': '연결이 약합니다. 소리가 잠시 끊길 수 있습니다.',
 };

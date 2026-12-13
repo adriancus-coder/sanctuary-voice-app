@@ -227,7 +227,9 @@ export function Listen(props: ListenProps): JSX.Element {
       )}
 
       {S.weakConnection.value ? (
-        <p class="lv-weak">{S.lowBandwidth.value ? t('lowBandwidth.on') : ''}</p>
+        <p class="lv-weak" role="status">
+          {S.lowBandwidth.value ? t('lowBandwidth.on') : t('weak.note')}
+        </p>
       ) : null}
 
       <div class="lv-switches">

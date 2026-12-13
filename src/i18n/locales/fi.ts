@@ -56,4 +56,6 @@ export const fi: Strings = {
   'error.noAddress': 'Skannaa seurakunnan QR-koodi tai avaa linkki, jonka sait seurakunnalta.',
   'app.android': 'Hanki Android-sovellus',
   'read.toNewText': 'Uuteen tekstiin',
+  'app.loading': 'Ladataan…',
+  'weak.note': 'Heikko yhteys. Ääni voi katketa hetkeksi.',
 };

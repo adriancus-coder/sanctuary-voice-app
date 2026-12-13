@@ -56,4 +56,6 @@ export const pt: Strings = {
   'error.noAddress': 'Escaneie o código QR da igreja ou abra o link que a igreja lhe deu.',
   'app.android': 'Baixar o app para Android',
   'read.toNewText': 'Para o texto novo',
+  'app.loading': 'Carregando…',
+  'weak.note': 'Conexão fraca. O som pode falhar por um momento.',
 };

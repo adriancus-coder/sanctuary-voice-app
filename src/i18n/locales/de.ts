@@ -56,4 +56,6 @@ export const de: Strings = {
   'error.noAddress': 'Scanne den QR-Code der Gemeinde oder öffne den Link, den dir die Gemeinde gegeben hat.',
   'app.android': 'Android-App holen',
   'read.toNewText': 'Zum neuen Text',
+  'app.loading': 'Wird geladen…',
+  'weak.note': 'Schwache Verbindung. Der Ton kann kurz aussetzen.',
 };
