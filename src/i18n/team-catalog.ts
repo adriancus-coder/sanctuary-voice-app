@@ -112,6 +112,7 @@ const en: Strings = {
   'qr.note': 'The address never changes: the same code works at every service.',
   'qr.alt': 'QR code for {address}',
   'qr.back': 'Back',
+  'qr.liveTitle': 'Link for listeners',
 
   'signals.title': 'Quick signals',
   'signals.other': 'Other message',
@@ -613,6 +614,7 @@ const ro: Strings = {
   'qr.note': 'Adresa nu se schimbă niciodată: același cod merge la fiecare serviciu.',
   'qr.alt': 'Cod QR pentru {address}',
   'qr.back': 'Înapoi',
+  'qr.liveTitle': 'Link pentru participanți',
 
   'signals.title': 'Semnale rapide',
   'signals.other': 'Alt mesaj',
@@ -1114,6 +1116,7 @@ const nb: Strings = {
   'qr.note': 'Adressen endres aldri: den samme koden virker på hver gudstjeneste.',
   'qr.alt': 'QR-kode for {address}',
   'qr.back': 'Tilbake',
+  'qr.liveTitle': 'Lenke for lyttere',
 
   'signals.title': 'Hurtigsignaler',
   'signals.other': 'Annen melding',

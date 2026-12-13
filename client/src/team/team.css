@@ -645,6 +645,17 @@ a.tm-statusbar__alert:hover {
   }
 }
 
+/* Live screen: the listener link and QR for late arrivals, compact until asked. */
+.tm-plink__address {
+  margin-bottom: var(--sv-space-2);
+}
+.tm-plink__actions .sv-btn {
+  flex: 1 1 auto;
+}
+.tm-plink__code {
+  margin-top: var(--sv-space-3);
+}
+
 /* ---- Live (screen 6) ----------------------------------------------------- */
 .tm-live {
   display: flex;
