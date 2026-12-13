@@ -89,7 +89,7 @@ button.tm-link {
   border: 1px solid var(--sv-border);
 }
 .tm-langswitch__item {
-  min-height: 38px;
+  min-height: var(--sv-touch);
   min-width: var(--sv-touch);
   padding: 0 var(--sv-space-3);
   border: 0;
@@ -110,12 +110,28 @@ button.tm-link {
   box-shadow: var(--sv-shadow-sm);
 }
 
+/* Phones (320–480 px): two tidy rows instead of four loose ones. Row one: the
+   app name (or the way back) and "Sign out"; row two: the interface language
+   and, on the operator screen, "Settings". */
 @media (max-width: 30rem) {
-  .tm-top__app {
-    flex-basis: 100%;
+  .tm-top {
+    column-gap: var(--sv-space-2);
   }
   .tm-top > .sv-btn {
+    order: 1;
     margin-inline-start: auto;
+    padding-inline: var(--sv-space-2);
+  }
+  .tm-top > .tm-langswitch {
+    order: 2;
+  }
+  .tm-top > .tm-link:not(.tm-top__back) {
+    order: 3;
+    margin-inline-start: auto;
+    padding-inline: var(--sv-space-1);
+  }
+  .tm-langswitch__item {
+    padding-inline: var(--sv-space-2);
   }
 }
 
@@ -239,10 +255,25 @@ button.tm-link {
 }
 .tm-inline > .sv-field {
   flex: 1 1 14rem;
+  /* Let the field shrink below the input's built-in width (about 20
+     characters), which otherwise pushed it past a 320 px screen. */
+  min-width: 0;
+}
+.tm-inline .sv-field__input {
+  min-width: 0;
 }
 /* The button lines up with the input, under the field's label. */
 .tm-inline > .sv-btn {
   margin-top: 1.75rem;
+}
+/* On a phone the field takes the whole line and the button goes under it. */
+@media (max-width: 30rem) {
+  .tm-inline > .sv-field {
+    flex-basis: 100%;
+  }
+  .tm-inline > .sv-btn {
+    margin-top: 0;
+  }
 }
 .tm-select {
   display: flex;
@@ -312,7 +343,7 @@ button.tm-link {
   display: inline-flex;
   align-items: center;
   gap: var(--sv-space-1);
-  min-height: 40px;
+  min-height: var(--sv-touch);
   padding: 0 var(--sv-space-4);
   border-radius: var(--sv-radius-pill);
   border: 1px solid var(--sv-border-strong);
@@ -325,9 +356,9 @@ button.tm-link {
 .tm-chip__remove {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-block: -3px;
+  width: var(--sv-touch);
+  height: var(--sv-touch);
+  margin-block: -1px;
   border: 0;
   border-radius: var(--sv-radius-round);
   background: transparent;
@@ -728,6 +759,11 @@ button.tm-link {
   border-radius: var(--sv-radius);
   background: var(--sv-surface);
   border: 1px solid var(--sv-border-strong);
+}
+@media (max-width: 30rem) {
+  .tm-detail {
+    padding: var(--sv-space-3);
+  }
 }
 .tm-detail__problem {
   display: flex;
