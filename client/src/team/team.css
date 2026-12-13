@@ -227,6 +227,89 @@ button.tm-link {
   color: var(--sv-warning);
   margin: 0;
 }
+
+/* ---- Operator status bar (live): state, listeners and alerts ------------- */
+.tm-statusbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2) var(--sv-space-4);
+  padding: var(--sv-space-2) var(--sv-space-3);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-sm);
+  background: var(--sv-surface);
+  box-shadow: var(--sv-shadow-sm);
+}
+.tm-statusbar__state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sv-space-1) var(--sv-space-3);
+  margin: 0;
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-statusbar__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-ok);
+}
+/* Not colour alone: the lost link also says so in words next to it. */
+.tm-statusbar__dot.is-problem {
+  background: var(--sv-problem);
+}
+.tm-statusbar__count {
+  color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.tm-statusbar__alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-statusbar__ok {
+  color: var(--sv-ok);
+  font-weight: var(--sv-weight-medium);
+}
+.tm-statusbar__alert {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sv-touch);
+  padding: 0 var(--sv-space-3);
+  border-radius: var(--sv-radius-sm);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+  text-decoration: none;
+}
+a.tm-statusbar__alert:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.tm-statusbar__alert.is-problem {
+  color: var(--sv-problem);
+  background: var(--sv-problem-tint);
+}
+.tm-statusbar__alert.is-warning {
+  color: var(--sv-warning);
+  border: 1px solid currentColor;
+}
+/* On a phone the bar stays on screen while scrolling, so it keeps to small type. */
+@media (max-width: 30rem) {
+  .tm-statusbar__state {
+    font-size: var(--sv-text-sm);
+  }
+}
+/* A card opened from the bar is not hidden under it. */
+.tm-live .sv-card {
+  scroll-margin-top: 7rem;
+}
 .tm-status {
   display: flex;
   align-items: center;

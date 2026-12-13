@@ -12,6 +12,7 @@ import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceS
 import { Before } from './Before.tsx';
 import { Live, ListenerRules } from './Live.tsx';
 import { OperatorMic } from './mic.ts';
+import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
 import { t, tCount } from './i18n.ts';
 
@@ -213,7 +214,10 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
         </header>
       )}
 
-      {linkLost ? (
+      {/* While the service runs the status bar carries the lost link with the other alerts. */}
+      {running ? (
+        <StatusBar service={service} languages={languages} listeners={roster.filter((p) => p.role === 'listener')} mic={mic} linkLost={linkLost} duration={durationText(service.startedAtMs, now)} />
+      ) : linkLost ? (
         <p class="tm-error tm-linklost" role="alert">
           {t('link.lost')}
         </p>

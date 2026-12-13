@@ -17,6 +17,7 @@ import { FixDelayButton } from './FixDelay.tsx';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
 import { errorText } from './TeamApp.tsx';
+import { CARD_IDS } from './status-alerts.ts';
 import { t, tCount, teamLang, secondsText } from './i18n.ts';
 
 /** How long "Anulează" stays after a tap: as long as the banner is on the phones. */
@@ -218,7 +219,7 @@ function LanguagesCard({
   onAdd: (code: string) => void;
 }): JSX.Element {
   return (
-    <Card title={t('langs.title')}>
+    <Card title={t('langs.title')} id={CARD_IDS.languages}>
       <ul class="tm-langrows">
         {languages.map((l) => {
           const state = streamOf(service, l.code);
@@ -562,7 +563,7 @@ function ListenersCard({ account, service, languages, listeners }: { account: Ac
   const shown = filter === 'problems' ? troubled : listeners;
 
   return (
-    <Card title={t('listeners.title')} class="tm-listeners">
+    <Card title={t('listeners.title')} class="tm-listeners" id={CARD_IDS.listeners}>
       <div class="tm-filters" role="group" aria-label={t('listeners.title')}>
         <Pill
           active={filter === 'all'}
@@ -642,6 +643,7 @@ export function Live({ account, service, roster, languages, mic, busy, onAddLang
       <div class="tm-live__grid">
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
+          {/* The operator's own listening monitor (language, volume, local mute) belongs here, under the microphone. */}
           <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
           <SongsCard service={service} />
           <LineOutCard outputs={outputs} />
