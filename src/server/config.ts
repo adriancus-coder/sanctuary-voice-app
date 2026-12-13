@@ -53,6 +53,13 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
   /** Most translation streams (language, or language + voice) one church may run at once. */
   LIVE_MAX_SESSIONS: z.coerce.number().int().min(1).max(64).default(16),
+  /**
+   * The silence filter (audit H11, src/server/live/silence.ts): a translation
+   * that starts after the microphone stayed under LIVE_SILENCE_THRESHOLD_DB
+   * (dBFS RMS) for LIVE_SILENCE_HOLD_MS is dropped. 0 ms turns it off.
+   */
+  LIVE_SILENCE_THRESHOLD_DB: z.coerce.number().min(-90).max(-20).default(-50),
+  LIVE_SILENCE_HOLD_MS: z.coerce.number().int().min(0).max(600_000).default(15_000),
 
   /** Where the signed Android APK can be downloaded; shows the download button when set. */
   ANDROID_APK_URL: z.url().optional(),
@@ -91,6 +98,7 @@ export interface Config {
   readonly cookieSecret: string;
   readonly logLevel: RawConfig['LOG_LEVEL'];
   readonly liveMaxSessions: number;
+  readonly liveSilence: { readonly thresholdDb: number; readonly holdMs: number };
   readonly emailFrom: string;
   readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
   readonly gemini?: { readonly apiKey: string };
@@ -157,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecret,
     logLevel: c.LOG_LEVEL,
     liveMaxSessions: c.LIVE_MAX_SESSIONS,
+    liveSilence: Object.freeze({ thresholdDb: c.LIVE_SILENCE_THRESHOLD_DB, holdMs: c.LIVE_SILENCE_HOLD_MS }),
     emailFrom: c.EMAIL_FROM,
     ...(livekit ? { livekit } : {}),
     ...(gemini ? { gemini } : {}),
