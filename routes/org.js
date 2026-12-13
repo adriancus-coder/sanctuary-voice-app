@@ -61,6 +61,17 @@ function registerOrgRoutes(app, ctx) {
       speechTranslationProvider: speechTranslationProvider || 'openai',
       azureOnestepAvailable: typeof azureOnestepAvailable === 'function' ? azureOnestepAvailable() : false,
       azureSpeechConfigured: !!(AZURE_SPEECH_KEY && AZURE_SPEECH_REGION),
+      // SV-STAGING-LIVE-V2-HEALTH — whether the new live engine (docs/TRANSLATION-V2.md)
+      // can run here. v2 needs the Azure provider; Azure one-step keeps fast-tier
+      // modes on legacy. Read-only: mirrors the useV2 check in server.js.
+      liveEngineV2: (() => {
+        const provider = getActiveSpeechProvider();
+        const onestep = typeof azureOnestepAvailable === 'function' ? azureOnestepAvailable() : false;
+        let status = 'ready';
+        if (provider !== 'azure_sdk') status = 'legacy_needs_azure_sdk';
+        else if (onestep) status = 'legacy_on_fast_mode_onestep';
+        return { status, ready: provider === 'azure_sdk' && !onestep };
+      })(),
       activeEvents: activeEvents.length,
       connectedParticipants,
       disk,

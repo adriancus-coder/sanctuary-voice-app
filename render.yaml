@@ -110,3 +110,55 @@ services:
         sync: false
       - key: TRANSLATION_MONITOR_ENABLED
         value: 0
+
+  # ── Staging: the `dev` branch (SV-STAGING-SERVICE) ──────────────────────────
+  # Separate service so the new code can be tested on real phones before it is
+  # promoted to `main`. Runs Azure streaming so the live engine v2
+  # (docs/TRANSLATION-V2.md) is actually used; /api/health → liveEngineV2.ready.
+  # No PUBLIC_BASE_URL / ADMIN_APP_BASE_URL on purpose: the app falls back to
+  # RENDER_EXTERNAL_URL (https://sanctuary-voice-staging.onrender.com), so CORS,
+  # CSP and the participant QR point at staging, never at production.
+  # Free plan has no persistent disk: data lives in the checkout and is wiped on
+  # every deploy — fine for testing, never point production data here.
+  - type: web
+    name: sanctuary-voice-staging
+    env: node
+    plan: free
+    branch: dev
+    autoDeploy: true
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      # OPENAI_MODEL left unset → code default (gpt-5-nano).
+      - key: SPEECH_PROVIDER
+        value: azure_sdk
+      - key: AZURE_SPEECH_KEY
+        sync: false
+      - key: AZURE_SPEECH_REGION
+        sync: false
+      # Leave SPEECH_TRANSLATION_PROVIDER unset (openai): Azure one-step keeps the
+      # fast modes on the legacy engine and would hide v2.
+      - key: MASTER_ADMIN_PIN
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        generateValue: true
+      - key: COMMERCIAL_MODE
+        value: 1
+      - key: NODE_ENV
+        value: production
+      - key: DEFAULT_ORG_ID
+        value: sanctuary-voice
+      - key: DEFAULT_ORG_NAME
+        value: Sanctuary Voice (staging)
+      - key: DEFAULT_ORG_PLAN
+        value: internal
+      - key: DATA_DIR
+        value: /opt/render/project/src/data
+      - key: LOG_DIR
+        value: /opt/render/project/src/logs
+      - key: TRANSLATION_MONITOR_ENABLED
+        value: 1
