@@ -7,7 +7,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing**, 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -33,6 +33,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 37 | Phase 2: silence filter (H11) and speaker languages (H10) |
 | 38 | Phase 2: per-church religious glossary at `/team/glossary`, 50-term starter set, used in every translation prompt (H8) |
 | 39 | Listener app in the language the listener chose: 26 built in, others generated once by the text model and cached, RTL for Arabic and Persian |
+| 41 | Listener UI/UX inspection 1–7: signal banner fits long text, reading screen follows text + "to the new text", RTL switch, loading/weak-connection text, team-message sheet scroll + focus, 44 px pill, switch/placeholder contrast (`--sv-text-muted`), no negative tracking on non-Latin scripts, choose prompt from the church's languages |
 
 ## 2. Audit items: status
 
@@ -82,6 +83,8 @@ Left from the audit's Phase 2 list: measure CPU of the pump and DSP, move to
 only a flag.
 
 ### Phase 3: UI/UX
+- Listener inspection points 1–7 done in #41 (step 8 below not started). New listener keys (`read.toNewText`, `app.loading`, `weak.note`, `read.area`, `choose.prompt`) are English for a church's already-generated languages until those are generated again.
+- Operator on a phone (team pages at 320–360 px).
 - Global status bar for the operator with alerts (mic without signal, language down, link lost).
 - Route-based code splitting: one 743 KB bundle today; listeners download team code and the design guide.
 - Optional projector / TV subtitle page.
