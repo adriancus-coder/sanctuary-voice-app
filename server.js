@@ -52,6 +52,15 @@ const { registerAccountsRoutes } = require('./routes/accounts');
 const { createLiveV2Pipeline } = require('./lib/live-v2/pipeline');
 const { buildLiveV2Messages } = require('./lib/live-v2/prompt');
 const { segmentationSilenceMs: liveV2SegmentationSilenceMs } = require('./lib/live-v2/segmenter');
+const { createEchoGuard } = require('./lib/echo-guard');
+// SV-ECHO-GUARD — drops recognised speech that is the participants' read-aloud
+// voice picked up by the operator microphone (feedback loop). See lib/echo-guard.js.
+const echoGuard = createEchoGuard();
+function rememberPublishedForEcho(event, entry) {
+  if (!event || !entry) return;
+  echoGuard.remember(event.id, entry.original);
+  Object.values(entry.translations || {}).forEach((t) => echoGuard.remember(event.id, t));
+}
 const { importFromUrl, searchResurseCrestineSongs } = require('./routes/admin-import');
 require('dotenv').config();
 
@@ -3899,6 +3908,7 @@ async function publishNewChunk(event, chunk, sourceLangOverride = '', options = 
 
   event.lastTranscriptNorm = chunkNormalized;
   event.transcripts.push(entry);
+  rememberPublishedForEcho(event, entry);   // SV-ECHO-GUARD
   if (event.transcripts.length > 300) event.transcripts = event.transcripts.slice(-300);
   ensureEventUiState(event);
   recordTranscriptCreated(event);
@@ -3990,6 +4000,7 @@ async function processText(event, cleanText, { force = false, sourceLang = '' } 
       lastEntry.sourceLang = entrySourceLang;
       lastEntry.original = firstChunk;
       await retranslateEntry(event, lastEntry);
+      rememberPublishedForEcho(event, lastEntry);   // SV-ECHO-GUARD
       event.lastTranscriptNorm = normalizeChunkText(firstChunk);
       saveDb();
 
@@ -4071,6 +4082,12 @@ async function flushSpeechBuffer(eventId, force = false) {
   }
 
   speechBuffers.delete(eventId);
+  // SV-ECHO-GUARD — the microphone heard our own read-aloud voice, not the preacher.
+  if (echoGuard.isEcho(eventId, text)) {
+    logger.info(`[echo-guard] event=${eventId} dropped echo of published text: ${text.slice(0, 80)}`);
+    io.to(`event:${eventId}:admins`).emit('partial_transcript', { text: '' });
+    return null;
+  }
   updateTranslationMonitor(event, {
     lastFlushAt: new Date().toISOString(),
     lastBatchText: text.slice(0, 220),
@@ -4276,6 +4293,11 @@ async function startAzureSpeechSession(socket, event) {
       if (!src) return;
       const currentEvent = db.events[event.id];
       if (currentEvent?.bibleMode) return;
+      // SV-ECHO-GUARD — same feedback-loop protection as the buffered path.
+      if (echoGuard.isEcho(event.id, src)) {
+        logger.info(`[echo-guard] event=${event.id} dropped echo (onestep): ${src.slice(0, 80)}`);
+        return;
+      }
       // Azure recognition latency (audio end -> final), same as the normal path.
       try {
         const props = ev?.result?.properties;
