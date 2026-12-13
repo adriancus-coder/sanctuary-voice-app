@@ -108,3 +108,22 @@ The worship app's own client code (unmodified, from its `dev` branch) was run
 here against a local server: pair, events, connect, status, the socket, songs,
 speech text, revoke and unpair. A deployed worship app talking to a deployed
 Sanctuary Voice over https has not been tried.
+
+## The speech pauses during songs
+
+While the worship app has a song section on screen, the microphone is not
+translated: singing translates badly, it competes with the song's translated
+lyrics, and it is paid engine time. When `song.current` arrives the speech
+translation pauses (after one second of silence to the engine, so a sentence cut
+off is still finished); it resumes 3 seconds after `song.clear`, or after the
+worship app disconnects. A new song within those 3 seconds keeps it paused. What
+was already translated keeps playing to the end.
+
+- The operator's **Songs** card shows the pause while a song is on and has
+  **Resume now** (the lyrics were left on screen while someone speaks) or
+  **Pause**; the choice lasts until the song ends (`POST /api/live/song-pause`
+  `{ paused }`).
+- **Pause the speech translation during songs** (Songs → Connection settings,
+  on by default) turns the automatic pause off; the operator can still pause by
+  hand.
+- The song title is translated like the section labels, once per language.

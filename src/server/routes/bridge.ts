@@ -149,15 +149,17 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
       canTranslate: ctx.songs.canTranslate,
       canVoice: ctx.songs.canVoice,
       sendText: ctx.churchSettings.get(churchId).bridgeText,
+      pauseAtSongs: ctx.churchSettings.get(churchId).pauseAtSongs,
     });
   });
 
   app.patch('/api/team/bridge', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    const body = parseBody(z.object({ sendText: z.boolean() }), request.body);
-    ctx.churchSettings.update(account.churchId, { bridgeText: body.sendText });
-    ctx.bridge.refresh(account.churchId);
-    return reply.send({ ok: true, sendText: body.sendText });
+    const body = parseBody(z.object({ sendText: z.boolean().optional(), pauseAtSongs: z.boolean().optional() }), request.body);
+    const settings = ctx.churchSettings.update(account.churchId, { bridgeText: body.sendText, pauseAtSongs: body.pauseAtSongs });
+    if (body.sendText !== undefined) ctx.bridge.refresh(account.churchId);
+    if (body.pauseAtSongs !== undefined) ctx.songPause.refresh(account.churchId);
+    return reply.send({ ok: true, sendText: settings.bridgeText, pauseAtSongs: settings.pauseAtSongs });
   });
 
   app.post('/api/team/bridge/unpair', (request, reply) => {
