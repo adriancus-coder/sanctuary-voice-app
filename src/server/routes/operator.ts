@@ -171,7 +171,8 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     // One phone can have two tabs open in different languages: the row the team
     // tapped names its connection, so its own language and delivery are used.
     const conns = body.deviceCode !== undefined ? ctx.hub.listeners(account.churchId).filter((l) => l.deviceCode === body.deviceCode) : [];
-    const listener = conns.find((l) => l.connId === body.connId) ?? conns[0] ?? null;
+    // A named tab that has since left is not swapped for another tab of the same phone.
+    const listener = body.connId !== undefined ? (conns.find((l) => l.connId === body.connId) ?? null) : (conns[0] ?? null);
     if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
     const language = body.language ?? listener?.language ?? null;
     if (language === null) throw badRequest('That listener has not chosen a language yet.');
