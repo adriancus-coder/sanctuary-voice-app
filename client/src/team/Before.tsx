@@ -90,6 +90,19 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
   );
 }
 
+/**
+ * The longer explanation of a card, folded away so the screen before Start
+ * fits on a phone with little scrolling; one tap opens it.
+ */
+function MoreHelp({ children }: { children: string }): JSX.Element {
+  return (
+    <details class="tm-help">
+      <summary>{t('help.more')}</summary>
+      <p>{children}</p>
+    </details>
+  );
+}
+
 /** At most this many speaker languages (the server's limit). */
 const MAX_SPEAKER_LANGUAGES = 4;
 
@@ -151,29 +164,33 @@ function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
             ) : null}
           </li>
         ))}
+        {owner && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
+          <li class="tm-chips__add">
+            <AddLanguage
+              languages={list.map((code) => ({ code }))}
+              label={t('speaker.add')}
+              onAdd={(code) => {
+                save([...list, code]);
+              }}
+            />
+          </li>
+        ) : null}
       </ul>
-      {owner && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
-        <AddLanguage
-          languages={list.map((code) => ({ code }))}
-          label={t('speaker.add')}
-          onAdd={(code) => {
-            save([...list, code]);
-          }}
-        />
-      ) : null}
       {owner && list.length > 1 ? (
-        <Button
-          variant="ghost"
-          class="tm-gap-top"
-          onClick={() => {
-            const [first, ...rest] = list;
-            if (first !== undefined) save([...rest, first]);
-          }}
-        >
-          {t('speaker.rotate')}
-        </Button>
+        <div class="tm-cardactions">
+          <Button
+            variant="ghost"
+            icon="refresh"
+            onClick={() => {
+              const [first, ...rest] = list;
+              if (first !== undefined) save([...rest, first]);
+            }}
+          >
+            {t('speaker.rotate')}
+          </Button>
+        </div>
       ) : null}
-      <p class="tm-muted tm-gap-top">{isDefault ? t('speaker.noteDefault') : t('speaker.note')}</p>
+      <MoreHelp>{isDefault ? t('speaker.noteDefault') : t('speaker.note')}</MoreHelp>
       {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
       {error !== null ? (
         <p class="tm-error tm-gap-top" role="alert">
@@ -230,10 +247,14 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
               ) : null}
             </li>
           ))}
+          {owner ? (
+            <li class="tm-chips__add">
+              <AddLanguage languages={languages} onAdd={(code) => { onLanguages([...languages.map((l) => l.code), code]); }} />
+            </li>
+          ) : null}
         </ul>
-        {owner ? <AddLanguage languages={languages} onAdd={(code) => { onLanguages([...languages.map((l) => l.code), code]); }} /> : null}
         {!owner ? <p class="tm-muted tm-gap-top">{t('langs.ownerOnly')}</p> : null}
-        <p class="tm-muted tm-gap-top">{t('langs.note')}</p>
+        <MoreHelp>{t('langs.note')}</MoreHelp>
       </Card>
 
       <div class="tm-start">
@@ -250,7 +271,7 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
             <div class="tm-qr__code" role="img" aria-label={t('qr.alt', { address: qr.address })} dangerouslySetInnerHTML={{ __html: qr.svg }} />
             <div class="tm-qr__text">
               <p class="tm-address">{qr.address}</p>
-              <p class="tm-muted">{t('qr.note')}</p>
+              <MoreHelp>{t('qr.note')}</MoreHelp>
               <a class="sv-btn sv-btn--secondary sv-btn--md tm-gap-top" href="/team/qr">
                 <Icon name="print" size={20} />
                 <span>{t('qr.print')}</span>

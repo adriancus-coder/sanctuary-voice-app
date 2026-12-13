@@ -509,22 +509,91 @@ a.tm-statusbar__alert:hover {
   font-weight: var(--sv-weight-medium);
 }
 .tm-chip:has(.tm-chip__remove) {
-  padding-inline-end: 2px;
+  padding-inline: var(--sv-space-3) 2px;
 }
 .tm-chip__remove {
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: var(--sv-touch);
-  height: var(--sv-touch);
-  margin-block: -1px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: var(--sv-radius-round);
   background: transparent;
   color: var(--sv-text-muted);
   cursor: pointer;
 }
+/* The x is drawn small so two chips share a row, but its tap area stays 44 px. */
+.tm-chip__remove::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
 .tm-chip__remove:hover {
   color: var(--sv-problem);
+}
+/* "+ Adaugă limbă", "Schimbă limba obișnuită": one compact row under the chips. */
+.tm-cardactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin-top: var(--sv-space-3);
+}
+.tm-chips__add:has(.tm-addlang) {
+  flex-basis: 100%;
+}
+.tm-chips__add > .sv-btn,
+.tm-cardactions > .sv-btn {
+  margin: 0;
+  min-height: var(--sv-touch);
+  padding-inline: var(--sv-space-3);
+  border: 1px dashed var(--sv-border-strong);
+  border-radius: var(--sv-radius-pill);
+  font-size: var(--sv-text-sm);
+}
+.tm-chips__add > .tm-addlang {
+  margin-top: 0;
+}
+/* A card's longer explanation, one tap away. */
+.tm-help {
+  margin-top: var(--sv-space-1);
+  margin-bottom: calc(-1 * var(--sv-space-2));
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.tm-help summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sv-touch);
+  cursor: pointer;
+  font-weight: var(--sv-weight-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--sv-border-strong);
+  text-underline-offset: 3px;
+}
+.tm-help p {
+  margin: 0 0 var(--sv-space-2);
+}
+@media (max-width: 30rem) {
+  .tm-before {
+    gap: var(--sv-space-3);
+  }
+  .tm-before .sv-card {
+    padding: var(--sv-space-4) 14px;
+  }
+  .tm-before .sv-card__title {
+    margin-bottom: var(--sv-space-3);
+  }
+  .tm-before .tm-chip {
+    font-size: 0.8125rem;
+  }
+  .tm-before .tm-chip:has(.tm-chip__remove) {
+    padding-inline-start: 10px;
+  }
+  .tm-start .sv-btn {
+    min-height: 56px;
+  }
 }
 .tm-addlang {
   margin-top: var(--sv-space-3);
