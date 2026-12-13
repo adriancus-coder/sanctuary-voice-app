@@ -1,4 +1,5 @@
-# CodeRabbit: review PRs that target dev (staging) as well as the default branch.
+# CodeRabbit: review PRs that target dev (staging) and next, as well as the
+# default branch (main, always included).
 # Without this, every PR to dev only gets a "Review skipped" notice.
 reviews:
   auto_review:
@@ -6,3 +7,4 @@ reviews:
     drafts: false
     base_branches:
       - dev
+      - next
