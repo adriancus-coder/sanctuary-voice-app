@@ -65,6 +65,14 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     return reply.send({ state });
   });
 
+  /** "Reia acum" / "Pune pauză": the operator overrides the speech pause for the rest of the song on screen. */
+  app.post('/api/live/song-pause', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ paused: z.boolean() }), request.body);
+    const songPause = body.paused ? ctx.songPause.pause(account.churchId) : ctx.songPause.resume(account.churchId);
+    return reply.send({ songPause });
+  });
+
   app.get('/api/live/state', (request, reply) => {
     const { account } = requireAuth(ctx, request);
     return reply.send({ state: ctx.live.snapshot(account.churchId) });

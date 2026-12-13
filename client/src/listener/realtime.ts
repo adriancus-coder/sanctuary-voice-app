@@ -26,6 +26,8 @@ export interface ServiceSnapshot {
   readonly startedAtMs: number | null;
   readonly source: string | null;
   readonly languages: readonly LanguageState[];
+  /** The speech translation paused while a song is on the worship app's screen (absent from an older server). */
+  readonly songPause?: { readonly song: boolean; readonly paused: boolean };
 }
 export type ListenerStatus = 'opened' | 'listening' | 'listening-reading' | 'reading' | 'away';
 export interface ListenerHealth {

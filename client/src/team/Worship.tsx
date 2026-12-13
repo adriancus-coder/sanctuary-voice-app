@@ -7,7 +7,7 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { Button, Card, Switch } from '../ui/index.ts';
-import { api, type Account, type BridgeCode, type BridgeView } from './api.ts';
+import { api, type Account, type BridgeCode, type BridgeView, type ServiceSnapshot } from './api.ts';
 import { errorText } from './TeamApp.tsx';
 import { clockText, dateTimeText, t } from './i18n.ts';
 
@@ -50,8 +50,48 @@ function SendTextSwitch({ view, reload }: { view: BridgeView; reload: () => void
   );
 }
 
+function PauseAtSongsSwitch({ view, reload }: { view: BridgeView; reload: () => void }): JSX.Element {
+  return (
+    <Switch
+      label={t('songs.pauseAtSongs')}
+      hint={t('songs.pauseAtSongsHint')}
+      checked={view.pauseAtSongs}
+      onChange={(pauseAtSongs) => {
+        void api
+          .setPauseAtSongs(pauseAtSongs)
+          .catch(() => undefined)
+          .then(reload);
+      }}
+    />
+  );
+}
+
+/**
+ * While a song is on screen: is the speech translation paused, and the button
+ * that overrides it for the rest of the song. The state comes with the live
+ * service's own updates, so it changes the moment the song does.
+ */
+function SongPauseNotice({ service }: { service: ServiceSnapshot }): JSX.Element | null {
+  const pause = service.songPause;
+  if (!service.running || !pause?.song) return null;
+  return (
+    <div class="tm-songs__pause tm-gap-top">
+      <p class={pause.paused ? 'tm-warning tm-small' : 'tm-muted tm-small'}>{pause.paused ? t('songs.paused') : t('songs.running')}</p>
+      <Button
+        variant={pause.paused ? 'primary' : 'outline'}
+        class="tm-gap-top"
+        onClick={() => {
+          void api.songPause(!pause.paused).catch(() => undefined);
+        }}
+      >
+        {pause.paused ? t('songs.resumeNow') : t('songs.pauseNow')}
+      </Button>
+    </div>
+  );
+}
+
 /** Screen 6, left column: "Cântări". */
-export function SongsCard(): JSX.Element {
+export function SongsCard({ service }: { service: ServiceSnapshot }): JSX.Element {
   const { view, reload } = useBridge();
   if (!view) return <Card title={t('songs.title')} />;
   const paired = view.pairings[0];
@@ -63,9 +103,13 @@ export function SongsCard(): JSX.Element {
           <p class="tm-status is-ok">{t('songs.connected')}</p>
           <p class="tm-songs__now">{songs.current ? t('songs.now', { title: songs.current.title, label: songs.current.label }) : t('songs.none')}</p>
           <p class="tm-muted tm-small">{songs.sections > 0 ? t('songs.prepared', { done: songs.translated, total: songs.sections }) : t('songs.waiting')}</p>
+          <SongPauseNotice service={service} />
           {!view.canTranslate ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noTranslator')}</p> : !view.canVoice ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noVoice')}</p> : null}
           <div class="tm-gap-top">
             <SendTextSwitch view={view} reload={reload} />
+          </div>
+          <div class="tm-gap-top">
+            <PauseAtSongsSwitch view={view} reload={reload} />
           </div>
         </>
       ) : (
@@ -273,6 +317,9 @@ export function WorshipSettings({ account }: { account: Account }): JSX.Element 
 
       <section class="tm-set">
         <SendTextSwitch view={view} reload={reload} />
+      </section>
+      <section class="tm-set">
+        <PauseAtSongsSwitch view={view} reload={reload} />
       </section>
     </Card>
   );

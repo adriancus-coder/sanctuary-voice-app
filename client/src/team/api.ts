@@ -119,6 +119,7 @@ export interface BridgeView {
   readonly canTranslate: boolean;
   readonly canVoice: boolean;
   readonly sendText: boolean;
+  readonly pauseAtSongs: boolean;
 }
 /** The line-out links: one per event language, with its QR code. */
 export interface LineOutLinks {
@@ -214,6 +215,9 @@ export const api = {
   resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
   bridge: () => call<BridgeView>('GET', '/api/team/bridge'),
   setBridgeText: (sendText: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { sendText }),
+  setPauseAtSongs: (pauseAtSongs: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { pauseAtSongs }),
+  /** "Reia acum" (false) / "Pune pauză" (true) for the song on screen. */
+  songPause: (paused: boolean) => call<{ songPause: { song: boolean; paused: boolean } }>('POST', '/api/live/song-pause', { paused }),
   bridgePairCode: () => call<BridgeCode>('POST', '/api/bridge/pair-code'),
   bridgeConnectCode: () => call<BridgeCode>('POST', '/api/team/bridge/connect-code'),
   bridgeUnpair: (pairingId: string) => call<{ ok: boolean }>('POST', '/api/team/bridge/unpair', { pairingId }),
