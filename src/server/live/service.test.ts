@@ -138,3 +138,31 @@ describe('LiveService timing', () => {
     await service.stop();
   });
 });
+
+describe('LiveService fixing the delay', () => {
+  it('jumps a language to the live edge on request', async () => {
+    const { service } = make();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    assert.equal(service.jumpToLive('en'), 0); // nothing queued
+    assert.equal(service.jumpToLive('fr'), null); // not translated
+    await service.stop();
+  });
+
+  it('restarts a language\'s engine session, keeping its consumers and track', async () => {
+    const { service, transport } = make();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    const track = transport.tracks.get('en');
+    assert.equal(await service.restartLanguage('en'), true);
+    const lang = service.snapshot().languages.find((l) => l.language === 'en');
+    assert.ok(lang);
+    assert.equal(lang.active, true);
+    assert.equal(lang.consumers, 1);
+    assert.equal(lang.latencyMs, null); // measured afresh
+    assert.equal(transport.tracks.get('en'), track);
+    assert.equal(track?.closed, false);
+    assert.equal(await service.restartLanguage('fr'), false);
+    await service.stop();
+  });
+});

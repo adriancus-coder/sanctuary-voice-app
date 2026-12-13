@@ -10,6 +10,7 @@ import { badRequest, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner } from '../auth/guard.ts';
 import type { ServerMessage } from '../live/realtime.ts';
+import { planDelayFix, type DelayFix } from '../live/delay.ts';
 
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
@@ -154,6 +155,37 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     if (body.target === 'all') ctx.hub.toChurch(account.churchId, message);
     else ctx.hub.toDevice(account.churchId, body.target, message);
     return reply.send({ ok: true });
+  });
+
+  // "Repară întârzierea": one tap from the team, for a language or for one
+  // listener. The server looks at which part of the delay is long and applies
+  // its remedy (see planDelayFix), then says what it did.
+  app.post('/api/live/fix-delay', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ language: LANGUAGE.optional(), deviceCode: DEVICE_CODE.optional() }).refine((b) => b.language !== undefined || b.deviceCode !== undefined, 'Name a language or a device.'), request.body);
+    const listener = body.deviceCode !== undefined ? (ctx.hub.listeners(account.churchId).find((l) => l.deviceCode === body.deviceCode) ?? null) : null;
+    if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
+    const language = body.language ?? listener?.language ?? null;
+    if (language === null) throw badRequest('That listener has not chosen a language yet.');
+    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language && l.active);
+    if (!timing && listener === null) throw badRequest('That language is not being translated right now.');
+    const planned = planDelayFix({
+      queuedMs: timing?.lagMs ?? null,
+      engineMs: timing?.latencyMs ?? null,
+      deliveryMs: listener?.delivery?.totalMs ?? null,
+      hasDevice: listener !== null,
+    });
+    const done: DelayFix[] = [];
+    for (const fix of planned) {
+      if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language) !== null) done.push('jump');
+      if (fix === 'restart' && (await ctx.live.restartLanguage(account.churchId, language))) done.push('restart');
+      if (fix === 'reconnect' && listener !== null) {
+        ctx.hub.toDevice(account.churchId, listener.deviceCode, { t: 'command', command: 'reconnect' });
+        done.push('reconnect');
+      }
+    }
+    request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done }, 'fix-delay');
+    return reply.send({ ok: true, language, done });
   });
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {

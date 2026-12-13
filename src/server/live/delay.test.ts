@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DelayTracker, toDelivery } from './delay.ts';
+import { DelayTracker, toDelivery, planDelayFix } from './delay.ts';
 
 describe('toDelivery', () => {
   it('adds the trip and the phone buffer', () => {
@@ -41,5 +41,22 @@ describe('DelayTracker', () => {
     assert.equal(t.series('ch', 'X').length, 0);
     assert.equal(t.series('other', 'X').length, 1);
     assert.equal(t.summary('ch', 'X'), null);
+  });
+});
+
+describe('planDelayFix', () => {
+  it('jumps to live when audio is queued', () => {
+    assert.deepEqual(planDelayFix({ queuedMs: 6000, engineMs: 3000, deliveryMs: 800, hasDevice: true }), ['jump']);
+  });
+  it('restarts the engine when it has become slow', () => {
+    assert.deepEqual(planDelayFix({ queuedMs: 200, engineMs: 8000, deliveryMs: 800, hasDevice: true }), ['restart']);
+  });
+  it('reconnects the phone when delivery is long, only for one phone', () => {
+    assert.deepEqual(planDelayFix({ queuedMs: 0, engineMs: 3000, deliveryMs: 6000, hasDevice: true }), ['reconnect']);
+    assert.deepEqual(planDelayFix({ queuedMs: 0, engineMs: 3000, deliveryMs: 6000, hasDevice: false }), ['jump']);
+  });
+  it('combines remedies, and always does something', () => {
+    assert.deepEqual(planDelayFix({ queuedMs: 9000, engineMs: 7000, deliveryMs: 3000, hasDevice: true }), ['jump', 'restart', 'reconnect']);
+    assert.deepEqual(planDelayFix({ queuedMs: null, engineMs: null, deliveryMs: null, hasDevice: true }), ['jump', 'reconnect']);
   });
 });
