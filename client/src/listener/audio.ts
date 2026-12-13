@@ -58,8 +58,10 @@ export class ListenerAudio {
     this.#audio = el;
   }
 
+  /** Joins the room; called again with a fresh grant to rejoin, keeping the same player (and the person's tap). */
   async connect(url: string, token: string, trackName: string): Promise<void> {
     this.#trackName = trackName;
+    this.#dropRoom();
     const room = new Room({ adaptiveStream: true, dynacast: true });
     this.#room = room;
     room.on(RoomEvent.TrackPublished, (pub: RemoteTrackPublication) => {
@@ -329,15 +331,27 @@ export class ListenerAudio {
     this.setDucked(false);
   }
 
+  /**
+   * Leaves the current room without telling the handlers: a room that is being
+   * replaced (a fresh grant after LiveKit gave up) or closed is not news.
+   */
+  #dropRoom(): void {
+    const room = this.#room;
+    if (!room) return;
+    room.removeAllListeners();
+    void room.disconnect();
+    this.#room = null;
+    this.#track = null;
+    this.#lastStats = null;
+  }
+
   close(): void {
     this.stopCue();
     void this.#cueContext?.close().catch(() => undefined);
     this.#cueContext = null;
     this.#cueBuffers.clear();
     this.#audio.pause();
-    void this.#room?.disconnect();
-    this.#room = null;
-    this.#track = null;
+    this.#dropRoom();
     void this.#meter?.context.close().catch(() => undefined);
     this.#meter = null;
   }
