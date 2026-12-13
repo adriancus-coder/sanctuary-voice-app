@@ -109,6 +109,8 @@ describe('Gemini engine: reconnecting (C5)', () => {
     assert.ok(events.some((e) => e.type === 'reconnect'));
     const warnings = events.filter((e) => e.type === 'error' && e.message.includes('still not reconnected'));
     assert.equal(warnings.length, 1, `warned once, after ${String(RECONNECT_WARN_AFTER)} failures`);
+    const first = warnings[0];
+    assert.equal(first?.type === 'error' ? first.reconnectFailures : undefined, RECONNECT_WARN_AFTER, 'the warning carries the count, so the team can be alerted');
   });
 
   it('acts on a close only from the current socket, so a goAway is followed by one reconnect, not two', async () => {

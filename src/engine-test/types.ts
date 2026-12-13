@@ -48,7 +48,12 @@ export type SessionEvent =
   | { readonly type: 'language'; readonly code: string }
   | { readonly type: 'drop'; readonly reason: string }
   | { readonly type: 'reconnect' }
-  | { readonly type: 'error'; readonly message: string }
+  /**
+   * Something went wrong. `reconnectFailures` is set when the engine has been
+   * trying to reconnect for a while without success (it keeps trying): the team
+   * should be told this language is not translating right now.
+   */
+  | { readonly type: 'error'; readonly message: string; readonly reconnectFailures?: number }
   | { readonly type: 'usage'; readonly usage: TokenUsage }
   | { readonly type: 'note'; readonly text: string }
   | { readonly type: 'closed' };

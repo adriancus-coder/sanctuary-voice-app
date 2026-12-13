@@ -286,6 +286,38 @@ describe('LiveService: a consumer leaves while its language is starting (C4)', (
   });
 });
 
+describe('LiveService: an engine that keeps failing to reconnect (C5)', () => {
+  it('shows the language as down after repeated failed reconnects and clears it once back', async () => {
+    const { engine, notices, service } = makeGated();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    const session = engine.opens[0];
+    assert.ok(session);
+    session.emit({ type: 'drop', reason: 'socket closed' });
+    assert.equal(lang(service, 'en')?.connected, false);
+    assert.equal(lang(service, 'en')?.reconnectFailing, false, 'a short drop is not an alert');
+
+    session.emit({ type: 'error', message: 'still not reconnected after 3 attempts; trying again', reconnectFailures: 3 });
+    assert.equal(lang(service, 'en')?.reconnectFailing, true, 'the team sees the language is down');
+    assert.equal(lang(service, 'en')?.active, true);
+    assert.ok(notices.some((n) => n.language === 'en' && n.message.includes('after 3 attempts')));
+
+    session.emit({ type: 'reconnect' });
+    assert.equal(lang(service, 'en')?.connected, true);
+    assert.equal(lang(service, 'en')?.reconnectFailing, false, 'cleared on recovery');
+    await service.stop();
+  });
+
+  it('an ordinary engine error does not raise the alert', async () => {
+    const { engine, service } = makeGated();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    engine.opens[0]?.emit({ type: 'error', message: 'some hiccup' });
+    assert.equal(lang(service, 'en')?.reconnectFailing, false);
+    await service.stop();
+  });
+});
+
 describe('LiveService: a language that fails to start (C2)', () => {
   it('does not stay dead: it is retried with growing waits and starts once the engine answers', async () => {
     const { engine, retries, notices, service } = makeGated();

@@ -102,6 +102,11 @@ export interface LanguageSnapshot {
    * is not translating and is being retried by itself.
    */
   readonly startFailures: number;
+  /**
+   * The engine has been failing to reconnect for a while (it keeps trying).
+   * The team sees this as a problem, not as an ordinary short reconnect.
+   */
+  readonly reconnectFailing: boolean;
 }
 
 export interface ServiceSnapshot {
@@ -195,6 +200,7 @@ interface LanguageSession {
   generation: number;
   /** Failed attempts to open since the language last ran. */
   startFailures: number;
+  reconnectFailing: boolean;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
@@ -296,7 +302,7 @@ export class LiveService {
         this.#o.events.onNotice?.({ language, message: `not started: already ${String(this.#sessions.size)} translation sessions running, the most allowed`, level: 'warn' });
         return;
       }
-      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, cancelRetry: null, cancelLinger: null };
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, cancelRetry: null, cancelLinger: null };
       this.#sessions.set(key, session);
     }
     session.consumers.add(consumerId);
@@ -386,6 +392,7 @@ export class LiveService {
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       session.startFailures = 0;
+      session.reconnectFailing = false;
       engineSession = null;
       sink = null;
     } catch (err) {
@@ -421,6 +428,7 @@ export class LiveService {
     session.cancelLinger?.();
     session.cancelLinger = null;
     session.starting = null;
+    session.reconnectFailing = false;
     // Close the track first and synchronously, so a consumer leaving frees it at
     // once; the engine close is awaited last and may settle on a later tick.
     session.sink?.close();
@@ -511,6 +519,7 @@ export class LiveService {
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       session.startFailures = 0;
+      session.reconnectFailing = false;
       session.cancelRetry?.();
       session.cancelRetry = null;
       // Measured afresh, from speech that starts after the new engine is in place:
@@ -564,6 +573,7 @@ export class LiveService {
     switch (event.type) {
       case 'open':
         session.connected = true;
+        session.reconnectFailing = false;
         this.#emitState();
         break;
       case 'audio':
@@ -593,10 +603,18 @@ export class LiveService {
         break;
       case 'reconnect':
         session.connected = true;
+        session.reconnectFailing = false;
         this.#o.events.onNotice?.({ language: session.language, message: 'reconnected', level: 'info' });
         this.#emitState();
         break;
       case 'error':
+        if (event.reconnectFailures !== undefined) {
+          // Not a short blip any more: the team must see that this language is down.
+          session.reconnectFailing = true;
+          this.#o.events.onNotice?.({ language: session.language, message: event.message, level: 'warn' });
+          this.#emitState();
+          break;
+        }
         this.#o.events.onNotice?.({ language: session.language, message: event.message, level: 'warn' });
         break;
       case 'closed':
@@ -650,6 +668,7 @@ export class LiveService {
       speed: s.pacer?.speed ?? 1,
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
       startFailures: s.startFailures,
+      reconnectFailing: s.reconnectFailing,
     }));
     return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause };
   }

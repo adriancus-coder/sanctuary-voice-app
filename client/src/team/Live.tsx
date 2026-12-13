@@ -212,8 +212,12 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
           const count = listeners.filter((p) => p.language === l.code).length;
           const translationMs = state && state.latencyMs !== null ? state.latencyMs + state.lagMs : null;
           let note: string | null = null;
-          const failing = state !== undefined && !state.active && (state.startFailures ?? 0) > 0;
-          if (failing) note = t('langs.notStarting');
+          const notStarting = state !== undefined && !state.active && (state.startFailures ?? 0) > 0;
+          // Reconnecting for a while without success is a problem, not the usual short blip.
+          const reconnectFailing = state?.active === true && !state.connected && state.reconnectFailing === true;
+          const failing = notStarting || reconnectFailing;
+          if (notStarting) note = t('langs.notStarting');
+          else if (reconnectFailing) note = t('langs.reconnectFailing');
           else if (state?.muted === true) note = t('langs.sameLanguage');
           else if (state?.active === true && !state.connected) note = t('langs.reconnecting');
           else if (translationMs !== null) note = t('langs.translationDelay', { seconds: secondsText(translationMs) });

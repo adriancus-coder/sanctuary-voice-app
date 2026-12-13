@@ -78,6 +78,7 @@ const en: Strings = {
   'langs.sameLanguage': 'the speaker’s language, no sound sent',
   'langs.reconnecting': 'reconnecting',
   'langs.notStarting': 'not starting, trying again by itself',
+  'langs.reconnectFailing': 'translation is down, reconnecting by itself',
   'langs.translationDelay': 'translation {seconds} s',
 
   'start.action': 'Start the translation',
@@ -488,6 +489,7 @@ const ro: Strings = {
   'langs.sameLanguage': 'limba vorbitorului, nu se trimite sunet',
   'langs.reconnecting': 'se reconectează',
   'langs.notStarting': 'nu pornește, reîncerc singur',
+  'langs.reconnectFailing': 'traducerea e căzută, se reconectează singură',
   'langs.translationDelay': 'traducere {seconds} s',
 
   'start.action': 'Pornește traducerea',
@@ -898,6 +900,7 @@ const nb: Strings = {
   'langs.sameLanguage': 'talerens språk, ingen lyd sendes',
   'langs.reconnecting': 'kobler til på nytt',
   'langs.notStarting': 'starter ikke, prøver igjen selv',
+  'langs.reconnectFailing': 'oversettelsen er nede, kobler til på nytt selv',
   'langs.translationDelay': 'oversettelse {seconds} s',
 
   'start.action': 'Start oversettelsen',

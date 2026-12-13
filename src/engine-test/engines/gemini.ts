@@ -363,7 +363,7 @@ export class GeminiLiveTranslateEngine implements Engine {
             if (disposed()) return;
             listener({ type: 'note', text: `reconnect attempt ${String(attempt)} failed: ${err instanceof Error ? err.message : String(err)}` });
             if (attempt === RECONNECT_WARN_AFTER || (attempt > RECONNECT_WARN_AFTER && (attempt - RECONNECT_WARN_AFTER) % 10 === 0)) {
-              listener({ type: 'error', message: `still not reconnected after ${String(attempt)} attempts; trying again` });
+              listener({ type: 'error', message: `still not reconnected after ${String(attempt)} attempts; trying again`, reconnectFailures: attempt });
             }
             // finish() was called and nothing came back: there is nothing left to send.
             if (ended()) return;
