@@ -15,11 +15,25 @@ import { isEmail, normaliseEmail } from '../auth/tokens.ts';
 import { invitationEmail } from '../mail/templates.ts';
 import QRCode from 'qrcode';
 import { nativeName, listenLine } from '../../i18n/resolve.ts';
+import { listenerLanguages } from './listener.ts';
 import type { ChurchLanguage } from '../churches/languages.ts';
 
 /** Adds the name the team sees: the church's own name for it, else the language's name in itself. */
 function withDisplayName(l: ChurchLanguage): ChurchLanguage & { displayName: string } {
   return { ...l, displayName: l.nativeName ?? nativeName(l.code) };
+}
+
+const LANGUAGE_CODE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
+const MAX_LANGUAGES = 40;
+
+/** What follows any change to a church's event languages, during a service or not. */
+function languagesChanged(ctx: AppContext, churchId: string): void {
+  // New languages need their quick signals prepared; this runs in the background.
+  void ctx.signalService.prepare(churchId).catch(() => undefined);
+  // A connected worship app learns the new language list.
+  ctx.bridge.refresh(churchId);
+  // Open phones and team pages update their language lists without a reload.
+  ctx.hub.toChurch(churchId, { t: 'languages', languages: listenerLanguages(ctx, churchId) });
 }
 
 export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -152,8 +166,8 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const body = parseBody(
       z.object({
         languages: z
-          .array(z.object({ code: z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i), nativeName: z.string().min(1).max(40).optional() }))
-          .max(40),
+          .array(z.object({ code: LANGUAGE_CODE, nativeName: z.string().min(1).max(40).optional() }))
+          .max(MAX_LANGUAGES),
       }),
       request.body,
     );
@@ -161,10 +175,22 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       account.churchId,
       body.languages.map((l) => ({ code: l.code, nativeName: l.nativeName ?? null })),
     );
-    // New languages need their quick signals prepared; this runs in the background.
-    void ctx.signalService.prepare(account.churchId).catch(() => undefined);
-    // A connected worship app learns the new language list.
-    ctx.bridge.refresh(account.churchId);
+    languagesChanged(ctx, account.churchId);
+    return reply.send({ languages: languages.map(withDisplayName) });
+  });
+
+  // Adds one language, also while a service runs: everyone already listening
+  // carries on, and the phones' pickers offer the new language at once. Any team
+  // member running the service may add one; replacing or removing stays with
+  // the owner (PUT above), so nobody is cut off mid-service by accident.
+  app.post('/api/team/languages', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ code: LANGUAGE_CODE, nativeName: z.string().min(1).max(40).optional() }), request.body);
+    const before = ctx.churchLanguages.list(account.churchId);
+    if (before.some((l) => l.code === body.code.toLowerCase())) return reply.send({ languages: before.map(withDisplayName) });
+    if (before.length >= MAX_LANGUAGES) throw badRequest('This church already has the most languages allowed.', { code: 'too many languages' });
+    const languages = ctx.churchLanguages.add(account.churchId, body.code, body.nativeName ?? null);
+    languagesChanged(ctx, account.churchId);
     return reply.send({ languages: languages.map(withDisplayName) });
   });
 

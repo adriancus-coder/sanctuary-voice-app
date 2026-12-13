@@ -9,6 +9,7 @@ import { Button, Card, Icon, Pill, TextField } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { streamOf } from '../listener/realtime.ts';
 import { MicCard } from './Before.tsx';
+import { AddLanguage } from './AddLanguage.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
 import { delayOf, levelOf } from './delay.ts';
@@ -203,7 +204,19 @@ function Signals(): JSX.Element {
   );
 }
 
-function LanguagesCard({ service, languages, listeners }: { service: ServiceSnapshot; languages: readonly EventLanguage[]; listeners: readonly ListenerInfo[] }): JSX.Element {
+function LanguagesCard({
+  service,
+  languages,
+  listeners,
+  busy,
+  onAdd,
+}: {
+  service: ServiceSnapshot;
+  languages: readonly EventLanguage[];
+  listeners: readonly ListenerInfo[];
+  busy: boolean;
+  onAdd: (code: string) => void;
+}): JSX.Element {
   return (
     <Card title={t('langs.title')}>
       <ul class="tm-langrows">
@@ -235,6 +248,9 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
           );
         })}
       </ul>
+      {/* Added mid-service: phones offer it at once, nobody already listening is interrupted. Removing waits until after the service. */}
+      <AddLanguage languages={languages} busy={busy} onAdd={onAdd} />
+      <p class="tm-muted tm-gap-top">{t('langs.addLive')}</p>
     </Card>
   );
 }
@@ -613,9 +629,11 @@ export interface LiveProps {
   readonly roster: readonly ListenerInfo[];
   readonly languages: readonly EventLanguage[];
   readonly mic: OperatorMic;
+  readonly busy: boolean;
+  readonly onAddLanguage: (code: string) => void;
 }
 
-export function Live({ account, service, roster, languages, mic }: LiveProps): JSX.Element {
+export function Live({ account, service, roster, languages, mic, busy, onAddLanguage }: LiveProps): JSX.Element {
   const listeners = roster.filter((p) => p.role === 'listener');
   const outputs = roster.filter((p) => p.role === 'line-out');
   return (
@@ -624,7 +642,7 @@ export function Live({ account, service, roster, languages, mic }: LiveProps): J
       <div class="tm-live__grid">
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
-          <LanguagesCard service={service} languages={languages} listeners={listeners} />
+          <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
           <SongsCard service={service} />
           <LineOutCard outputs={outputs} />
         </div>
