@@ -18,21 +18,27 @@ import { LISTENER_LOCALES } from '../../i18n/catalog.ts';
 import { resolveBundle, nativeName, listenLine } from '../../i18n/resolve.ts';
 import { directionOf } from '../../i18n/catalog.ts';
 import { resolveTeamBundle } from '../../i18n/team-catalog.ts';
+import type { ListenerLanguage } from '../live/realtime.ts';
 import { isValidLanguage } from '../churches/language-code.ts';
 
 const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+
+/** The church's event languages as the listener's choose-language screen shows them. */
+export function listenerLanguages(ctx: AppContext, churchId: string): ListenerLanguage[] {
+  return ctx.churchLanguages.list(churchId).map((l) => ({
+    code: l.code,
+    nativeName: l.nativeName ?? nativeName(l.code),
+    listenLine: listenLine(l.code),
+    dir: directionOf(l.code),
+  }));
+}
 
 export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/churches/:slug', PUBLIC_LIMIT, (request, reply) => {
     const slug = (request.params as { slug: string }).slug;
     const church = ctx.churches.getBySlug(slug);
     if (!church) throw notFound('No church at this address.');
-    const languages = ctx.churchLanguages.list(church.id).map((l) => ({
-      code: l.code,
-      nativeName: l.nativeName ?? nativeName(l.code),
-      listenLine: listenLine(l.code),
-      dir: directionOf(l.code),
-    }));
+    const languages = listenerLanguages(ctx, church.id);
     const generated = ctx.interfaceStrings.languages(church.id);
     const interfaceLocales = [...new Set([...LISTENER_LOCALES, ...generated])];
     return reply.send({
