@@ -11,6 +11,7 @@
  * only audio does (see realtime.ts and livekit.ts).
  */
 import type { AudioFrame, AudioSource, RemoteTrack, Room } from '@livekit/rtc-node';
+import { reconnectDelayMs } from '../../engine-test/engines/gemini.ts';
 import { INPUT_SAMPLE_RATE } from '../../engine-test/types.ts';
 import type { Logger } from '../logger.ts';
 import { mintToken, roomName, trackName, type LiveKitConfig } from './livekit.ts';
@@ -22,6 +23,15 @@ type AudioFrameLike = Pick<AudioFrame, 'data' | 'sampleRate' | 'channels' | 'sam
 
 /** Speech needs little: 32 kbit/s Opus per language keeps a listener under 15 MB an hour. */
 const TRACK_BITRATE = 32_000n;
+
+/** How the worker waits between attempts to rejoin the room after a disconnect. */
+const DEFAULT_RECONNECT_BACKOFF = { baseMs: 1000, maxMs: 30_000, jitter: 0.2 } as const;
+/** Warn louder after this many failed rejoins in a row (and every 10th after). */
+const RECONNECT_WARN_AFTER = 3;
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
+}
 
 async function loadRtc(): Promise<LiveKitRtcModule> {
   try {
@@ -65,6 +75,20 @@ export interface LiveKitTransportDeps {
   readonly log: Logger;
   /** The identity of the operator whose published mic track the worker subscribes to. */
   readonly operatorIdentity?: string;
+  /** Test seams: the rtc module, the wait between rejoin attempts and its randomness. */
+  readonly loadRtc?: () => Promise<LiveKitRtcModule>;
+  readonly reconnectBackoff?: { baseMs: number; maxMs: number; jitter: number };
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+}
+
+/** One translated track the worker publishes, kept so it can be published again after a rejoin. */
+interface Published {
+  readonly language: string;
+  readonly sampleRate: number;
+  source: AudioSource;
+  sid: string | undefined;
+  closed: boolean;
 }
 
 class LiveKitTransport implements MediaTransport {
@@ -72,30 +96,44 @@ class LiveKitTransport implements MediaTransport {
   #rtc: LiveKitRtcModule | null = null;
   #room: Room | null = null;
   #connect: Promise<void> | null = null;
-  readonly #sources = new Map<string, AudioSource>();
+  readonly #published = new Set<Published>();
   #micHandlers: ((pcm: Int16Array) => void)[] = [];
   /** The operator track currently being read as the microphone. */
   #activeMic: RemoteTrack | null = null;
+  /** Other operator mic tracks already subscribed, in arrival order: promoted when the active one ends. */
+  #standby: RemoteTrack[] = [];
+  /** Bumped by close(): a rejoin loop from before it stops. */
+  #epoch = 0;
 
   constructor(deps: LiveKitTransportDeps) {
     this.#deps = deps;
   }
 
   async #ensureConnected(): Promise<{ rtc: LiveKitRtcModule; room: Room }> {
-    this.#connect ??= this.#doConnect();
+    if (!this.#connect) {
+      const attempt = this.#doConnect();
+      this.#connect = attempt;
+      // A failed first join is not remembered: the next caller (the service's own retry) tries again.
+      attempt.catch(() => {
+        if (this.#connect === attempt) this.#connect = null;
+      });
+    }
     await this.#connect;
     if (!this.#rtc || !this.#room) throw new Error('LiveKit transport failed to connect.');
     return { rtc: this.#rtc, room: this.#room };
   }
 
   async #doConnect(): Promise<void> {
-    const rtc = await loadRtc();
+    const rtc = await (this.#deps.loadRtc ?? loadRtc)();
     const room = new rtc.Room();
     const minted = await mintToken(this.#deps.config, { churchId: this.#deps.churchId, identity: 'worker', role: 'worker', name: 'Translator' });
     const { churchId, log } = this.#deps;
     // Only the team's operator may publish into the room, so a subscribed audio track is the microphone.
     room.on(rtc.RoomEvent.TrackSubscribed, (track) => {
-      if (track.kind === rtc.TrackKind.KIND_AUDIO) void this.#readMic(rtc, track);
+      if (room === this.#room && track.kind === rtc.TrackKind.KIND_AUDIO) void this.#readMic(rtc, track);
+    });
+    room.on(rtc.RoomEvent.TrackUnsubscribed, (track) => {
+      this.#standby = this.#standby.filter((t) => t !== track);
     });
     room.on(rtc.RoomEvent.Reconnecting, () => {
       log.warn('livekit worker reconnecting', { churchId });
@@ -104,34 +142,137 @@ class LiveKitTransport implements MediaTransport {
       log.info('livekit worker reconnected', { churchId });
     });
     room.on(rtc.RoomEvent.Disconnected, (reason) => {
-      log.warn('livekit worker disconnected', { churchId, reason: String(reason) });
+      // close() lets go of the room first, so only a disconnect it did not ask for gets here.
+      if (room !== this.#room) return;
+      log.warn('livekit worker disconnected, rejoining', { churchId, reason: String(reason) });
+      this.#lostRoom();
     });
-    await room.connect(minted.url, minted.token, { autoSubscribe: true, dynacast: false });
+    // The room is current before connect() returns, so a track subscribed during the join is read.
     this.#rtc = rtc;
     this.#room = room;
+    try {
+      await room.connect(minted.url, minted.token, { autoSubscribe: true, dynacast: false });
+    } catch (err) {
+      if (this.#room === room) this.#room = null;
+      room.disconnect().catch(() => undefined);
+      throw err;
+    }
     log.info('livekit worker connected', { churchId, room: roomName(churchId) });
+  }
+
+  /** The room went away on its own (LiveKit gave up its own reconnect): rejoin until it works or the transport closes. */
+  #lostRoom(): void {
+    this.#room = null;
+    // The old room's mic tracks are gone; the operator's client publishes again into the new one.
+    this.#activeMic = null;
+    this.#standby = [];
+    for (const entry of this.#published) entry.sid = undefined;
+    const rejoin = this.#rejoin(this.#epoch);
+    this.#connect = rejoin;
+    rejoin.catch(() => {
+      if (this.#connect === rejoin) this.#connect = null;
+    });
+  }
+
+  async #rejoin(epoch: number): Promise<void> {
+    const { churchId, log } = this.#deps;
+    const backoff = this.#deps.reconnectBackoff ?? DEFAULT_RECONNECT_BACKOFF;
+    const sleep = this.#deps.sleep ?? defaultSleep;
+    const random = this.#deps.random ?? Math.random;
+    for (let attempt = 1; ; attempt++) {
+      await sleep(reconnectDelayMs(attempt, backoff, random));
+      if (epoch !== this.#epoch) throw new Error('The LiveKit transport was closed.');
+      try {
+        await this.#doConnect();
+        if (epoch !== this.#epoch) throw new Error('The LiveKit transport was closed.');
+        await this.#republish();
+        log.info('livekit worker rejoined the room', { churchId, attempts: attempt, tracks: this.#published.size });
+        return;
+      } catch (err) {
+        if (epoch !== this.#epoch) throw err;
+        const loud = attempt === RECONNECT_WARN_AFTER || (attempt > RECONNECT_WARN_AFTER && (attempt - RECONNECT_WARN_AFTER) % 10 === 0);
+        const fields = { churchId, attempt, error: String(err) };
+        if (loud) log.error('livekit worker could not rejoin the room', fields);
+        else log.warn('livekit worker could not rejoin the room', fields);
+      }
+    }
+  }
+
+  /** Publishes every open translated track again into the new room, each from a fresh audio source. */
+  async #republish(): Promise<void> {
+    const { rtc, room } = this.#current();
+    for (const entry of [...this.#published]) {
+      if (entry.closed) continue;
+      const old = entry.source;
+      entry.source = new rtc.AudioSource(entry.sampleRate, 1);
+      closeSource(old);
+      entry.sid = await this.#publish(rtc, room, entry);
+      if (!this.#published.has(entry)) this.#unpublish(room, entry);
+    }
+  }
+
+  #current(): { rtc: LiveKitRtcModule; room: Room } {
+    if (!this.#rtc || !this.#room) throw new Error('LiveKit transport is not connected.');
+    return { rtc: this.#rtc, room: this.#room };
+  }
+
+  async #publish(rtc: LiveKitRtcModule, room: Room, entry: Published): Promise<string | undefined> {
+    const track = rtc.LocalAudioTrack.createAudioTrack(trackName(entry.language), entry.source);
+    const options = new rtc.TrackPublishOptions({
+      source: rtc.TrackSource.SOURCE_MICROPHONE,
+      // No discontinuous transmission: a listener must hear the pause, not a cut.
+      dtx: false,
+      audioEncoding: { maxBitrate: TRACK_BITRATE },
+    });
+    const publication = await room.localParticipant?.publishTrack(track, options);
+    return publication?.sid;
+  }
+
+  #unpublish(room: Room | null, entry: Published): void {
+    const sid = entry.sid;
+    entry.sid = undefined;
+    const participant = room?.localParticipant;
+    const ended = sid !== undefined && participant ? participant.unpublishTrack(sid) : Promise.resolve();
+    ended
+      .then(() => {
+        closeSource(entry.source);
+      })
+      .catch((err: unknown) => {
+        this.#deps.log.warn('livekit track close failed', { churchId: this.#deps.churchId, language: entry.language, error: String(err) });
+      });
   }
 
   async #readMic(rtc: LiveKitRtcModule, track: RemoteTrack): Promise<void> {
     // One microphone at a time. If a second operator device also publishes, its
-    // frames must not be interleaved with the first's: it is ignored until the
-    // first one ends.
+    // frames must not be interleaved with the first's: it waits as the standby
+    // and takes over the moment the first one ends.
     if (this.#activeMic !== null) {
-      this.#deps.log.warn('a second microphone was published and is ignored', { churchId: this.#deps.churchId });
+      if (this.#activeMic !== track && !this.#standby.includes(track)) this.#standby.push(track);
+      this.#deps.log.info('a second microphone was published and is kept as standby', { churchId: this.#deps.churchId });
       return;
     }
     this.#activeMic = track;
+    this.#standby = this.#standby.filter((t) => t !== track);
     // The library hands the frames over already in the engine's format (16 kHz mono).
     const stream = new rtc.AudioStream(track, { sampleRate: INPUT_SAMPLE_RATE, numChannels: 1 });
     try {
       for await (const frame of stream) {
+        // A rejoin or close() let go of this track: stop reading it.
+        if (this.#activeMic !== track) break;
         const pcm = toEngineMono16k(frame);
         for (const h of this.#micHandlers) h(pcm);
       }
     } catch (err) {
       this.#deps.log.warn('livekit mic stream ended', { churchId: this.#deps.churchId, error: String(err) });
     } finally {
-      if (this.#activeMic === track) this.#activeMic = null;
+      if (this.#activeMic === track) {
+        this.#activeMic = null;
+        const next = this.#standby.shift();
+        if (next) {
+          this.#deps.log.warn('the active microphone ended, switching to the standby one', { churchId: this.#deps.churchId });
+          void this.#readMic(rtc, next);
+        }
+      }
     }
   }
 
@@ -150,49 +291,62 @@ class LiveKitTransport implements MediaTransport {
   async openTrack(language: string, sampleRate: number): Promise<TrackSink> {
     const { rtc, room } = await this.#ensureConnected();
     const { churchId, log } = this.#deps;
-    const source = new rtc.AudioSource(sampleRate, 1);
-    const track = rtc.LocalAudioTrack.createAudioTrack(trackName(language), source);
-    const options = new rtc.TrackPublishOptions({
-      source: rtc.TrackSource.SOURCE_MICROPHONE,
-      // No discontinuous transmission: a listener must hear the pause, not a cut.
-      dtx: false,
-      audioEncoding: { maxBitrate: TRACK_BITRATE },
-    });
-    const publication = await room.localParticipant?.publishTrack(track, options);
-    this.#sources.set(language, source);
+    const epoch = this.#epoch;
+    const entry: Published = { language, sampleRate, source: new rtc.AudioSource(sampleRate, 1), sid: undefined, closed: false };
+    try {
+      entry.sid = await this.#publish(rtc, room, entry);
+    } catch (err) {
+      closeSource(entry.source);
+      throw err;
+    }
+    if (epoch !== this.#epoch) {
+      this.#unpublish(room, entry);
+      throw new Error('The LiveKit transport was closed.');
+    }
+    this.#published.add(entry);
     return {
       language,
       sampleRate,
       writeFrame: (pcm) => {
+        // While the worker rejoins there is no room to send to: the frame is dropped, the pacer keeps time.
+        if (entry.sid === undefined) return;
         const frame = new rtc.AudioFrame(pcm, sampleRate, 1, pcm.length);
-        source.captureFrame(frame).catch((err: unknown) => {
+        entry.source.captureFrame(frame).catch((err: unknown) => {
           log.warn('livekit captureFrame failed', { churchId, language, error: String(err) });
         });
       },
       close: () => {
-        this.#sources.delete(language);
-        const sid = publication?.sid;
-        const ended = sid !== undefined && room.localParticipant ? room.localParticipant.unpublishTrack(sid) : Promise.resolve();
-        ended
-          .then(() => source.close())
-          .catch((err: unknown) => {
-            log.warn('livekit track close failed', { churchId, language, error: String(err) });
-          });
+        if (entry.closed) return;
+        entry.closed = true;
+        this.#published.delete(entry);
+        this.#unpublish(this.#room, entry);
       },
     };
   }
 
   async close(): Promise<void> {
-    this.#sources.clear();
+    this.#epoch++;
+    for (const entry of this.#published) {
+      entry.closed = true;
+      closeSource(entry.source);
+    }
+    this.#published.clear();
     this.#micHandlers = [];
+    this.#activeMic = null;
+    this.#standby = [];
+    const room = this.#room;
+    this.#room = null;
+    this.#connect = null;
     try {
-      await this.#room?.disconnect();
+      await room?.disconnect();
     } catch (err) {
       this.#deps.log.warn('livekit disconnect failed', { churchId: this.#deps.churchId, error: String(err) });
     }
-    this.#room = null;
-    this.#connect = null;
   }
+}
+
+function closeSource(source: AudioSource): void {
+  source.close().catch(() => undefined);
 }
 
 export function createLiveKitTransport(deps: LiveKitTransportDeps): MediaTransport {
