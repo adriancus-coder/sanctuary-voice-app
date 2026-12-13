@@ -31,6 +31,7 @@ import type { VoiceSynth } from '../ai/voice.ts';
 import type { RealtimeHub } from './realtime.ts';
 import type { ChurchSignalStore } from './operator-store.ts';
 import type { SignalDef } from './signals.ts';
+import { hintsKey, type GlossaryHint } from '../glossary/glossary.ts';
 
 export const SIGNAL_BANNER_MS = 6000;
 export const TYPED_BANNER_MS = 12_000;
@@ -172,6 +173,8 @@ export interface SignalServiceDeps {
   readonly translator: TextTranslator | null;
   readonly voice: VoiceSynth | null;
   readonly log: Logger;
+  /** The church's glossary terms that occur in a text, for the translation prompt; none when absent. */
+  readonly glossaryFor?: (churchId: string, text: string, targets: readonly string[]) => GlossaryHint[];
 }
 
 async function pool<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
@@ -260,7 +263,9 @@ export class SignalService {
     await pool(defs, PREPARE_CONCURRENCY, async (def) => {
       const source = sourceOf(def);
       if (!source) return;
-      const sourceHash = hashOf(`${source.lang}:${source.text}`);
+      // The glossary lines that apply are part of the key: editing one of them retranslates the signal.
+      const glossary = this.#glossary(churchId, source.text, langs);
+      const sourceHash = hashOf(`${source.lang}:${source.text}${glossary.length > 0 ? `\n${hintsKey(glossary)}` : ''}`);
       const missing: string[] = [];
       for (const lang of langs) {
         const own = def.translations[baseOf(lang)];
@@ -272,7 +277,7 @@ export class SignalService {
       }
       if (missing.length === 0 || !translator) return;
       try {
-        const out = await translator.translate({ text: source.text, source: source.lang, targets: missing, kind: 'notice' });
+        const out = await translator.translate({ text: source.text, source: source.lang, targets: missing, kind: 'notice', ...(glossary.length > 0 ? { glossary } : {}) });
         for (const lang of missing) {
           const text = out[lang];
           if (text !== undefined) cues.putText(churchId, def.id, lang, sourceHash, text);
@@ -350,13 +355,18 @@ export class SignalService {
     return this.#lastTypedVoice;
   }
 
+  #glossary(churchId: string, text: string, targets: readonly string[]): GlossaryHint[] {
+    return this.#d.glossaryFor?.(churchId, text, targets) ?? [];
+  }
+
   /** Translates typed text into the given languages, failing loudly rather than sending the wrong language. */
   async translateFor(churchId: string, text: string, targets: readonly string[]): Promise<Record<string, string>> {
     if (targets.length === 0) return {};
     const translator = this.#d.translator;
     if (!translator) throw unavailable('Text translation is not configured, so a typed message cannot be sent in the listeners’ languages.', 'translator_unavailable');
     try {
-      return await translator.translate({ text, targets, kind: 'notice' });
+      const glossary = this.#glossary(churchId, text, targets);
+      return await translator.translate({ text, targets, kind: 'notice', ...(glossary.length > 0 ? { glossary } : {}) });
     } catch (err) {
       this.#d.log.warn('typed message translation failed', { churchId, error: String(err) });
       throw unavailable('The message could not be translated just now. Try again.', 'translator_failed');

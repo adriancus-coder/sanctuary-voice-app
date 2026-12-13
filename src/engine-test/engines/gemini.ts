@@ -87,6 +87,14 @@ function refusedCompression(code: number, reason: string): boolean {
   return /context.?window|compression/i.test(reason) || (code === 1007 && /unknown|invalid|not supported/i.test(reason));
 }
 
+/**
+ * The server turned the session down because of the system instruction: it
+ * says so, or it refused an unspecified field once compression is already off.
+ */
+function refusedInstruction(code: number, reason: string, compressionOn: boolean): boolean {
+  return /system.?instruction/i.test(reason) || (!compressionOn && code === 1007 && /unknown|invalid|not supported/i.test(reason));
+}
+
 export class GeminiLiveTranslateEngine implements Engine {
   readonly id = 'gemini';
   readonly label = `Google Gemini 4 Live Translate (${GEMINI_MODEL})`;
@@ -103,6 +111,14 @@ export class GeminiLiveTranslateEngine implements Engine {
   readonly #options: GeminiEngineOptions;
   /** Cleared for the rest of this engine's life once the server refuses context compression. */
   #compression: boolean;
+  /**
+   * Cleared for the rest of this engine's life once the server refuses a
+   * system instruction. Google documents the Live Translate models as taking
+   * no instructions; one report says the field is accepted and ignored. Sent
+   * anyway, so the glossary works the day the model honours it, and dropped
+   * if it ever breaks the connection.
+   */
+  #instructions = true;
 
   constructor(options: GeminiEngineOptions = {}) {
     this.#options = options;
@@ -180,6 +196,8 @@ export class GeminiLiveTranslateEngine implements Engine {
     const connectTimeoutMs = engineOptions.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     // A voice asked for by this session (a listener's choice) wins over the engine's own preset.
     const voiceName = options.voice ?? engineOptions.voiceName;
+    // The session's own context (the church's glossary) wins over the engine's fixed one.
+    const systemInstruction = options.instructions ?? engineOptions.systemInstruction;
 
     /** One WebSocket: its close is acted on only while it is the current one and we did not close it. */
     interface Link {
@@ -266,7 +284,7 @@ export class GeminiLiveTranslateEngine implements Engine {
           // Without it an audio-only session ends after 15 minutes; a service lasts hours.
           ...(this.#compression ? { contextWindowCompression: { slidingWindow: {} } } : {}),
           ...(voiceName !== undefined ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } } : {}),
-          ...(engineOptions.systemInstruction !== undefined ? { systemInstruction: engineOptions.systemInstruction } : {}),
+          ...(systemInstruction !== undefined && this.#instructions ? { systemInstruction } : {}),
         },
         callbacks: {
           onopen: () => {
@@ -285,7 +303,10 @@ export class GeminiLiveTranslateEngine implements Engine {
             state.lastCloseReason = e.reason;
             // A socket we replaced or closed ourselves: its late close means nothing.
             if (link.closedByUs || state.link !== link) return;
-            if (this.#compression && refusedCompression(e.code, e.reason)) {
+            if (systemInstruction !== undefined && this.#instructions && refusedInstruction(e.code, e.reason, this.#compression)) {
+              this.#instructions = false;
+              listener({ type: 'note', text: `the server refused the system instruction (${String(e.code)} ${e.reason}); connecting without the glossary` });
+            } else if (this.#compression && refusedCompression(e.code, e.reason)) {
               this.#compression = false;
               listener({ type: 'note', text: `the server refused context compression (${String(e.code)} ${e.reason}); connecting without it` });
             }

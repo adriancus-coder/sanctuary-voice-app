@@ -12,9 +12,11 @@
  * parameters (temperature, …) are not sent: the docs say current models ignore
  * them. `store: false` keeps the request out of Google's stored interactions.
  *
- * Only the text being translated is sent — no device code, name or church.
+ * Only the text being translated is sent — no device code, name or church —
+ * with the church's glossary terms that occur in it.
  */
 import { GoogleGenAI } from '@google/genai';
+import { textGlossaryBlock, type GlossaryHint } from '../glossary/glossary.ts';
 
 export type TranslationKind = 'notice' | 'song' | 'title' | 'interface';
 
@@ -25,6 +27,8 @@ export interface TranslateRequest {
   /** The language the text is written in, when known; otherwise the model detects it. */
   readonly source?: string;
   readonly kind: TranslationKind;
+  /** The church's glossary terms that occur in the text (see glossary.ts); only the terms are sent, never the church. */
+  readonly glossary?: readonly GlossaryHint[];
 }
 
 export interface TextTranslator {
@@ -43,6 +47,11 @@ const INSTRUCTIONS: Record<TranslationKind, string> = {
   interface:
     'You translate the interface strings of a mobile app for following a church service in translation. Keep them short and natural, keep placeholders such as {language} or {code} exactly as written, and do not add or explain anything.',
 };
+
+/** The instruction for one request: the kind's own, the matched glossary terms, the reply format. Exported for the test. */
+export function systemInstruction(request: TranslateRequest): string {
+  return `${INSTRUCTIONS[request.kind]}${textGlossaryBlock(request.glossary)} Reply only with JSON: one key per target language code, its value the translation. If the text is already in a target language, return it unchanged for that language.`;
+}
 
 /** The prompt body: the wanted languages, then the text. Exported for the test. */
 export function buildPrompt(request: TranslateRequest): string {
@@ -82,7 +91,7 @@ export class GeminiTextTranslator implements TextTranslator {
     for (const target of request.targets) properties[target] = { type: 'string' };
     const interaction = await this.#ai.interactions.create({
       model: this.#model,
-      system_instruction: `${INSTRUCTIONS[request.kind]} Reply only with JSON: one key per target language code, its value the translation. If the text is already in a target language, return it unchanged for that language.`,
+      system_instruction: systemInstruction(request),
       input: buildPrompt(request),
       response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: [...request.targets] } },
       generation_config: { thinking_level: 'minimal' },

@@ -30,6 +30,7 @@ import { BridgeStore } from './bridge/store.ts';
 import { SongService } from './bridge/songs.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
+import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
 
 export interface AppContext {
   readonly config: Config;
@@ -66,6 +67,8 @@ export interface AppContext {
   readonly bridge: BridgeHub;
   /** Pauses the speech translation while a song is on the worship app's screen. */
   readonly songPause: SongPause;
+  /** The church's glossary of religious terms, fed to every translation prompt. */
+  readonly glossary: GlossaryStore;
 }
 
 export interface ContextOverrides {
@@ -93,6 +96,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
   const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;
   const hub = new RealtimeHub();
+  const glossary = new GlossaryStore(db);
+  const glossaryFor = (churchId: string, text: string, targets: readonly string[]) => hintsFor(glossary.list(churchId), text, targets);
   const live = new LiveServiceRegistry({
     config,
     log,
@@ -101,16 +106,17 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.transportFactory ? { transportFactory: overrides.transportFactory } : {}),
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
     ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
+    instructionsFor: (churchId, language) => liveInstruction(glossary.list(churchId), language),
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);
   const signals = new ChurchSignalStore(db);
   const signalCues = new SignalCueStore(db);
-  const signalService = new SignalService({ signals, cues: signalCues, languages: churchLanguages, churches, hub, translator, voice, log });
+  const signalService = new SignalService({ signals, cues: signalCues, languages: churchLanguages, churches, hub, translator, voice, log, glossaryFor });
   const churchSettings = new ChurchSettingsStore(db);
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
-  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug });
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor });
   const songPause = new SongPause({
     apply: (churchId, view) => {
       live.setSongPause(churchId, view);
@@ -150,5 +156,6 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     songs,
     bridge,
     songPause,
+    glossary,
   };
 }

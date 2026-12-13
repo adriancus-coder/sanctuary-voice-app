@@ -38,6 +38,12 @@ export interface SessionOptions {
   readonly sourceCandidates: readonly LanguageCode[];
   /** A preset voice for the translated speech; engines without voices ignore it. */
   readonly voice?: string;
+  /**
+   * Context for the translation (the church's religious context and glossary),
+   * sent as the system instruction by engines that take one. Fixed for the
+   * session's life, reconnects included.
+   */
+  readonly instructions?: string;
 }
 
 export type SessionEvent =

@@ -65,7 +65,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
-async function open(options: { autoOpenReconnects?: boolean } = {}) {
+async function open(options: { autoOpenReconnects?: boolean; instructions?: string } = {}) {
   const live = fakeLive();
   const waits: number[] = [];
   const events: SessionEvent[] = [];
@@ -78,7 +78,7 @@ async function open(options: { autoOpenReconnects?: boolean } = {}) {
     random: () => 0.5, // no jitter
     connectTimeoutMs: 1_000_000,
   });
-  const session = await engine.openSession({ target: 'en', sourceCandidates: ['ro', 'nb'] }, (e) => events.push(e));
+  const session = await engine.openSession({ target: 'en', sourceCandidates: ['ro', 'nb'], ...(options.instructions !== undefined ? { instructions: options.instructions } : {}) }, (e) => events.push(e));
   live.setAutoOpen(options.autoOpenReconnects ?? true);
   return { live, waits, events, session };
 }
@@ -173,5 +173,29 @@ describe('Gemini engine: long services (H7)', () => {
     await settle();
     assert.equal(live.sockets[1]?.params.config?.contextWindowCompression, undefined);
     assert.ok(events.some((e) => e.type === 'note' && e.text.includes('refused context compression')));
+  });
+});
+
+describe('Gemini engine: the church glossary (H8)', () => {
+  it('sends the session instructions as the system instruction, on every connection', async () => {
+    const { live } = await open({ instructions: 'church glossary: Duhul Sfânt → the Holy Spirit' });
+    assert.equal(live.sockets[0]?.params.config?.systemInstruction, 'church glossary: Duhul Sfânt → the Holy Spirit');
+    live.sockets[0].serverClose(1011, 'internal error');
+    await settle();
+    assert.equal(live.sockets[1]?.params.config?.systemInstruction, 'church glossary: Duhul Sfânt → the Holy Spirit', 'kept on reconnect');
+  });
+
+  it('sends none without instructions', async () => {
+    const { live } = await open();
+    assert.equal(live.sockets[0]?.params.config?.systemInstruction, undefined);
+  });
+
+  it('drops the instruction for later connections if the server refuses it, keeping compression', async () => {
+    const { live, events } = await open({ instructions: 'glossary' });
+    live.sockets[0]?.serverClose(1007, 'Invalid JSON payload received. Unknown name "systemInstruction"');
+    await settle();
+    assert.equal(live.sockets[1]?.params.config?.systemInstruction, undefined);
+    assert.deepEqual(live.sockets[1]?.params.config?.contextWindowCompression, { slidingWindow: {} });
+    assert.ok(events.some((e) => e.type === 'note' && e.text.includes('refused the system instruction')));
   });
 });

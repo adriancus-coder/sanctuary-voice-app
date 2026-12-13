@@ -50,6 +50,8 @@ export interface RegistryOptions {
   readonly frameMs?: number;
   /** How long a language keeps running after its last consumer left (see LiveService); tests pass 0. */
   readonly lingerMs?: number;
+  /** The engine instructions (religious context + glossary) for a church's target language. */
+  readonly instructionsFor?: (churchId: string, language: string) => string | undefined;
 }
 
 /** What a follower of the live services is told. Every callback is optional. */
@@ -90,6 +92,7 @@ export class LiveServiceRegistry {
   readonly #sourceCandidates: readonly string[];
   readonly #frameMs: number;
   readonly #lingerMs: number | undefined;
+  readonly #instructionsFor: ((churchId: string, language: string) => string | undefined) | undefined;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
@@ -107,6 +110,7 @@ export class LiveServiceRegistry {
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
     this.#lingerMs = options.lingerMs;
+    this.#instructionsFor = options.instructionsFor;
   }
 
   /** Lets another part of the server (the worship bridge) follow every church's live service. */
@@ -163,6 +167,7 @@ export class LiveServiceRegistry {
       frameMs: this.#frameMs,
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
       maxSessions: this.#config.liveMaxSessions,
+      ...(this.#instructionsFor !== undefined ? { instructionsFor: (language: string) => this.#instructionsFor?.(churchId, language) } : {}),
       events: {
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);

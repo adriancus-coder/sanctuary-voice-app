@@ -19,7 +19,7 @@
  * It depends only on the `Engine` and `MediaTransport` interfaces, so the whole
  * thing runs in a test on the mock engine and an in-memory transport.
  */
-import type { Engine, EngineSession, SessionEvent } from '../../engine-test/types.ts';
+import type { Engine, EngineSession, SessionEvent, SessionOptions } from '../../engine-test/types.ts';
 import { AudioPacer, type PacingEvent } from './pacing.ts';
 import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
@@ -157,6 +157,12 @@ export interface LiveServiceOptions {
   readonly maxSessions?: number;
   /** Schedules retries and lingering stops; injected by tests. */
   readonly schedule?: Scheduler;
+  /**
+   * The engine instructions for a target language (religious context and the
+   * church's glossary). Read each time a language's engine session is opened,
+   * so a glossary edit reaches a language when it next starts or restarts.
+   */
+  readonly instructionsFor?: (language: string) => string | undefined;
 }
 
 function bufferToInt16(buf: Buffer): Int16Array {
@@ -245,6 +251,7 @@ export class LiveService {
       lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
       maxSessions: options.maxSessions ?? DEFAULT_MAX_SESSIONS,
       schedule: options.schedule ?? timeoutScheduler,
+      instructionsFor: options.instructionsFor ?? (() => undefined),
     };
   }
 
@@ -408,7 +415,7 @@ export class LiveService {
     let engineSession: EngineSession | null = null;
     let sink: TrackSink | null = null;
     try {
-      engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates, ...(session.voice !== null ? { voice: session.voice } : {}) }, this.#engineListener(session));
+      engineSession = await this.#o.engine.openSession(this.#sessionOptions(session), this.#engineListener(session));
       if (!this.#isCurrent(session, generation)) return;
       // A track kept from a failed restart is reused when it fits; otherwise a
       // new one is opened and the old one closed, so no publication is left behind.
@@ -492,6 +499,17 @@ export class LiveService {
    * listener joining meanwhile waits for it instead of opening a second engine.
    * Returns false when there is nothing to restart or the new engine failed.
    */
+  /** What the engine is opened with for a language session. */
+  #sessionOptions(session: LanguageSession): SessionOptions {
+    const instructions = this.#o.instructionsFor(session.language);
+    return {
+      target: session.language,
+      sourceCandidates: this.#o.sourceCandidates,
+      ...(session.voice !== null ? { voice: session.voice } : {}),
+      ...(instructions !== undefined && instructions !== '' ? { instructions } : {}),
+    };
+  }
+
   async restartLanguage(language: string, voice: string | null = null): Promise<boolean> {
     const session = this.#sessions.get(channelKey(language, voice));
     if (!session || !this.#running || session.starting || session.capped) return false;
@@ -522,7 +540,7 @@ export class LiveService {
       /* ignore */
     }
     try {
-      const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates, ...(session.voice !== null ? { voice: session.voice } : {}) }, this.#engineListener(session));
+      const engineSession = await this.#o.engine.openSession(this.#sessionOptions(session), this.#engineListener(session));
       // The last consumer may have left while the new session was opening.
       if (this.#sessions.get(session.key) !== session) {
         await engineSession.close().catch(() => undefined);

@@ -17,6 +17,7 @@ import type { TextTranslator } from '../ai/text.ts';
 import type { VoiceSynth } from '../ai/voice.ts';
 import type { Logger } from '../logger.ts';
 import type { RealtimeHub, ServerMessage } from '../live/realtime.ts';
+import type { GlossaryHint } from '../glossary/glossary.ts';
 
 export interface IncomingSection {
   readonly hash: string;
@@ -57,6 +58,8 @@ export interface SongServiceDeps {
   /** The church's event languages. */
   readonly languagesOf: (churchId: string) => string[];
   readonly slugOf: (churchId: string) => string | undefined;
+  /** The church's glossary terms that occur in a text, for the translation prompt; none when absent. */
+  readonly glossaryFor?: (churchId: string, text: string, targets: readonly string[]) => GlossaryHint[];
   /** Total memory the prepared voices may take. */
   readonly voiceBudgetBytes?: number;
 }
@@ -162,7 +165,8 @@ export class SongService {
     if (missing.length === 0) return;
     await this.#once(`text|${churchId}|${section.hash}|${missing.join(',')}`, async () => {
       try {
-        const out = await translator.translate({ text: section.text, targets: missing, kind: 'song', ...(songLang !== null ? { source: songLang } : {}) });
+        const glossary = this.#d.glossaryFor?.(churchId, section.text, missing) ?? [];
+        const out = await translator.translate({ text: section.text, targets: missing, kind: 'song', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
         for (const lang of missing) {
           const text = out[lang];
           if (typeof text === 'string' && text.trim().length > 0) section.translations.set(lang, text.trim());
@@ -195,7 +199,9 @@ export class SongService {
     if (missing.length === 0) return;
     await this.#once(`${what}|${churchId}|${original}|${missing.join(',')}`, async () => {
       try {
-        const out = await translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}) });
+        // Titles may name biblical people and places; section labels ("Refren") do not need the glossary.
+        const glossary = what === 'title' ? (this.#d.glossaryFor?.(churchId, original, missing) ?? []) : [];
+        const out = await translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
         for (const lang of missing) {
           const text = out[lang];
           if (typeof text === 'string' && text.trim().length > 0) done.set(lang, text.trim());
