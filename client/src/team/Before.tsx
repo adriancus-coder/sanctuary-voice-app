@@ -10,12 +10,13 @@ import type { OperatorMic } from './mic.ts';
 import { t, has, languageInTeamLang } from './i18n.ts';
 import { errorText } from './TeamApp.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
+import { CARD_IDS } from './status-alerts.ts';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
   const sending = mic.sending.value;
   return (
-    <Card title={t('mic.title')} class="tm-mic">
+    <Card title={t('mic.title')} class="tm-mic" id={CARD_IDS.mic}>
       {permission === 'unknown' ? (
         <>
           <Button

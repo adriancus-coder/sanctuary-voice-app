@@ -7,7 +7,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -35,6 +35,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 39 | Listener app in the language the listener chose: 26 built in, others generated once by the text model and cached, RTL for Arabic and Persian |
 | 41 | Listener UI/UX inspection 1–7: signal banner fits long text, reading screen follows text + "to the new text", RTL switch, loading/weak-connection text, team-message sheet scroll + focus, 44 px pill, switch/placeholder contrast (`--sv-text-muted`), no negative tracking on non-Latin scripts, choose prompt from the church's languages |
 | 42 | Operator monitor: "Ascultă traducerea" card on the live screen; hear one running stream (language + voice) in the operator's browser, volume 0–400 % (+12 dB), limiter, local mute, auto re-attach; hidden subscribe-only token `GET /api/live/monitor-token`, never a consumer or listener |
+| 43 | UI/UX step 8: team pages at 320–360 px (two-row top bar, 44 px language switch and language chips, inline forms no longer overflow); operator status bar while live (state, listener count, alerts: link lost, this device's mic not sent / silent > 20 s, language down or waiting for a place, phones with problems; each links to its card); code splitting per app (listener / team / line-out / style guide) and LiveKit loaded only when sound is needed |
 
 ## 2. Audit items: status
 
@@ -84,10 +85,9 @@ Left from the audit's Phase 2 list: measure CPU of the pump and DSP, move to
 only a flag.
 
 ### Phase 3: UI/UX
-- Listener inspection points 1–7 done in #41 (step 8 below not started). New listener keys (`read.toNewText`, `app.loading`, `weak.note`, `read.area`, `choose.prompt`) are English for a church's already-generated languages until those are generated again.
-- Operator on a phone (team pages at 320–360 px).
-- Global status bar for the operator with alerts (mic without signal, language down, link lost).
-- Route-based code splitting: one 743 KB bundle today; listeners download team code and the design guide.
+- Listener inspection points 1–7 done in #41. New listener keys (`read.toNewText`, `app.loading`, `weak.note`, `read.area`, `choose.prompt`) are English for a church's already-generated languages until those are generated again.
+- Step 8 done in #43. Script+CSS a page downloads before its first screen (production build): listener 104 KB (was ~840 KB, one 779 KB bundle), team 166 KB, line-out 63 KB, style guide 46 KB; `livekit-client` (635 KB) loads when a listener picks a language, or when the operator's microphone or monitor first joins. Status bar limits: the mic alerts know only *this* device's microphone (another device may be sending); no alert yet for the worship app disconnecting or for a language with listeners but no stream.
+- Redesign of the listener and operator screens (layout, spacing, type, states) requested by Adrian: previews of two screens first, on an unmerged branch, before anything lands.
 - Optional projector / TV subtitle page.
 
 ### Other open audit items

@@ -7,6 +7,7 @@
  * The sound starts on a tap (browsers require one) and then comes back by
  * itself after any interruption.
  */
+import './lineout.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, LevelMeter } from '../ui/index.ts';

@@ -3,6 +3,7 @@
  * join the realtime channel and the audio room, and react to messages — and it
  * is the only writer of the state signals the screens read.
  */
+import './listener.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { effect } from '@preact/signals';

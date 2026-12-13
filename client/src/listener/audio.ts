@@ -7,7 +7,22 @@
  * NOT verified against a live LiveKit project in this environment (no creds); it
  * is written to the documented livekit-client v2 API.
  */
-import { Room, RoomEvent, Track, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
+import type { Room, RemoteTrack, RemoteTrackPublication } from 'livekit-client';
+
+/**
+ * The LiveKit client is most of the app's code (about 620 KB), and nothing on
+ * screen needs it before sound is wanted: it is loaded on first use, starting
+ * as soon as a player exists (a language was chosen), so the first screen
+ * opens without waiting for it.
+ */
+let liveKit: Promise<typeof import('livekit-client')> | null = null;
+function loadLiveKit(): Promise<typeof import('livekit-client')> {
+  liveKit ??= import('livekit-client').catch((err: unknown) => {
+    liveKit = null; // a failed download (network blip) is tried again next time
+    throw err;
+  });
+  return liveKit;
+}
 
 export type AudioLink = 'connected' | 'reconnecting' | 'disconnected';
 
@@ -48,6 +63,7 @@ export class ListenerAudio {
   #meter: { context: AudioContext; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; trackId: string } | null = null;
 
   constructor(handlers: ListenerAudioHandlers = {}) {
+    void loadLiveKit().catch(() => undefined);
     this.#handlers = handlers;
     this.#trackName = '';
     const el = new Audio();
@@ -60,6 +76,15 @@ export class ListenerAudio {
 
   /** Joins the room; called again with a fresh grant to rejoin, keeping the same player (and the person's tap). */
   async connect(url: string, token: string, trackName: string): Promise<void> {
+    let lk: typeof import('livekit-client');
+    try {
+      lk = await loadLiveKit();
+    } catch (err) {
+      this.#handlers.onError?.(String(err));
+      this.#handlers.onLink?.('disconnected');
+      return;
+    }
+    const { Room, RoomEvent, Track } = lk;
     this.#trackName = trackName;
     this.#dropRoom();
     const room = new Room({ adaptiveStream: true, dynacast: true });
