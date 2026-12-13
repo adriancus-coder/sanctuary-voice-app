@@ -210,7 +210,9 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
           const count = listeners.filter((p) => p.language === l.code).length;
           const translationMs = state && state.latencyMs !== null ? state.latencyMs + state.lagMs : null;
           let note: string | null = null;
-          if (state?.muted === true) note = t('langs.sameLanguage');
+          const failing = state !== undefined && !state.active && (state.startFailures ?? 0) > 0;
+          if (failing) note = t('langs.notStarting');
+          else if (state?.muted === true) note = t('langs.sameLanguage');
           else if (state?.active === true && !state.connected) note = t('langs.reconnecting');
           else if (translationMs !== null) note = t('langs.translationDelay', { seconds: secondsText(translationMs) });
           return (
@@ -219,7 +221,7 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
                 {l.displayName}
               </span>
               <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
-              {note !== null ? <span class="tm-langrow__note">{note}</span> : null}
+              {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
             </li>
           );
         })}

@@ -21,6 +21,8 @@ export interface LanguageState {
   readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
+  /** Failed attempts to open the language since it last ran (it is retried by itself). */
+  readonly startFailures?: number;
 }
 export interface ServiceSnapshot {
   readonly churchId: string;
