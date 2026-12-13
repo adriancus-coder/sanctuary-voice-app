@@ -502,10 +502,20 @@ function Song({ onToggleSongVoice }: { onToggleSongVoice: (on: boolean) => void 
   );
 }
 
+/** How big a quick signal can be set: a word or two fills the screen, a sentence steps down. */
+function signalSize(text: string): '' | 'medium' | 'long' | 'longest' {
+  const length = text.trim().length;
+  if (length <= 24) return '';
+  if (length <= 60) return 'medium';
+  if (length <= 140) return 'long';
+  return 'longest';
+}
+
 function QuickSignal({ text }: { text: string }): JSX.Element {
+  const size = signalSize(text);
   return (
     <div class="lv-signal" role="alert">
-      <p class="lv-signal__text">{text}</p>
+      <p class={size === '' ? 'lv-signal__text' : `lv-signal__text lv-signal__text--${size}`}>{text}</p>
     </div>
   );
 }

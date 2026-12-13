@@ -470,18 +470,39 @@
   background: var(--sv-accent);
   color: var(--sv-on-accent);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sv-space-6);
+  padding: var(--sv-space-6) var(--sv-space-5);
   z-index: 10;
+  /* Scrolling is the last resort: only a message still taller than the screen
+     at the smallest size scrolls, and `margin: auto` on the text keeps its top
+     reachable (flex centring would push it above the screen). */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: lv-signal-in var(--sv-dur) var(--sv-ease);
 }
 .lv-signal__text {
-  font-size: var(--sv-text-3xl);
+  margin: auto;
+  max-width: 100%;
+  /* Never wider than a narrow phone allows (320 px ≈ 8 big letters a line). */
+  font-size: min(var(--sv-text-3xl), 11vw);
+  line-height: var(--sv-leading-tight);
   font-weight: var(--sv-weight-bold);
   text-align: center;
   letter-spacing: var(--sv-tracking-tight);
-  margin: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+/* The longer the message, the smaller the type, so it still fits one screen. */
+.lv-signal__text--medium {
+  font-size: min(var(--sv-text-2xl), 9vw);
+}
+.lv-signal__text--long {
+  font-size: min(var(--sv-text-xl), 7.5vw);
+  line-height: var(--sv-leading-snug);
+}
+.lv-signal__text--longest {
+  font-size: var(--sv-text-lg);
+  line-height: var(--sv-leading-snug);
 }
 @keyframes lv-signal-in {
   from {
