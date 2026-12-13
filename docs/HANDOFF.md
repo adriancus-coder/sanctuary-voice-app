@@ -50,7 +50,7 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 | H5 | open | Time-stretch still runs on the main thread; CPU not measured. |
 | H6 | fixed | Operator sees "link lost" when its realtime channel drops (#28). |
 | H7 | partly | Context compression is requested and dropped automatically if the server refuses it (#31). Whether `gemini-4-live-translate` accepts it is unconfirmed; a 2–3 h run has not been done. |
-| H8 | open | No glossary / religious context (Phase 2). |
+| H8 | partly | Church glossary in SQLite, edited on Settings → Glosar, starter set of 50 terms (ro/en/nb/ru); in every text prompt (signals, "Alt mesaj", songs) and sent as the live `systemInstruction` (#38). Google documents Live Translate as taking no instructions, so whether the live path honours it is unconfirmed. |
 | H9 | fixed | Speech translation pauses during songs from the worship app (#25). |
 | H10 | open | Speaker language setting (Phase 2). |
 | H11 | open | Silence anti-hallucination filter (Phase 2). |
@@ -61,7 +61,6 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 ## 3. Still to do
 
 ### Phase 2: audio and translation
-- Church religious glossary in SQLite (Settings screen), used in `systemInstruction` on the live path if the model accepts it, and in the text prompts (signals, songs) (H8).
 - Silence anti-hallucination filter: drop output turns when the mic stayed under the threshold for the whole turn (H11).
 - Speaker language setting per church, instead of the fixed ro/nb candidates (H10).
 - Measure CPU of the pump and DSP; move to `worker_threads` if tight (H5).
