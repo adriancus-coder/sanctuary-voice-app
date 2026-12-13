@@ -36,6 +36,14 @@ export interface ListenerInfo {
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
 }
 
+/** One event language as the listener's choose-language screen shows it. */
+export interface ListenerLanguage {
+  readonly code: string;
+  readonly nativeName: string;
+  readonly listenLine: string;
+  readonly dir: 'ltr' | 'rtl';
+}
+
 export type ServerMessage =
   | { readonly t: 'hello'; readonly deviceCode: string; readonly language: string | null }
   | { readonly t: 'state'; readonly service: ServiceSnapshot }
@@ -50,6 +58,8 @@ export type ServerMessage =
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null }
   | { readonly t: 'song-clear' }
+  /** The church's event languages changed (one added mid-service): the phones' language pickers update. */
+  | { readonly t: 'languages'; readonly languages: readonly ListenerLanguage[] }
   // Operator-facing (listeners ignore these):
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   // Timing, to listeners: a clock reply, and "audio left the server at atMs".

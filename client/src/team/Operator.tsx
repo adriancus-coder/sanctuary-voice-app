@@ -55,6 +55,15 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       onMessage(message) {
         if (message.t === 'state') setService(message.service);
         else if (message.t === 'listeners') setRoster(message.listeners);
+        // Someone on the team added a language: show the same list here.
+        else if (message.t === 'languages') {
+          void api
+            .languages()
+            .then((r) => {
+              setLanguages(r.languages);
+            })
+            .catch(() => undefined);
+        }
       },
       onConnectedChange(connected) {
         setLinkLost(!connected);
@@ -137,6 +146,13 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
     });
   };
 
+  const addLanguage = (code: string): void => {
+    guard(async () => {
+      const r = await api.addLanguage(code);
+      setLanguages(r.languages);
+    });
+  };
+
   const listenerCount = roster.filter((p) => p.role === 'listener').length;
   const churchName = account.church?.name ?? t('app.name');
 
@@ -214,7 +230,7 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
           {t('app.loading')}
         </p>
       ) : running ? (
-        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} />
+        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} onAddLanguage={addLanguage} />
       ) : (
         <>
           <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />

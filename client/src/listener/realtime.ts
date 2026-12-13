@@ -11,6 +11,8 @@
  * channel is small, so the type is duplicated here rather than importing server
  * code into the browser build.
  */
+import type { EventLanguage } from './api.ts';
+
 export interface LanguageState {
   readonly language: string;
   /** The preset voice of this stream; null for the default (the speaker's own voice). */
@@ -95,6 +97,8 @@ export type ServerMessage =
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null }
   | { readonly t: 'song-clear' }
+  /** The church's event languages changed (one was added mid-service). */
+  | { readonly t: 'languages'; readonly languages: readonly EventLanguage[] }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   | { readonly t: 'pong'; readonly c: number; readonly s: number }
   | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
