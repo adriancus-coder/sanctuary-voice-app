@@ -79,6 +79,7 @@ const en: Strings = {
   'langs.reconnecting': 'reconnecting',
   'langs.notStarting': 'not starting, trying again by itself',
   'langs.reconnectFailing': 'translation is down, reconnecting by itself',
+  'langs.capped': 'waiting: the most translations at once are running; starts when one stops',
   'langs.translationDelay': 'translation {seconds} s',
 
   'start.action': 'Start the translation',
@@ -490,6 +491,7 @@ const ro: Strings = {
   'langs.reconnecting': 'se reconectează',
   'langs.notStarting': 'nu pornește, reîncerc singur',
   'langs.reconnectFailing': 'traducerea e căzută, se reconectează singură',
+  'langs.capped': 'așteaptă: rulează deja numărul maxim de traduceri; pornește când se oprește una',
   'langs.translationDelay': 'traducere {seconds} s',
 
   'start.action': 'Pornește traducerea',
@@ -901,6 +903,7 @@ const nb: Strings = {
   'langs.reconnecting': 'kobler til på nytt',
   'langs.notStarting': 'starter ikke, prøver igjen selv',
   'langs.reconnectFailing': 'oversettelsen er nede, kobler til på nytt selv',
+  'langs.capped': 'venter: flest mulig oversettelser kjører; starter når én stopper',
   'langs.translationDelay': 'oversettelse {seconds} s',
 
   'start.action': 'Start oversettelsen',

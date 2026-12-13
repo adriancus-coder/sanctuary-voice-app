@@ -215,8 +215,10 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
           const notStarting = state !== undefined && !state.active && (state.startFailures ?? 0) > 0;
           // Reconnecting for a while without success is a problem, not the usual short blip.
           const reconnectFailing = state?.active === true && !state.connected && state.reconnectFailing === true;
-          const failing = notStarting || reconnectFailing;
-          if (notStarting) note = t('langs.notStarting');
+          const capped = state?.capped === true;
+          const failing = notStarting || reconnectFailing || capped;
+          if (capped) note = t('langs.capped');
+          else if (notStarting) note = t('langs.notStarting');
           else if (reconnectFailing) note = t('langs.reconnectFailing');
           else if (state?.muted === true) note = t('langs.sameLanguage');
           else if (state?.active === true && !state.connected) note = t('langs.reconnecting');

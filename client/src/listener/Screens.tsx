@@ -212,7 +212,7 @@ export function Listen(props: ListenProps): JSX.Element {
         {languageName()}
       </Pill>
 
-      {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} />}
+      {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} capped={langState?.capped === true} />}
 
       {S.heldForHeadphones.value ? (
         <HeadphonesNotice />
@@ -289,11 +289,12 @@ function HeadphonesNotice(): JSX.Element {
   );
 }
 
-function SpeakingArea({ muted, source, playing }: { muted: boolean; source: string | null; playing: boolean }): JSX.Element {
+function SpeakingArea({ muted, source, playing, capped }: { muted: boolean; source: string | null; playing: boolean; capped: boolean }): JSX.Element {
   return (
     <section class="lv-speaking">
       <VoiceBars active={playing && !muted} size="lg" />
       <h2 class="lv-heading">{playing && !muted ? t('listen.heading.on') : t('listen.heading.off')}</h2>
+      {capped ? <p class="lv-speakingline">{t('listen.waitingPlace')}</p> : null}
       {muted ? (
         <>
           <p class="lv-speakingline">{t('listen.yourLanguage')}</p>

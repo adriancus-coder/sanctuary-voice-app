@@ -477,7 +477,7 @@ describe('LiveService: a language keeps running a while after its last consumer 
 });
 
 describe('LiveService: a cap on languages running at once (C1)', () => {
-  it('starts no session past the cap, and starts one again once a language frees its place', async () => {
+  it('a stream past the cap waits, visibly, and starts by itself once another one stops', async () => {
     const clock = new FakeClock();
     const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
     const notices: string[] = [];
@@ -486,16 +486,54 @@ describe('LiveService: a cap on languages running at once (C1)', () => {
     await service.addConsumer('en', 'a', 'listener');
     await service.addConsumer('ru', 'b', 'listener');
     await service.addConsumer('uk', 'c', 'listener');
-    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'ru']);
-    assert.equal(engine.opens.length, 2);
+    assert.equal(engine.opens.length, 2, 'no engine session past the cap');
+    const uk = service.snapshot().languages.find((l) => l.language === 'uk');
+    assert.equal(uk?.capped, true, 'the team and the listener see it waiting');
+    assert.equal(uk.active, false);
     assert.ok(notices.some((m) => m.includes('the most allowed')));
+    assert.equal(await service.restartLanguage('uk'), false, 'the fix button cannot jump the cap');
 
     await service.addConsumer('en', 'd', 'listener'); // a running language still takes consumers
     assert.equal(service.snapshot().languages.find((l) => l.language === 'en')?.consumers, 2);
 
     service.removeConsumer('ru', 'b');
-    await service.addConsumer('uk', 'c', 'listener');
-    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'uk']);
+    await settle();
+    const after = service.snapshot().languages.find((l) => l.language === 'uk');
+    assert.equal(after?.capped, false);
+    assert.equal(after.active, true, 'started without the listener doing anything');
+    assert.deepEqual(engine.opens.map((o) => o.target), ['en', 'ru', 'uk']);
+    await service.stop();
+  });
+
+  it('counts each voice of a language as its own stream', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const service = new LiveService({ churchId: 'ch_1', engine, transport: new MockTransport(), sourceCandidates: ['ro', 'nb'], lingerMs: 0, maxSessions: 2, events: {} });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener', 'Kore');
+    await service.addConsumer('en', 'b', 'listener', 'Charon');
+    await service.addConsumer('ru', 'c', 'listener', 'Kore');
+    assert.deepEqual(
+      service.snapshot().languages.map((l) => [l.language, l.voice, l.capped]),
+      [
+        ['en', 'Kore', false],
+        ['en', 'Charon', false],
+        ['ru', 'Kore', true],
+      ],
+    );
+    await service.stop();
+  });
+
+  it('a stream kept only for its grace period gives its place to one with listeners', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const service = new LiveService({ churchId: 'ch_1', engine, transport: new MockTransport(), sourceCandidates: ['ro', 'nb'], lingerMs: 45_000, schedule: () => () => undefined, maxSessions: 1, events: {} });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    service.removeConsumer('en', 'a'); // lingering, holds the only place
+    await service.addConsumer('ru', 'b', 'listener');
+    assert.deepEqual(service.snapshot().languages.map((l) => [l.language, l.active]), [['ru', true]]);
+    assert.equal(engine.opens[0]?.closed, true);
     await service.stop();
   });
 });

@@ -27,6 +27,8 @@ export interface LanguageState {
   readonly startFailures?: number;
   /** The engine has been failing to reconnect for a while (it keeps trying). */
   readonly reconnectFailing?: boolean;
+  /** Waiting for a free place under the church's cap on streams running at once. */
+  readonly capped?: boolean;
 }
 /**
  * The state of the stream a device hears: its language in its voice. A language

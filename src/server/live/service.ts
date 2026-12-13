@@ -49,10 +49,13 @@ export const DEFAULT_LINGER_MS = 45_000;
 
 /**
  * At most this many engine sessions run for one church at a time. Each one is
- * billed by the hour and costs the server CPU; a church translates into a few
- * languages, so a higher number only ever comes from a fault or from abuse.
+ * billed by the hour and costs the server CPU. A stream is a language in one
+ * voice, so 8 languages with both voices in use make 16; past that it only
+ * comes from a fault or from abuse. LIVE_MAX_SESSIONS overrides it per server.
+ * A stream over the cap is not refused: it waits (shown to the team and its
+ * listeners) and starts as soon as another one stops.
  */
-export const DEFAULT_MAX_SESSIONS = 8;
+export const DEFAULT_MAX_SESSIONS = 16;
 
 /** Runs `fn` once after `ms`; returns a function that cancels it. */
 export type Scheduler = (fn: () => void, ms: number) => () => void;
@@ -107,6 +110,8 @@ export interface LanguageSnapshot {
    * The team sees this as a problem, not as an ordinary short reconnect.
    */
   readonly reconnectFailing: boolean;
+  /** Waiting for a free place: the church already runs the most streams allowed. */
+  readonly capped: boolean;
 }
 
 export interface ServiceSnapshot {
@@ -201,6 +206,8 @@ interface LanguageSession {
   /** Failed attempts to open since the language last ran. */
   startFailures: number;
   reconnectFailing: boolean;
+  /** Over the cap: has consumers but is not started until another stream stops. */
+  capped: boolean;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
@@ -298,11 +305,16 @@ export class LiveService {
     const key = channelKey(language, voice);
     let session = this.#sessions.get(key);
     if (!session) {
-      if (this.#sessions.size >= this.#o.maxSessions) {
-        this.#o.events.onNotice?.({ language, message: `not started: already ${String(this.#sessions.size)} translation sessions running, the most allowed`, level: 'warn' });
-        return;
+      // A stream kept only for its grace period gives its place to one that has listeners now.
+      if (this.#admittedCount() >= this.#o.maxSessions) {
+        const idle = [...this.#sessions.values()].find((s) => !s.capped && s.consumers.size === 0);
+        if (idle) this.#drop(idle);
       }
-      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, cancelRetry: null, cancelLinger: null };
+      const capped = this.#admittedCount() >= this.#o.maxSessions;
+      if (capped) {
+        this.#o.events.onNotice?.({ language, message: `waiting: already ${String(this.#o.maxSessions)} translation streams running, the most allowed; starts when one stops`, level: 'warn' });
+      }
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null };
       this.#sessions.set(key, session);
     }
     session.consumers.add(consumerId);
@@ -347,12 +359,30 @@ export class LiveService {
     // generation and closes whatever it opens.
     this.#sessions.delete(session.key);
     void this.#stopSession(session);
+    this.#admitWaiting();
     this.#emitState();
+  }
+
+  /** Streams that hold a place under the cap (running, starting or retrying). */
+  #admittedCount(): number {
+    let n = 0;
+    for (const s of this.#sessions.values()) if (!s.capped) n++;
+    return n;
+  }
+
+  /** A place freed up: start the streams waiting over the cap, oldest first. */
+  #admitWaiting(): void {
+    for (const s of this.#sessions.values()) {
+      if (!s.capped) continue;
+      if (this.#admittedCount() >= this.#o.maxSessions) return;
+      s.capped = false;
+      this.#beginStart(s);
+    }
   }
 
   /** Starts the language's engine session and track, unless one is running, starting or waiting to retry. */
   #beginStart(session: LanguageSession): void {
-    if (!this.#running || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
+    if (!this.#running || session.capped || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
     const run = this.#startSession(session);
     session.starting = run;
     // Cleared once settled (and only if no later start replaced it), so a failed start never looks in flight.
@@ -464,7 +494,7 @@ export class LiveService {
    */
   async restartLanguage(language: string, voice: string | null = null): Promise<boolean> {
     const session = this.#sessions.get(channelKey(language, voice));
-    if (!session || !this.#running || session.starting) return false;
+    if (!session || !this.#running || session.starting || session.capped) return false;
     const work = this.#restart(session);
     session.starting = work.then(
       () => undefined,
@@ -669,6 +699,7 @@ export class LiveService {
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
       startFailures: s.startFailures,
       reconnectFailing: s.reconnectFailing,
+      capped: s.capped,
     }));
     return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause };
   }

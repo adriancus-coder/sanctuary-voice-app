@@ -162,6 +162,7 @@ export class LiveServiceRegistry {
       sourceCandidates: this.#sourceCandidates,
       frameMs: this.#frameMs,
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
+      maxSessions: this.#config.liveMaxSessions,
       events: {
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);
