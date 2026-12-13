@@ -353,8 +353,8 @@ export function Listen(props: ListenProps): JSX.Element {
               <DeviceChip />
             </span>
           ) : null}
-          <Button variant="outline" icon="alert" onClick={props.onProblem} disabled={S.problemSent.value}>
-            {S.problemSent.value ? t('problem.sent') : t('action.haveProblem')}
+          <Button variant="outline" icon="alert" onClick={props.onProblem} aria-haspopup="dialog">
+            {t('action.haveProblem')}
           </Button>
         </div>
       </footer>

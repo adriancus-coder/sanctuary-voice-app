@@ -22,6 +22,8 @@ import { streamTrackName } from '../../../src/lib/voices.ts';
 import * as S from './state.ts';
 import { roomCommandWait } from './room-command.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
+import { Help } from './Help.tsx';
+import { helpSteps, type HelpIssue, type HelpStep, type HelpView } from '../../../src/lib/help.ts';
 
 /** How often the choose-language screen checks for a language added since it opened. */
 const CHOOSE_REFRESH_MS = 30_000;
@@ -47,6 +49,15 @@ function audioRetryDelay(attempt: number): number {
   return Math.min(1000 * 2 ** attempt, 30_000);
 }
 
+/** How long the AI may take to sort a description before the person is offered the team instead. */
+const TRIAGE_WAIT_MS = 8000;
+/** A chat message the server has not confirmed by then is shown as not sent. */
+const CHAT_ACK_WAIT_MS = 10_000;
+
+function chatId(): string {
+  return Math.random().toString(36).slice(2, 12).padEnd(6, '0');
+}
+
 /** A sung section read aloud can take a while; past this the translation comes back up regardless. */
 const SONG_VOICE_MAX_MS = 60_000;
 
@@ -63,6 +74,8 @@ export function ListenerApp(): JSX.Element {
   /** The interface strings for the language being followed: swapped whole when they arrive, retried when they do not. */
   const strings = useRef<BundleLoader | null>(null);
   strings.current ??= new BundleLoader({ fetch: (lang) => fetchBundle(lang, slug.current), apply: applyBundle });
+  /** Waiting for the AI to sort a description. */
+  const triageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Whether audio data was arriving at the last look (null = unknown). */
   const audioOk = useRef<boolean | null>(null);
 
@@ -392,10 +405,20 @@ export function ListenerApp(): JSX.Element {
           audio.current?.stopCue();
         }
         break;
-      case 'message':
+      case 'message': {
+        if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
+        // A typed message is part of the conversation with the team; while it is open it shows there.
+        if (message.text !== null) S.chat.value = [...S.chat.value, { id: chatId(), from: 'team', text: message.text, status: 'sent' }];
+        if (message.text !== null && S.help.value?.stage === 'chat') break;
         // Stays until the person taps its button: nothing here disappears unread.
         S.operatorMessage.value = { text: message.text, preset: message.preset };
-        if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
+        break;
+      }
+      case 'chat-ack':
+        S.chat.value = S.chat.value.map((l) => (l.id === message.id ? { ...l, status: message.ok ? 'sent' : 'failed' } : l));
+        break;
+      case 'triage':
+        triageDone(message.issue);
         break;
       case 'command': {
         // A command for the whole room names a short wait, different on every
@@ -544,6 +567,132 @@ export function ListenerApp(): JSX.Element {
     savePrefs(slug.current, { ...loadPrefs(slug.current), textSize: size });
   }
 
+  // ── Guided help ("Am o problemă") ─────────────────────────────────────
+  function helpView(): HelpView {
+    const langState = S.currentLanguageState();
+    return {
+      connected: S.connected.value,
+      running: S.service.value?.running ?? false,
+      songPaused: S.service.value?.songPause?.paused === true && S.song.value !== null,
+      muted: langState?.muted ?? false,
+      capped: langState?.capped ?? false,
+      languageActive: langState?.active ?? null,
+      heldForHeadphones: S.heldForHeadphones.value,
+      playing: S.playing.value && !S.awaitingTap.value,
+      weak: S.weakConnection.value || S.audioLink.value !== 'connected',
+      showText: S.showText.value,
+      languages: S.church.value?.languages.length ?? 0,
+    };
+  }
+
+  function setHelp(patch: Partial<S.HelpState>): void {
+    const h = S.help.peek();
+    if (h !== null) S.help.value = { ...h, ...patch };
+  }
+
+  /** Tells the team what the guide found; nothing is sent until the person chose an issue. */
+  function reportHelp(solved: boolean | null, escalated = false): void {
+    const h = S.help.peek();
+    if (h?.issue == null) return;
+    realtime.current?.send({ t: 'help', issue: h.issue, tried: [...h.tried], solved, escalated });
+  }
+
+  function openHelp(): void {
+    // Once the person has written to the team, the conversation is where they come back to.
+    S.help.value = { stage: S.chat.value.length > 0 ? 'chat' : 'choose', issue: null, steps: [], index: 0, tried: [], draft: '' };
+  }
+
+  function chooseIssue(issue: HelpIssue, draft = ''): void {
+    const steps = helpSteps(issue, helpView());
+    // Nothing the app can do for "something else": straight to the team.
+    S.help.value = { stage: issue === 'other' ? 'chat' : 'steps', issue, steps, index: 0, tried: [], draft };
+    reportHelp(null);
+  }
+
+  function describeProblem(text: string): void {
+    if (!S.connected.value) {
+      chooseIssue('other', text);
+      return;
+    }
+    setHelp({ stage: 'finding', draft: text });
+    realtime.current?.send({ t: 'triage', text });
+    if (triageTimer.current !== null) clearTimeout(triageTimer.current);
+    triageTimer.current = setTimeout(() => {
+      triageDone(null);
+    }, TRIAGE_WAIT_MS);
+  }
+
+  /** The AI's answer (or none): the steps for that issue, or the team with the description ready to send. */
+  function triageDone(issue: HelpIssue | null): void {
+    if (triageTimer.current !== null) clearTimeout(triageTimer.current);
+    triageTimer.current = null;
+    const h = S.help.peek();
+    if (h?.stage !== 'finding') return;
+    chooseIssue(issue ?? 'other', h.draft);
+  }
+
+  function helpAction(step: HelpStep): void {
+    const h = S.help.peek();
+    if (h === null) return;
+    if (!h.tried.includes(step)) setHelp({ tried: [...h.tried, step] });
+    reportHelp(null);
+    const a = audio.current;
+    switch (step) {
+      case 'startSound':
+        if (a) void startAudio(a);
+        break;
+      case 'testTone':
+        void playTestTone();
+        break;
+      case 'reconnect': {
+        const code = S.language.value;
+        if (code !== null) void choose(code);
+        break;
+      }
+      case 'reload':
+        location.reload();
+        break;
+      case 'changeLanguage':
+        S.help.value = null;
+        changeLanguage();
+        break;
+      case 'showText':
+        toggleText(true);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function helpWorked(): void {
+    reportHelp(true);
+    setHelp({ stage: 'solved' });
+  }
+
+  function helpBack(): void {
+    const h = S.help.peek();
+    if (h === null) return;
+    if (h.stage === 'chat' && h.issue !== null && h.issue !== 'other') setHelp({ stage: 'steps', index: Math.min(h.index, h.steps.length) });
+    else S.help.value = { ...h, stage: 'choose', issue: null, steps: [], index: 0, tried: [] };
+  }
+
+  function sendChat(text: string): void {
+    const first = !S.chat.value.some((l) => l.from === 'me');
+    const id = chatId();
+    S.chat.value = [...S.chat.value, { id, from: 'me', text, status: 'sending' }];
+    setHelp({ draft: '' });
+    realtime.current?.send({ t: 'chat', id, text });
+    setTimeout(() => {
+      if (S.chat.value.some((l) => l.id === id && l.status === 'sending')) S.chat.value = S.chat.value.map((l) => (l.id === id ? { ...l, status: 'failed' } : l));
+    }, CHAT_ACK_WAIT_MS);
+    if (first) {
+      // Asking the team is the old "problem" flag too: the team's list shows this phone, with its state.
+      if (S.help.peek()?.issue == null) setHelp({ issue: 'other' });
+      reportHelp(false, true);
+      reportProblem();
+    }
+  }
+
   function reportProblem(): void {
     const langState = S.currentLanguageState();
     realtime.current?.reportProblem({
@@ -570,7 +719,31 @@ export function ListenerApp(): JSX.Element {
     stopAudioRetry();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
     if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+    if (triageTimer.current !== null) clearTimeout(triageTimer.current);
   }
+
+  const helpSheet = (
+    <Help
+      onIssue={(issue) => {
+        chooseIssue(issue);
+      }}
+      onDescribe={describeProblem}
+      onAction={helpAction}
+      onWorked={helpWorked}
+      onNext={() => {
+        const h = S.help.peek();
+        if (h !== null) setHelp({ index: h.index + 1 });
+      }}
+      onToTeam={() => {
+        setHelp({ stage: 'chat' });
+      }}
+      onSend={sendChat}
+      onBack={helpBack}
+      onClose={() => {
+        S.help.value = null;
+      }}
+    />
+  );
 
   // ── Render ────────────────────────────────────────────────────────────
   const p = S.phase.value;
@@ -616,21 +789,24 @@ export function ListenerApp(): JSX.Element {
     return <Waiting onChangeLanguage={changeLanguage} onDismissMessage={dismissMessage} />;
   }
   return (
-    <Listen
-      onTogglePlay={() => void togglePlay()}
-      onTapToHear={() => {
-        const a = audio.current;
-        if (a) void startAudio(a);
-      }}
-      onChangeLanguage={changeLanguage}
-      onToggleText={toggleText}
-      onToggleSongVoice={toggleSongVoice}
-      onChangeVoice={changeVoice}
-      onTextSize={changeTextSize}
-      onProblem={reportProblem}
-      onDismissMessage={dismissMessage}
-      onConfirmHeadphones={confirmHeadphones}
-      onCancelHeadphones={cancelHeadphones}
-    />
+    <>
+      <Listen
+        onTogglePlay={() => void togglePlay()}
+        onTapToHear={() => {
+          const a = audio.current;
+          if (a) void startAudio(a);
+        }}
+        onChangeLanguage={changeLanguage}
+        onToggleText={toggleText}
+        onToggleSongVoice={toggleSongVoice}
+        onChangeVoice={changeVoice}
+        onTextSize={changeTextSize}
+        onProblem={openHelp}
+        onDismissMessage={dismissMessage}
+        onConfirmHeadphones={confirmHeadphones}
+        onCancelHeadphones={cancelHeadphones}
+      />
+      {helpSheet}
+    </>
   );
 }

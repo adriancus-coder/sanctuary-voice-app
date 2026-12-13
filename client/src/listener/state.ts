@@ -6,6 +6,7 @@ import { computed, signal } from '@preact/signals';
 import { isNativeApp } from '../native.ts';
 import { confirmNeeded, soundHeld, type HeadphoneRule } from '../../../src/lib/headphones.ts';
 import type { ChurchInfo } from './api.ts';
+import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 import { streamOf, type ServiceSnapshot } from './realtime.ts';
 
 export type Phase = 'loading' | 'choose' | 'live' | 'error';
@@ -116,6 +117,32 @@ export interface TeamMessage {
 }
 export const operatorMessage = signal<TeamMessage | null>(null);
 export const problemSent = signal(false);
+
+/**
+ * The guided help ("Am o problemă"), null while closed. `choose`: what is
+ * wrong; `finding`: a description is being sorted; `steps`: one fix at a
+ * time; `solved`: it works now; `chat`: writing to the team.
+ */
+export type HelpStage = 'choose' | 'finding' | 'steps' | 'solved' | 'chat';
+export interface HelpState {
+  readonly stage: HelpStage;
+  readonly issue: HelpIssue | null;
+  readonly steps: readonly HelpStep[];
+  readonly index: number;
+  /** The steps whose button the person pressed. */
+  readonly tried: readonly HelpStep[];
+  /** What the person typed: kept from the description into the message to the team. */
+  readonly draft: string;
+}
+export const help = signal<HelpState | null>(null);
+/** One line of the conversation with the team, kept for this page load. */
+export interface ChatLine {
+  readonly id: string;
+  readonly from: 'me' | 'team';
+  readonly text: string;
+  readonly status: 'sending' | 'sent' | 'failed';
+}
+export const chat = signal<readonly ChatLine[]>([]);
 
 /** The per-language state for the language this phone is listening to. */
 export function currentLanguageState(): { active: boolean; muted: boolean; capped: boolean } | null {

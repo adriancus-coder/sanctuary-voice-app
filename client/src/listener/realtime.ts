@@ -12,6 +12,7 @@
  * code into the browser build.
  */
 import type { EventLanguage } from './api.ts';
+import type { HelpIssue } from '../../../src/lib/help.ts';
 
 export interface LanguageState {
   readonly language: string;
@@ -101,7 +102,11 @@ export type ServerMessage =
   | { readonly t: 'languages'; readonly languages: readonly EventLanguage[] }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }
   | { readonly t: 'pong'; readonly c: number; readonly s: number }
-  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
+  | { readonly t: 'mark'; readonly seq: number; readonly atMs: number }
+  /** The server's answer to a chat message this phone sent. */
+  | { readonly t: 'chat-ack'; readonly id: string; readonly ok: boolean; readonly reason?: 'slow' | 'busy' }
+  /** The issue a description was sorted into; null when it could not be. */
+  | { readonly t: 'triage'; readonly issue: HelpIssue | null };
 
 /** No answer to a ping within this long: the socket is treated as dead. */
 export const PONG_TIMEOUT_MS = 10_000;
