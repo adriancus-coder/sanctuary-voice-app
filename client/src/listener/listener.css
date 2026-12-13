@@ -347,6 +347,25 @@
   border-radius: var(--sv-radius);
   padding: var(--sv-space-3) var(--sv-space-4);
 }
+.lv-voice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+}
+.lv-voice__label {
+  font-size: var(--sv-text-sm);
+  color: var(--sv-text-muted);
+}
+.lv-voice select {
+  min-height: var(--sv-touch);
+  width: 100%;
+  padding: 0 var(--sv-space-3);
+  border: 1px solid var(--sv-border-strong);
+  border-radius: var(--sv-radius-sm);
+  background: var(--sv-field);
+  color: var(--sv-text);
+  font: inherit;
+}
 
 .lv-foot {
   margin-top: auto;
