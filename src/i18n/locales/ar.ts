@@ -59,4 +59,5 @@ export const ar: Strings = {
   'app.loading': 'جارٍ التحميل…',
   'weak.note': 'الاتصال ضعيف. قد ينقطع الصوت للحظة.',
   'read.area': 'نص الخدمة',
+  'choose.prompt': 'اختر اللغة',
 };

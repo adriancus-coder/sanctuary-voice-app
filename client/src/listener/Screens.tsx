@@ -14,7 +14,37 @@ import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
 import type { EventLanguage } from './api.ts';
 
-const CHOOSE_PROMPT = 'Velg språk / Choose language / Alege limba / Выберите язык';
+/** Only when the church's languages are not known (yet): the four the app started with. */
+const CHOOSE_PROMPT_FALLBACK = 'Velg språk / Choose language / Alege limba / Выберите язык';
+
+/**
+ * "Choose language" once in each of the church's languages, in the church's
+ * order, each part marked with its own language and direction so it is set in
+ * the right script and read aloud correctly. Two languages that fall back to
+ * the same words (English for a language still being translated) say it once.
+ */
+function ChoosePrompt({ languages }: { languages: readonly EventLanguage[] }): JSX.Element {
+  const seen = new Set<string>();
+  const parts = languages.filter((l) => {
+    const line = (l.chooseLine ?? '').trim();
+    if (line === '' || seen.has(line)) return false;
+    seen.add(line);
+    return true;
+  });
+  if (parts.length === 0) return <p class="lv-multiprompt">{CHOOSE_PROMPT_FALLBACK}</p>;
+  return (
+    <p class="lv-multiprompt">
+      {parts.map((l, i) => (
+        <span key={l.code}>
+          {i > 0 ? ' / ' : null}
+          <span lang={l.code} dir={l.dir}>
+            {l.chooseLine}
+          </span>
+        </span>
+      ))}
+    </p>
+  );
+}
 
 function DeviceChip(): JSX.Element | null {
   const code = S.deviceCode.value;
@@ -49,7 +79,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
   return (
     <main class="lv lv--choose">
       <h1 class="lv-church">{churchName}</h1>
-      <p class="lv-multiprompt">{CHOOSE_PROMPT}</p>
+      <ChoosePrompt languages={languages} />
       <div class="lv-langs">
         {ordered.map((lang) => {
           const highlighted = lang.code === remembered || (remembered === null && lang.code === preselect);

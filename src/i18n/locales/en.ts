@@ -71,4 +71,5 @@ export const en: Strings = {
   'app.loading': 'Loading…',
   'weak.note': 'Weak connection. The sound may break up for a moment.',
   'read.area': 'Text of the service',
+  'choose.prompt': 'Choose language',
 };

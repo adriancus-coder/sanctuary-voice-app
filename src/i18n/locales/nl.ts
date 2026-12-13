@@ -59,4 +59,5 @@ export const nl: Strings = {
   'app.loading': 'Laden…',
   'weak.note': 'Zwakke verbinding. Het geluid kan even wegvallen.',
   'read.area': 'Tekst van de dienst',
+  'choose.prompt': 'Kies een taal',
 };

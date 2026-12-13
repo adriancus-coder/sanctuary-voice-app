@@ -59,4 +59,5 @@ export const cs: Strings = {
   'app.loading': 'Načítání…',
   'weak.note': 'Slabé připojení. Zvuk může na chvíli vypadávat.',
   'read.area': 'Text bohoslužby',
+  'choose.prompt': 'Vyberte jazyk',
 };

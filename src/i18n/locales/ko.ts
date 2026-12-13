@@ -59,4 +59,5 @@ export const ko: Strings = {
   'app.loading': '불러오는 중…',
   'weak.note': '연결이 약합니다. 소리가 잠시 끊길 수 있습니다.',
   'read.area': '예배 텍스트',
+  'choose.prompt': '언어 선택',
 };

@@ -59,4 +59,5 @@ export const de: Strings = {
   'app.loading': 'Wird geladen…',
   'weak.note': 'Schwache Verbindung. Der Ton kann kurz aussetzen.',
   'read.area': 'Text des Gottesdienstes',
+  'choose.prompt': 'Sprache wählen',
 };

@@ -59,4 +59,5 @@ export const es: Strings = {
   'app.loading': 'Cargando…',
   'weak.note': 'Conexión débil. El sonido puede cortarse un momento.',
   'read.area': 'Texto del culto',
+  'choose.prompt': 'Elige el idioma',
 };

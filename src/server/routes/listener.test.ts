@@ -89,12 +89,18 @@ describe('church bootstrap + event languages', () => {
 
     const res = await t.app.inject({ method: 'GET', url: `/api/churches/${slug(t)}` });
     assert.equal(res.statusCode, 200);
-    const body = res.json<{ church: { name: string }; languages: { code: string; nativeName: string; listenLine: string; dir: string }[] }>();
+    const body = res.json<{ church: { name: string }; languages: { code: string; nativeName: string; listenLine: string; chooseLine: string; dir: string }[] }>();
     assert.equal(body.church.name, 'Betania');
     const nb = body.languages.find((l) => l.code === 'nb');
     assert.ok(nb);
     assert.equal(nb.nativeName, 'Norsk');
     assert.equal(nb.listenLine, 'Lytt til oversettelsen');
+    assert.equal(nb.chooseLine, 'Velg språk');
+    // The choose screen's prompt is built from the church's languages, each in itself.
+    assert.deepEqual(
+      body.languages.map((l) => l.chooseLine),
+      ['Velg språk', 'Choose language', 'Выберите язык'],
+    );
     assert.equal(nb.dir, 'ltr');
     await t.app.close();
   });
@@ -143,6 +149,23 @@ describe('i18n bundles', () => {
 
     const res = await t.app.inject({ method: 'GET', url: `/api/i18n/ro?church=${church.slug}` });
     assert.equal(res.json<{ strings: Record<string, string> }>().strings['action.haveProblem'], 'Ajutor');
+    await t.app.close();
+  });
+
+  it('says "Choose language" in a generated language with the church’s own strings', async () => {
+    const t = await freshApp();
+    const jar = await owner(t);
+    const church = t.ctx.churches.list()[0];
+    assert.ok(church);
+    assert.equal((await inj(t.app, jar, 'PUT', '/api/team/languages', { languages: [{ code: 'ro' }, { code: 'sw' }] })).statusCode, 200);
+    t.ctx.interfaceStrings.upsertMany(church.id, 'sw', [
+      { key: 'choose.prompt', value: 'Chagua lugha' },
+      { key: 'choose.listenToTranslation', value: 'Sikiliza tafsiri' },
+    ]);
+
+    const res = await t.app.inject({ method: 'GET', url: `/api/churches/${church.slug}` });
+    const sw = res.json<{ languages: { code: string; chooseLine: string; listenLine: string }[] }>().languages.find((l) => l.code === 'sw');
+    assert.deepEqual([sw?.chooseLine, sw?.listenLine], ['Chagua lugha', 'Sikiliza tafsiri']);
     await t.app.close();
   });
 });

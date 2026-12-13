@@ -59,4 +59,5 @@ export const fr: Strings = {
   'app.loading': 'Chargement…',
   'weak.note': 'Connexion faible. Le son peut se couper un instant.',
   'read.area': 'Texte du culte',
+  'choose.prompt': 'Choisissez la langue',
 };

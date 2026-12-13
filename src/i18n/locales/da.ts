@@ -59,4 +59,5 @@ export const da: Strings = {
   'app.loading': 'Indlæser…',
   'weak.note': 'Svag forbindelse. Lyden kan falde ud et øjeblik.',
   'read.area': 'Gudstjenestens tekst',
+  'choose.prompt': 'Vælg sprog',
 };

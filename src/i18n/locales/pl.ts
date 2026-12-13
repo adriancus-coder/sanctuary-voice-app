@@ -59,4 +59,5 @@ export const pl: Strings = {
   'app.loading': 'Ładowanie…',
   'weak.note': 'Słabe połączenie. Dźwięk może na chwilę zanikać.',
   'read.area': 'Tekst nabożeństwa',
+  'choose.prompt': 'Wybierz język',
 };

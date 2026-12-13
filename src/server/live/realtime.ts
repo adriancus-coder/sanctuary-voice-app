@@ -41,6 +41,8 @@ export interface ListenerLanguage {
   readonly code: string;
   readonly nativeName: string;
   readonly listenLine: string;
+  /** "Choose language" in this language: the choose screen's prompt is built from these. */
+  readonly chooseLine: string;
   readonly dir: 'ltr' | 'rtl';
 }
 

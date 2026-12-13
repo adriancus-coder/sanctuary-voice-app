@@ -59,4 +59,5 @@ export const sk: Strings = {
   'app.loading': 'Načítava sa…',
   'weak.note': 'Slabé pripojenie. Zvuk môže na chvíľu vypadávať.',
   'read.area': 'Text bohoslužby',
+  'choose.prompt': 'Vyberte jazyk',
 };

@@ -59,4 +59,5 @@ export const bg: Strings = {
   'app.loading': 'Зарежда се…',
   'weak.note': 'Слаба връзка. Звукът може за момент да прекъсва.',
   'read.area': 'Текст на богослужението',
+  'choose.prompt': 'Изберете език',
 };
