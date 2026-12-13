@@ -16,10 +16,18 @@ export interface FixDelayProps {
   readonly language?: string;
   /** … or one listener (its row and its details). */
   readonly deviceCode?: string;
+  /** The tapped row's connection, when one phone has two tabs open. */
+  readonly connId?: string;
+  /**
+   * Whether the delay reads high enough to offer the button. The component
+   * stays mounted either way, so what a fix did is still shown after the
+   * delay drops and the button goes away.
+   */
+  readonly eligible: boolean;
   readonly variant?: 'secondary' | 'outline';
 }
 
-export function FixDelayButton({ language, deviceCode, variant = 'secondary' }: FixDelayProps): JSX.Element {
+export function FixDelayButton({ language, deviceCode, connId, eligible, variant = 'secondary' }: FixDelayProps): JSX.Element | null {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +48,7 @@ export function FixDelayButton({ language, deviceCode, variant = 'secondary' }: 
     setError(null);
     setResult(null);
     void api
-      .fixDelay({ ...(language !== undefined ? { language } : {}), ...(deviceCode !== undefined ? { deviceCode } : {}) })
+      .fixDelay({ ...(language !== undefined ? { language } : {}), ...(deviceCode !== undefined ? { deviceCode } : {}), ...(connId !== undefined ? { connId } : {}) })
       .then((r) => {
         setResult(r.done.length > 0 ? r.done.map((d: DelayFix) => t(`fixDelay.done.${d}`)).join(' · ') : t('fixDelay.nothing'));
       })
@@ -52,11 +60,14 @@ export function FixDelayButton({ language, deviceCode, variant = 'secondary' }: 
       });
   };
 
+  if (!eligible && !busy && result === null && error === null) return null;
   return (
     <span class="tm-fixdelay" aria-live="polite">
-      <Button variant={variant} icon="refresh" disabled={busy} onClick={fix}>
-        {busy ? t('fixDelay.working') : t('fixDelay.action')}
-      </Button>
+      {eligible || busy ? (
+        <Button variant={variant} icon="refresh" disabled={busy} onClick={fix}>
+          {busy ? t('fixDelay.working') : t('fixDelay.action')}
+        </Button>
+      ) : null}
       {result !== null ? <span class="tm-state__note">{result}</span> : null}
       {error !== null ? <span class="tm-error">{error}</span> : null}
     </span>

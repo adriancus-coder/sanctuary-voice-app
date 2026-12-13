@@ -221,7 +221,7 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
               </span>
               <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
               {note !== null ? <span class="tm-langrow__note">{note}</span> : null}
-              {state?.active === true && translationMs !== null && levelOf(translationMs) !== 'ok' ? <FixDelayButton language={l.code} variant="outline" /> : null}
+              {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0)} variant="outline" /> : null}
             </li>
           );
         })}
@@ -299,17 +299,15 @@ function ListenerRow({
         </td>
         <td data-label={t('col.delay')} class="tm-delay">
           {delay.totalMs !== null && delay.level !== null ? (
-            <>
-              <span class={`tm-delay__value is-${delay.level}`}>
-                <span class="tm-delay__dot" aria-hidden="true" />
-                {t('delay.seconds', { seconds: secondsText(delay.totalMs) })}
-                <span class="tm-state__note">{t(`delay.level.${delay.level}`)}</span>
-              </span>
-              {delay.level === 'bad' ? <FixDelayButton deviceCode={listener.deviceCode} variant="outline" /> : null}
-            </>
+            <span class={`tm-delay__value is-${delay.level}`}>
+              <span class="tm-delay__dot" aria-hidden="true" />
+              {t('delay.seconds', { seconds: secondsText(delay.totalMs) })}
+              <span class="tm-state__note">{t(`delay.level.${delay.level}`)}</span>
+            </span>
           ) : (
             <span class="tm-muted">{t('delay.unknown')}</span>
           )}
+          <FixDelayButton deviceCode={listener.deviceCode} connId={listener.connId} eligible={delay.level === 'bad'} variant="outline" />
         </td>
       </tr>
       {open ? (
