@@ -644,7 +644,6 @@ export function Live({ account, service, roster, languages, mic, busy, onAddLang
       <div class="tm-live__grid">
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
-          {/* The operator's own listening monitor (language, volume, local mute) belongs here, under the microphone. */}
           <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
           <MonitorCard service={service} />
           <SongsCard service={service} />

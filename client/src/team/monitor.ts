@@ -17,7 +17,11 @@
  * NOT verified against a live LiveKit project here (no credentials); written to
  * the livekit-client v2 API, like the listener's audio.ts.
  */
-import { Room, RoomEvent, Track, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
+// Types only: the LiveKit client (about 620 KB) is loaded when the monitor first joins, not with the page.
+import type { Room, RemoteTrack, RemoteTrackPublication } from 'livekit-client';
+
+/** The LiveKit client once loaded (it is a shared chunk with the microphone's). */
+let liveKit: typeof import('livekit-client') | null = null;
 import { api } from './api.ts';
 import { Backoff } from './backoff.ts';
 import { LIMITER, gainOf, meterLevel, TrackFollower } from './monitor-logic.ts';
@@ -179,6 +183,15 @@ export class OperatorMonitor {
   async #join(): Promise<void> {
     this.#joining = true;
     this.#handlers.onLink?.(this.#backoff.attempts > 0 ? 'reconnecting' : 'connecting');
+    try {
+      liveKit ??= await import('livekit-client');
+    } catch {
+      // The download failed (link down): the same as a failed join, tried again later.
+      this.#joining = false;
+      if (!this.#closed) this.#lostRoom();
+      return;
+    }
+    const { Room, RoomEvent } = liveKit;
     const room = new Room({ adaptiveStream: false, dynacast: false });
     try {
       const grant = await api.monitorToken();
@@ -244,7 +257,7 @@ export class OperatorMonitor {
   }
 
   #offer(track: RemoteTrack, pub: RemoteTrackPublication): void {
-    if (track.kind !== Track.Kind.Audio) return;
+    if (track.kind !== liveKit?.Track.Kind.Audio) return;
     const media = track.mediaStreamTrack;
     if (this.#follower.offer(pub.trackName, media.id) !== 'attach') return;
     this.#attach(media);
