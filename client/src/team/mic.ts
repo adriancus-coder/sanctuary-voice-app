@@ -18,7 +18,8 @@
  * (no credentials); it is written to the documented livekit-client v2 API.
  */
 import { signal } from '@preact/signals';
-import { Room, RoomEvent, Track, type LocalTrackPublication } from 'livekit-client';
+// Types only: the LiveKit client (about 620 KB) is loaded when the microphone is first sent, not with the page.
+import type { Room, LocalTrackPublication } from 'livekit-client';
 import { api, ApiError } from './api.ts';
 import { Backoff } from './backoff.ts';
 
@@ -170,7 +171,11 @@ export class OperatorMic {
     this.failure.value = null;
     this.retrying.value = false;
     try {
+      // Fetch the LiveKit client while the token is asked for; a failed download counts as a failed connection (retried).
+      const loading = import('livekit-client');
+      loading.catch(() => undefined);
       const { livekit } = await api.operatorToken();
+      const { Room, RoomEvent } = await loading;
       if (!this.#wantSending) {
         this.sending.value = 'idle';
         return;
@@ -281,6 +286,7 @@ export class OperatorMic {
     const track = this.#stream?.getAudioTracks()[0];
     if (!track || !this.#room) return;
     // Speech must not be cut by discontinuous transmission; redundancy rides out packet loss.
+    const { Track } = await import('livekit-client'); // already loaded by #connect
     this.#publication = await this.#room.localParticipant.publishTrack(track, { name: 'mic', source: Track.Source.Microphone, dtx: false, red: true });
   }
 
