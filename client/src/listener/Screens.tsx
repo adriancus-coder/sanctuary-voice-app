@@ -7,6 +7,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
@@ -165,6 +166,8 @@ export interface ListenProps {
   readonly onChangeLanguage: () => void;
   readonly onToggleText: (on: boolean) => void;
   readonly onToggleSongVoice: (on: boolean) => void;
+  /** null = the speaker's own voice (the default). */
+  readonly onChangeVoice: (voice: string | null) => void;
   readonly onTextSize: (step: number) => void;
   readonly onProblem: () => void;
   readonly onDismissMessage: () => void;
@@ -231,6 +234,7 @@ export function Listen(props: ListenProps): JSX.Element {
         <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
         {/* During a song the same choice sits right under the lyrics. */}
         {S.song.value ? null : <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />}
+        <VoicePicker onChange={props.onChangeVoice} />
       </div>
 
       <p class="lv-note">{t('listen.screenStaysOn')}</p>
@@ -246,6 +250,28 @@ export function Listen(props: ListenProps): JSX.Element {
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/** Which voice says the translation: a woman's (the default) or a man's. Remembered on this phone. */
+function VoicePicker({ onChange }: { onChange: (voice: string | null) => void }): JSX.Element {
+  return (
+    <label class="lv-voice">
+      <span class="lv-voice__label">{t('voice.label')}</span>
+      <select
+        value={S.voice.value ?? ''}
+        onChange={(e) => {
+          const value = e.currentTarget.value;
+          onChange(value === '' ? null : value);
+        }}
+      >
+        {LISTENER_VOICES.map((v) => (
+          <option key={v.id} value={normaliseVoice(v.id) ?? ''}>
+            {t(v.labelKey)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

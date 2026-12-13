@@ -15,6 +15,7 @@
  */
 import { AccessToken } from 'livekit-server-sdk';
 import { AppError } from '../errors.ts';
+import { streamTrackName } from '../../lib/voices.ts';
 
 export type LiveRole = 'operator' | 'worker' | 'listener';
 
@@ -29,9 +30,9 @@ export function roomName(churchId: string): string {
   return `church_${churchId}`;
 }
 
-/** The track name a language's translated audio is published under. */
-export function trackName(language: string): string {
-  return `tr_${language}`;
+/** The track name a stream's translated audio is published under (its key: see channelKey in src/lib/voices.ts). */
+export function trackName(language: string, voice: string | null = null): string {
+  return streamTrackName(language, voice);
 }
 
 const TTL_SECONDS: Record<LiveRole, number> = {

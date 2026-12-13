@@ -22,6 +22,8 @@ export interface ListenerInfo {
   readonly deviceCode: string;
   readonly role: ConnRole;
   readonly language: string | null;
+  /** The preset voice this device chose; null for the default (the speaker's own voice). */
+  readonly voice: string | null;
   readonly name: string | null;
   readonly connectedAtMs: number;
   readonly problem: boolean;
@@ -55,7 +57,7 @@ export type ServerMessage =
   | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
 export type ClientMessage =
-  | { readonly t: 'subscribe'; readonly language: string }
+  | { readonly t: 'subscribe'; readonly language: string; readonly voice?: string | null | undefined }
   | { readonly t: 'diag'; readonly state: Record<string, unknown> }
   /** Reply to a mark: the trip here (clocks aligned by ping) and the phone's playout buffer. */
   | { readonly t: 'played'; readonly seq: number; readonly transitMs: number; readonly bufferMs: number | null }
@@ -70,6 +72,8 @@ export interface Conn {
   readonly role: ConnRole;
   readonly deviceCode: string;
   language: string | null;
+  /** The preset voice this device listens in; null for the default. */
+  voice: string | null;
   name: string | null;
   readonly connectedAtMs: number;
   /** Last diagnostics this device reported, and whether it raised a problem. */
@@ -81,8 +85,8 @@ export interface Conn {
 }
 
 /** A connection with nothing reported yet. */
-export function makeConn(base: Pick<Conn, 'id' | 'churchId' | 'role' | 'deviceCode' | 'send'> & Partial<Pick<Conn, 'language' | 'name' | 'connectedAtMs'>>): Conn {
-  return { language: null, name: null, connectedAtMs: Date.now(), ...base, diag: null, problem: false, tone: null, delivery: null };
+export function makeConn(base: Pick<Conn, 'id' | 'churchId' | 'role' | 'deviceCode' | 'send'> & Partial<Pick<Conn, 'language' | 'voice' | 'name' | 'connectedAtMs'>>): Conn {
+  return { language: null, voice: null, name: null, connectedAtMs: Date.now(), ...base, diag: null, problem: false, tone: null, delivery: null };
 }
 
 export class RealtimeHub {
@@ -132,6 +136,11 @@ export class RealtimeHub {
     for (const c of this.#group(churchId)) if (c.language === language) c.send(message);
   }
 
+  /** The devices hearing one stream: a language in one voice (null = the default voice). */
+  toStream(churchId: string, language: string, voice: string | null, message: ServerMessage): void {
+    for (const c of this.#group(churchId)) if (c.language === language && c.voice === voice) c.send(message);
+  }
+
   /** A single listener device (there may briefly be more than one tab). */
   toDevice(churchId: string, deviceCode: string, message: ServerMessage): void {
     for (const c of this.#group(churchId)) if (c.deviceCode === deviceCode) c.send(message);
@@ -155,10 +164,10 @@ export class RealtimeHub {
   }
 
   /** Every connected device that consumes a language (listeners, line-outs), with the language it chose. */
-  consumers(churchId: string): { id: string; language: string; role: Exclude<ConnRole, 'operator'> }[] {
-    const out: { id: string; language: string; role: Exclude<ConnRole, 'operator'> }[] = [];
+  consumers(churchId: string): { id: string; language: string; voice: string | null; role: Exclude<ConnRole, 'operator'> }[] {
+    const out: { id: string; language: string; voice: string | null; role: Exclude<ConnRole, 'operator'> }[] = [];
     for (const c of this.#group(churchId)) {
-      if (c.role !== 'operator' && c.language !== null) out.push({ id: c.id, language: c.language, role: c.role });
+      if (c.role !== 'operator' && c.language !== null) out.push({ id: c.id, language: c.language, voice: c.voice, role: c.role });
     }
     return out;
   }
@@ -168,7 +177,7 @@ export class RealtimeHub {
     const out: ListenerInfo[] = [];
     for (const c of this.#group(churchId)) {
       if (c.role === 'operator') continue;
-      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, health: deriveHealth(c.diag), delivery: c.delivery, tone: c.tone });
+      out.push({ connId: c.id, deviceCode: c.deviceCode, role: c.role, language: c.language, voice: c.voice, name: c.name, connectedAtMs: c.connectedAtMs, problem: c.problem, diag: c.diag, health: deriveHealth(c.diag), delivery: c.delivery, tone: c.tone });
     }
     return out;
   }

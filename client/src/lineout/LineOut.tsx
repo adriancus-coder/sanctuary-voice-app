@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, LevelMeter } from '../ui/index.ts';
 import { fetchChurch, type ChurchInfo, type ListenGrant } from '../listener/api.ts';
 import { ListenerAudio, requestWakeLock, type AudioLink } from '../listener/audio.ts';
-import { RealtimeClient, type ServiceSnapshot } from '../listener/realtime.ts';
+import { RealtimeClient, streamOf, type ServiceSnapshot } from '../listener/realtime.ts';
 import { languageInTeamLang, loadTeamStrings, stringsReady, t } from '../team/i18n.ts';
 import { keepSoundAlive, letSoundRest } from '../native.ts';
 
@@ -278,7 +278,7 @@ function Output({ place, language, onProblem, onChangeLanguage }: OutputProps): 
     else audio.current?.pause();
   };
 
-  const mine = service?.languages.find((l) => l.language === language);
+  const mine = streamOf(service, language);
   const connected = link === 'connected' && channel;
   const sounding = level > SOUND_FLOOR;
   const status = !on

@@ -11,6 +11,7 @@
  * pump; in production the defaults build the Gemini engine and the LiveKit worker
  * transport from config.
  */
+import { DEFAULT_VOICE } from '../../lib/voices.ts';
 import type { Engine } from '../../engine-test/types.ts';
 import { GeminiLiveTranslateEngine } from '../../engine-test/engines/gemini.ts';
 import type { Config } from '../config.ts';
@@ -73,7 +74,8 @@ function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PA
  */
 function geminiEngine(config: Config): Engine {
   if (!config.features.engine) throw new AppError(503, 'engine_unavailable', 'The translation engine has no API key on this server.');
-  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false });
+  // A fixed voice, never a copy of the speaker's: listeners may pick the other one (src/lib/voices.ts).
+  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false, voiceName: DEFAULT_VOICE });
 }
 
 export class LiveServiceRegistry {
@@ -169,7 +171,7 @@ export class LiveServiceRegistry {
           for (const tap of this.#taps) tap.onSourceText?.(churchId, e);
         },
         onMark: (e) => {
-          this.#hub.toLanguage(churchId, e.language, { t: 'mark', seq: e.seq, atMs: e.atMs });
+          this.#hub.toStream(churchId, e.language, e.voice, { t: 'mark', seq: e.seq, atMs: e.atMs });
         },
         onNotice: (e) => {
           this.#log.info('live notice', { churchId, language: e.language ?? null, level: e.level, message: e.message });
@@ -187,7 +189,7 @@ export class LiveServiceRegistry {
     // People open the page before the service starts: whoever is already
     // connected becomes a consumer now, so their language starts translating.
     for (const c of this.#hub.consumers(churchId)) {
-      void service.addConsumer(c.language, c.id, c.role).catch((err: unknown) => {
+      void service.addConsumer(c.language, c.id, c.role, c.voice).catch((err: unknown) => {
         this.#log.warn('live addConsumer failed', { churchId, language: c.language, error: String(err) });
       });
     }
@@ -210,26 +212,26 @@ export class LiveServiceRegistry {
    * nothing: whoever is connected then is registered by `#create` when Start is
    * pressed, so the caller may connect before or after Start.
    */
-  async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind): Promise<void> {
+  async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind, voice: string | null = null): Promise<void> {
     const entry = this.#entries.get(churchId);
     if (!entry) return;
-    await entry.service.addConsumer(language, consumerId, kind);
+    await entry.service.addConsumer(language, consumerId, kind, voice);
   }
 
-  removeConsumer(churchId: string, language: string, consumerId: string): void {
-    this.#entries.get(churchId)?.service.removeConsumer(language, consumerId);
+  removeConsumer(churchId: string, language: string, consumerId: string, voice: string | null = null): void {
+    this.#entries.get(churchId)?.service.removeConsumer(language, consumerId, voice);
   }
 
   /** The team's "fix the delay": see `LiveService.jumpToLive`. Null when the service or language is not running. */
-  jumpToLive(churchId: string, language: string): number | null {
-    return this.#entries.get(churchId)?.service.jumpToLive(language) ?? null;
+  jumpToLive(churchId: string, language: string, voice: string | null = null): number | null {
+    return this.#entries.get(churchId)?.service.jumpToLive(language, voice) ?? null;
   }
 
   /** The team's "fix the delay": see `LiveService.restartLanguage`. */
-  async restartLanguage(churchId: string, language: string): Promise<boolean> {
+  async restartLanguage(churchId: string, language: string, voice: string | null = null): Promise<boolean> {
     const entry = this.#entries.get(churchId);
     if (!entry) return false;
-    return entry.service.restartLanguage(language);
+    return entry.service.restartLanguage(language, voice);
   }
 
   async stopAll(): Promise<void> {
