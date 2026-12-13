@@ -5,9 +5,9 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 ## 1. Where `next` stands
 
-- Written against `next` at **`25b4225`** (Merge PR #33). Later commits are not
+- Written against `next` at **`fdf9537`** (Merge PR #34). Later commits are not
   covered here.
-- `npm run check`: **301 tests passing**, 0 failing (typecheck, lint, tests).
+- `npm run check`: **310 tests passing**, 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -28,10 +28,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 31 | Live pipeline 2: Gemini reconnect without limit + 3 s audio cap + context compression; LiveKit worker rejoin + standby mic; operator mic auto-recovery (C5, H7, C6) |
 | 32 | Team alert when a language keeps failing to reconnect; stream cap made visible, self-admitting and configurable |
 | 33 | Headphones confirmation asked again after every page reload (also a team-sent reload); a plain audio reconnect does not re-ask |
-
-### In progress when this was written (other threads, may land soon)
-
-- Global "reload all" / "reconnect all" buttons on the team page.
+| 34 | Team page, Ascultători card: "reconnect everyone with sound on" and "reload everyone" (with confirmation); each phone waits a random moment up to 5 s; line-out outputs untouched |
 
 ## 2. Audit items: status
 
@@ -100,4 +97,4 @@ block, close the device's open sockets in the hub.
   no credentials in the development environment. All of it is covered only by
   unit tests with fakes.
 - The Render deploy of `next` could not be seen from here; whether the test
-  server runs `25b4225` is not confirmed.
+  server runs `fdf9537` is not confirmed.
