@@ -27,7 +27,10 @@ export interface TrackSink {
 export interface MediaTransport {
   /** Begin receiving the operator's microphone for this service. */
   openMic(): Promise<MicStream>;
-  /** Begin publishing a language's translated audio track. */
+  /**
+   * Begin publishing one translated audio track. `language` is the stream's key:
+   * the language code, or language and voice ("ro_Charon") for a chosen voice.
+   */
   openTrack(language: string, sampleRate: number): Promise<TrackSink>;
   close(): Promise<void>;
 }

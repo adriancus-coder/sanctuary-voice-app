@@ -179,28 +179,37 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
     const language = body.language ?? listener?.language ?? null;
     if (language === null) throw badRequest('That listener has not chosen a language yet.');
-    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language);
-    if (!timing && listener === null) throw badRequest('That language is not being translated right now.');
-    const planned = planDelayFix({
-      engineDown: timing !== undefined && !timing.active,
-      queuedMs: timing?.lagMs ?? null,
-      engineMs: timing?.latencyMs ?? null,
-      deliveryMs: listener?.delivery?.totalMs ?? null,
-      hasDevice: listener !== null,
-    });
+    // A listener's own stream (the language in the voice they hear); a language
+    // named alone means every voice of it that is running (at most two).
+    const running = ctx.live.snapshot(account.churchId).languages.filter((l) => l.language === language);
+    const streams = listener !== null ? [listener.language === language ? listener.voice : null] : running.map((l) => l.voice);
+    if (streams.length === 0) throw badRequest('That language is not being translated right now.');
     const done: DelayFix[] = [];
     const failed: DelayFix[] = [];
-    for (const fix of planned) {
-      if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language) !== null) done.push('jump');
-      if (fix === 'restart') {
-        // A failed restart is reported, not hidden: the language may now be without translation.
-        if (await ctx.live.restartLanguage(account.churchId, language)) done.push('restart');
-        else failed.push('restart');
-      }
-      if (fix === 'reconnect' && listener !== null) {
-        // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
-        if (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' })) done.push('reconnect');
-        else failed.push('reconnect');
+    const planned: DelayFix[] = [];
+    for (const voice of streams) {
+      const timing = running.find((l) => l.voice === voice);
+      const plan = planDelayFix({
+        engineDown: timing !== undefined && !timing.active,
+        queuedMs: timing?.lagMs ?? null,
+        engineMs: timing?.latencyMs ?? null,
+        deliveryMs: listener?.delivery?.totalMs ?? null,
+        hasDevice: listener !== null,
+      });
+      for (const fix of plan) {
+        if (!planned.includes(fix)) planned.push(fix);
+        if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language, voice) !== null && !done.includes('jump')) done.push('jump');
+        if (fix === 'restart') {
+          // A failed restart is reported, not hidden: the language may now be without translation.
+          if (await ctx.live.restartLanguage(account.churchId, language, voice)) {
+            if (!done.includes('restart')) done.push('restart');
+          } else if (!failed.includes('restart')) failed.push('restart');
+        }
+        if (fix === 'reconnect' && listener !== null) {
+          // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
+          if (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' })) done.push('reconnect');
+          else failed.push('reconnect');
+        }
       }
     }
     request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done, failed }, 'fix-delay');

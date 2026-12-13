@@ -33,6 +33,11 @@ What this means in the app:
   the input side only, about **$0.32 per hour**.
 - Each language has its own session, and each session is billed for its own
   input.
+- The translation speaks in a fixed voice, a woman's by default; a listener
+  may choose a man's voice instead. That voice is a second session for the
+  language, billed like a language (up to **$2.21 per hour**), only while at
+  least one listener hears it. So a language costs at most two sessions, up to
+  **$4.42 per hour**; when nobody picks the man's voice the cost is as above.
 
 | Example (speaker in Romanian) | Engine cost |
 | --- | --- |

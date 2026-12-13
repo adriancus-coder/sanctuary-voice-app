@@ -13,6 +13,8 @@
  */
 export interface LanguageState {
   readonly language: string;
+  /** The preset voice of this stream; null for the default (the speaker's own voice). */
+  readonly voice: string | null;
   readonly consumers: number;
   readonly active: boolean;
   readonly connected: boolean;
@@ -24,6 +26,17 @@ export interface LanguageState {
   /** Failed attempts to open the language since it last ran (it is retried by itself). */
   readonly startFailures?: number;
 }
+/**
+ * The state of the stream a device hears: its language in its voice. A language
+ * may run in several voices; without an exact match, any stream of the language
+ * (the default voice first) says enough about it.
+ */
+export function streamOf(service: ServiceSnapshot | null | undefined, language: string | null, voice: string | null = null): LanguageState | undefined {
+  if (!service || language === null) return undefined;
+  const ofLanguage = service.languages.filter((l) => l.language === language);
+  return ofLanguage.find((l) => l.voice === voice) ?? ofLanguage.find((l) => l.voice === null) ?? ofLanguage[0];
+}
+
 export interface ServiceSnapshot {
   readonly churchId: string;
   readonly running: boolean;
@@ -56,6 +69,7 @@ export interface ListenerInfo {
   readonly deviceCode: string;
   readonly role: 'operator' | 'listener' | 'line-out' | 'worship';
   readonly language: string | null;
+  readonly voice: string | null;
   readonly name: string | null;
   readonly connectedAtMs: number;
   readonly problem: boolean;
@@ -91,7 +105,7 @@ export interface RealtimeHandlers {
 }
 
 export class RealtimeClient {
-  readonly #path: string;
+  #path: string;
   readonly #handlers: RealtimeHandlers;
   #socket: WebSocket | null = null;
   #closed = false;
@@ -231,6 +245,18 @@ export class RealtimeClient {
   /** Switch the language this phone consumes (also changes which text it receives). */
   subscribe(language: string): void {
     this.send({ t: 'subscribe', language });
+  }
+
+  /**
+   * Switch the voice this phone hears its language in (null = the speaker's own
+   * voice). The address is updated too, so a reconnect keeps the new voice.
+   */
+  setVoice(language: string, voice: string | null): void {
+    const url = new URL(this.#path, location.href);
+    if (voice === null) url.searchParams.delete('voice');
+    else url.searchParams.set('voice', voice);
+    this.#path = `${url.pathname}${url.search}`;
+    this.send({ t: 'subscribe', language, voice });
   }
 
   reportProblem(state: Record<string, unknown>): void {

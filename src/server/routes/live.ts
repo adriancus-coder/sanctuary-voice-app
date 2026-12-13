@@ -26,13 +26,17 @@ import { parseClientMessage } from '../live/protocol.ts';
 import { toDelivery } from '../live/delay.ts';
 import { deriveHealth } from '../live/listener-health.ts';
 import { issueListenerTicket, verifyListenerTicket } from '../live/ticket.ts';
+import { LISTENER_VOICES, normaliseVoice } from '../../lib/voices.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i, 'Not a valid language code.');
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
+/** A listener's chosen preset voice; absent means the default (the speaker's own voice). */
+const VOICE = z.enum(LISTENER_VOICES.map((v) => v.id) as [string, ...string[]]);
 
 const listenBody = z.object({
   language: LANGUAGE,
   deviceCode: DEVICE_CODE.optional(),
+  voice: VOICE.nullable().optional(),
 });
 
 const wsQuery = z.object({
@@ -42,6 +46,7 @@ const wsQuery = z.object({
   role: z.enum(['operator', 'listener', 'line-out']),
   language: LANGUAGE.optional(),
   device: DEVICE_CODE.optional(),
+  voice: VOICE.optional(),
   name: z.string().min(1).max(40).optional(),
   /** The key from a line-out link; required for the line-out role. */
   key: z.string().max(64).optional(),
@@ -115,12 +120,15 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     ctx.deviceHistory.touch(church.id, deviceCode, { language: body.language, newService: body.deviceCode === undefined });
 
     const minted = await mintToken(livekit, { churchId: church.id, identity: deviceCode, role: 'listener' });
+    const voice = normaliseVoice(body.voice);
+    const voiceParam = voice !== null ? `&voice=${encodeURIComponent(voice)}` : '';
     return reply.send({
       church: { slug: church.slug, name: church.name },
       deviceCode,
       language: body.language,
-      livekit: { url: minted.url, token: minted.token, room: minted.room, track: trackName(body.language) },
-      realtimePath: `/api/live/ws?church=${encodeURIComponent(church.slug)}&role=listener&language=${encodeURIComponent(body.language)}&device=${encodeURIComponent(deviceCode)}&ticket=${encodeURIComponent(issueListenerTicket(ctx.config.cookieSecret, church.id, deviceCode))}`,
+      voice,
+      livekit: { url: minted.url, token: minted.token, room: minted.room, track: trackName(body.language, voice) },
+      realtimePath: `/api/live/ws?church=${encodeURIComponent(church.slug)}&role=listener&language=${encodeURIComponent(body.language)}&device=${encodeURIComponent(deviceCode)}${voiceParam}&ticket=${encodeURIComponent(issueListenerTicket(ctx.config.cookieSecret, church.id, deviceCode))}`,
     });
   });
 
@@ -178,6 +186,8 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       role: query.role,
       deviceCode,
       language: query.language ?? null,
+      // A chosen voice only makes sense for a phone; line-outs use the default.
+      voice: query.role === 'listener' ? normaliseVoice(query.voice) : null,
       // The team's own label for this phone, if they gave it one at an earlier service.
       name: query.name ?? (kind ? (ctx.deviceHistory.get(church.id, deviceCode)?.name ?? null) : null),
       send: (message) => {
@@ -191,7 +201,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (kind) {
       ctx.hub.broadcastListeners(church.id); // tell operators a device joined
       if (conn.language) {
-        void ctx.live.addConsumer(church.id, conn.language, conn.id, kind).catch((err: unknown) => {
+        void ctx.live.addConsumer(church.id, conn.language, conn.id, kind, conn.voice).catch((err: unknown) => {
           ctx.log.warn('live addConsumer failed', { churchId: church.id, language: conn.language, error: String(err) });
         });
         // Joining in the middle of a song: show the section being sung.
@@ -214,12 +224,14 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         case 'subscribe': {
           if (!kind) break;
           const next = message.language;
-          if (next === conn.language) break;
+          const nextVoice = conn.role === 'listener' && message.voice !== undefined ? normaliseVoice(message.voice) : conn.voice;
+          if (next === conn.language && nextVoice === conn.voice) break;
           if (!isChurchLanguage(ctx, church.id, next)) break; // not an event language: stay on the current one
-          if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
+          if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id, conn.voice);
           conn.language = next;
+          conn.voice = nextVoice;
           conn.delivery = null;
-          void ctx.live.addConsumer(church.id, next, conn.id, kind).catch((err: unknown) => {
+          void ctx.live.addConsumer(church.id, next, conn.id, kind, nextVoice).catch((err: unknown) => {
             ctx.log.warn('live resubscribe failed', { churchId: church.id, language: next, error: String(err) });
           });
           conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
@@ -246,7 +258,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
           const delivery = toDelivery(message, now);
           if (!delivery) break;
           conn.delivery = delivery;
-          const timing = ctx.live.snapshot(church.id).languages.find((l) => l.language === conn.language);
+          const timing = ctx.live.snapshot(church.id).languages.find((l) => l.language === conn.language && l.voice === conn.voice);
           const translationMs = timing?.latencyMs != null ? timing.latencyMs + timing.lagMs : null;
           ctx.delays.record(church.id, conn.deviceCode, { atMs: now, translationMs, deliveryMs: delivery.totalMs });
           ctx.hub.broadcastListenersSoon(church.id);
@@ -258,7 +270,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     socket.on('close', () => {
       ctx.hub.remove(church.id, conn.id);
       if (!kind) return;
-      if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
+      if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id, conn.voice);
       ctx.hub.broadcastListeners(church.id);
       if (conn.role === 'listener') recordVisit(ctx, conn);
     });

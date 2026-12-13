@@ -7,6 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon, Pill, TextField } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
+import { streamOf } from '../listener/realtime.ts';
 import { MicCard } from './Before.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
@@ -207,7 +208,7 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
     <Card title={t('langs.title')}>
       <ul class="tm-langrows">
         {languages.map((l) => {
-          const state = service.languages.find((s) => s.language === l.code);
+          const state = streamOf(service, l.code);
           const count = listeners.filter((p) => p.language === l.code).length;
           const translationMs = state && state.latencyMs !== null ? state.latencyMs + state.lagMs : null;
           let note: string | null = null;

@@ -6,7 +6,7 @@ import { computed, signal } from '@preact/signals';
 import { isNativeApp } from '../native.ts';
 import { confirmNeeded, soundHeld, type HeadphoneRule } from '../../../src/lib/headphones.ts';
 import type { ChurchInfo } from './api.ts';
-import type { ServiceSnapshot } from './realtime.ts';
+import { streamOf, type ServiceSnapshot } from './realtime.ts';
 
 export type Phase = 'loading' | 'choose' | 'live' | 'error';
 
@@ -64,6 +64,8 @@ export const errorKind = signal<ErrorKind>('other');
 export const church = signal<ChurchInfo | null>(null);
 export const language = signal<string | null>(null);
 export const deviceCode = signal<string | null>(null);
+/** The preset voice this phone hears the translation in; null = the speaker's own voice. */
+export const voice = signal<string | null>(null);
 
 export const service = signal<ServiceSnapshot | null>(null);
 export const connected = signal(false);
@@ -117,9 +119,6 @@ export const problemSent = signal(false);
 
 /** The per-language state for the language this phone is listening to. */
 export function currentLanguageState(): { active: boolean; muted: boolean } | null {
-  const snap = service.value;
-  const lang = language.value;
-  if (!snap || lang === null) return null;
-  const found = snap.languages.find((l) => l.language === lang);
+  const found = streamOf(service.value, language.value, voice.value);
   return found ? { active: found.active, muted: found.muted } : null;
 }

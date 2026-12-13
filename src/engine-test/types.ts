@@ -36,6 +36,8 @@ export interface SessionOptions {
   readonly target: LanguageCode;
   /** Source languages the speaker may use; engines that need candidates use these. */
   readonly sourceCandidates: readonly LanguageCode[];
+  /** A preset voice for the translated speech; engines without voices ignore it. */
+  readonly voice?: string;
 }
 
 export type SessionEvent =
