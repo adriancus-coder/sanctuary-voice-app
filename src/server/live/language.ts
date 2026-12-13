@@ -30,18 +30,70 @@ export interface TargetAudioState {
   readonly reason: 'speaker-speaks-this-language' | null;
 }
 
-/** Tracks the current detected source and answers the mute question per target. */
+/** How long a language outside the church's speaker languages must keep being detected before it counts. */
+export const DEFAULT_UNEXPECTED_CONFIRM_MS = 3000;
+
+export interface SourceLanguageOptions {
+  /**
+   * The languages the church says its speakers use (audit H10), the usual one
+   * first. Before anything is detected the first counts as the source, so its
+   * listeners hear "the speaker speaks your language" from the first moment.
+   * A detected language in this list is taken at once; one outside it only
+   * after it has been reported for `unexpectedConfirmMs` without a listed
+   * language in between, so a single misheard phrase does not flip the mutes,
+   * while a guest preacher in another language is still followed.
+   */
+  readonly expected?: readonly string[];
+  readonly unexpectedConfirmMs?: number;
+}
+
+/** Tracks the current source language and answers the mute question per target. */
 export class SourceLanguageState {
   #source: string | null = null;
+  /** True once the engine has reported a language (not only the church's default). */
+  #detected = false;
+  #expected: readonly string[] = [];
+  readonly #confirmMs: number;
+  #pending: { code: string; since: number } | null = null;
+
+  constructor(options: SourceLanguageOptions = {}) {
+    this.#confirmMs = options.unexpectedConfirmMs ?? DEFAULT_UNEXPECTED_CONFIRM_MS;
+    this.setExpected(options.expected ?? []);
+  }
 
   get source(): string | null {
     return this.#source;
   }
 
-  /** Records a (possibly new) detected source language. Returns true if it changed. */
-  setSource(code: string): boolean {
+  /**
+   * Sets the church's speaker languages. Until a language is detected, the
+   * source follows the first of them. Returns true if the source changed.
+   */
+  setExpected(codes: readonly string[]): boolean {
+    this.#expected = codes.filter((c) => baseLanguage(c).length > 0);
+    this.#pending = null;
+    if (this.#detected) return false;
+    const seed = this.#expected[0] ?? null;
+    if (seed === this.#source || (seed !== null && this.#source !== null && sameLanguage(seed, this.#source))) return false;
+    this.#source = seed;
+    return true;
+  }
+
+  #isExpected(code: string): boolean {
+    return this.#expected.length === 0 || this.#expected.some((e) => sameLanguage(e, code));
+  }
+
+  /** Records a detected source language at `nowMs`. Returns true if the source changed. */
+  setSource(code: string, nowMs = 0): boolean {
     const normalised = baseLanguage(code);
     if (normalised.length === 0) return false;
+    if (!this.#isExpected(code)) {
+      if (this.#pending === null || !sameLanguage(this.#pending.code, code)) this.#pending = { code, since: nowMs };
+      if (nowMs - this.#pending.since < this.#confirmMs) return false;
+    } else {
+      this.#pending = null;
+    }
+    this.#detected = true;
     if (this.#source !== null && baseLanguage(this.#source) === normalised) return false;
     this.#source = code;
     return true;
