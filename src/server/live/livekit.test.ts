@@ -6,7 +6,7 @@ import { AppError } from '../errors.ts';
 const config = { url: 'wss://example.livekit.cloud', apiKey: 'devkey', apiSecret: 'secret-which-is-long-enough-xx' };
 
 interface Grant {
-  video: { room?: string; roomJoin?: boolean; canPublish?: boolean; canSubscribe?: boolean };
+  video: { room?: string; roomJoin?: boolean; canPublish?: boolean; canSubscribe?: boolean; hidden?: boolean };
   sub?: string;
 }
 function decode(jwt: string): Grant {
@@ -42,6 +42,19 @@ describe('livekit tokens', () => {
     const g = decode(token);
     assert.equal(g.video.canPublish, true);
     assert.equal(g.video.canSubscribe, true);
+  });
+
+  it('mints a monitor token that only subscribes and is hidden from the room', async () => {
+    const { token } = await mintToken(config, { churchId: 'ch_1', identity: 'monitor-x', role: 'monitor' });
+    const g = decode(token);
+    assert.equal(g.video.canPublish, false);
+    assert.equal(g.video.canSubscribe, true);
+    assert.equal(g.video.hidden, true);
+  });
+
+  it('keeps listeners visible', async () => {
+    const { token } = await mintToken(config, { churchId: 'ch_1', identity: 'A7K3', role: 'listener' });
+    assert.notEqual(decode(token).video.hidden, true);
   });
 
   it('requireLiveKit throws a clear 503 when unconfigured', () => {

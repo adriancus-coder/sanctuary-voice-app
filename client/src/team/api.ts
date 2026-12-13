@@ -213,6 +213,8 @@ export const api = {
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),
   stop: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/stop'),
   operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),
+  /** Hear a translation in this browser: subscribe-only, hidden, never a listener. */
+  monitorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/monitor-token'),
 
   languages: () => call<{ languages: EventLanguage[] }>('GET', '/api/team/languages'),
   /** Adds one language; any team member, also while the service runs. */
