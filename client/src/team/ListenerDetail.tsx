@@ -151,7 +151,7 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
             <dd class="tm-figure__note">{t('delay.deliveryNote')}</dd>
           </div>
         </dl>
-        <FixDelayButton deviceCode={code} connId={listener.connId} eligible={delay.level === 'warn' || delay.level === 'bad'} />
+        <FixDelayButton deviceCode={code} connId={listener.connId} {...(listener.language !== null ? { language: listener.language } : {})} eligible={delay.level === 'warn' || delay.level === 'bad'} />
         <p class="tm-muted tm-small">{t('delay.headphones')}</p>
         <h4 class="tm-detail__heading">{t('delay.overService')}</h4>
         <DelayChart series={detail?.series ?? []} />

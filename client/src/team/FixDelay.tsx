@@ -29,7 +29,9 @@ export interface FixDelayProps {
 }
 
 export function FixDelayButton({ language, deviceCode, connId, eligible, variant = 'secondary' }: FixDelayProps): JSX.Element | null {
-  const key = deviceCode !== undefined ? `device:${deviceCode}` : `language:${language ?? ''}`;
+  // Per phone and language: survives the phone's reconnect (a new connection),
+  // but a second tab of the same phone in another language does not show it.
+  const key = deviceCode !== undefined ? `device:${deviceCode}:${language ?? ''}` : `language:${language ?? ''}`;
   const [busy, setBusy] = useState(false);
   const [, setTick] = useState(0);
   const outcome = fixOutcomes.get(key);

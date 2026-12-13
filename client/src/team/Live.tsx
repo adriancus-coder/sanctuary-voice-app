@@ -307,7 +307,7 @@ function ListenerRow({
           ) : (
             <span class="tm-muted">{t('delay.unknown')}</span>
           )}
-          <FixDelayButton deviceCode={listener.deviceCode} connId={listener.connId} eligible={delay.level === 'bad'} variant="outline" />
+          <FixDelayButton deviceCode={listener.deviceCode} connId={listener.connId} {...(listener.language !== null ? { language: listener.language } : {})} eligible={delay.level === 'bad'} variant="outline" />
         </td>
       </tr>
       {open ? (
