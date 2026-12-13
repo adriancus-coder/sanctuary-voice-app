@@ -13,13 +13,29 @@ export interface Bundle {
 }
 
 /**
+ * The built-in catalog that serves a language, or null when none does: the
+ * exact code, else its base language ("pt-br" → "pt", "nn" → "nb"). Chinese
+ * is the exception: "zh-tw" / "zh-hant" are written in another script than the
+ * built-in Simplified catalog, so they are left to the church's own strings.
+ */
+export function builtInLocale(lang: string): string | null {
+  const code = lang.toLowerCase();
+  if (CATALOGS[code] !== undefined) return code;
+  const base = code.split('-')[0] ?? code;
+  if (base === 'zh') return code === 'zh-cn' || code === 'zh-hans' || code === 'zh-sg' ? 'zh' : null;
+  if (base === 'no' || base === 'nn') return 'nb';
+  return CATALOGS[base] !== undefined ? base : null;
+}
+
+/**
  * Overlay order: English base → the language's own catalog (if any) → the
- * church's reviewed overrides. A language with no catalog and no overrides
- * therefore comes back as English, never Romanian.
+ * church's strings for it (generated or edited). A language with no catalog and
+ * no church strings therefore comes back as English, never Romanian.
  */
 export function resolveBundle(lang: string, overrides: Strings = {}): Bundle {
   const base = CATALOGS[BASE_LOCALE] ?? {};
-  const locale = CATALOGS[lang] ?? {};
+  const builtIn = builtInLocale(lang);
+  const locale = builtIn !== null ? (CATALOGS[builtIn] ?? {}) : {};
   return { lang, dir: directionOf(lang), strings: { ...base, ...locale, ...overrides } };
 }
 
@@ -61,6 +77,20 @@ function placeholders(value: string): Set<string> {
 }
 
 /**
+ * Whether one translated string can stand in for the English one: not empty,
+ * the same placeholders, and (where the English splits a label from its hint
+ * with " — ") the same split, which the listener app relies on.
+ */
+export function validString(key: string, value: string): boolean {
+  const want = CATALOGS[BASE_LOCALE]?.[key];
+  if (want === undefined || value.trim() === '') return false;
+  const a = placeholders(want);
+  const b = placeholders(value);
+  if (a.size !== b.size || [...a].some((p) => !b.has(p))) return false;
+  return !want.includes(' — ') || value.includes(' — ');
+}
+
+/**
  * Checks a candidate string set against the English base: every base key present,
  * no extra keys, no empty values, and the same placeholders per key. Used by the
  * built-in parity test and when a generated language is created.
@@ -76,9 +106,7 @@ export function checkCompleteness(strings: Strings): { ok: boolean; missing: str
     const want = base[k];
     const got = strings[k];
     if (want === undefined || got === undefined) return false;
-    const a = placeholders(want);
-    const b = placeholders(got);
-    return a.size !== b.size || [...a].some((p) => !b.has(p));
+    return got.trim() !== '' && !validString(k, got);
   });
   return { ok: missing.length === 0 && extra.length === 0 && empty.length === 0 && mismatchedPlaceholders.length === 0, missing, extra, mismatchedPlaceholders, empty };
 }

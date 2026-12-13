@@ -4,7 +4,7 @@ import { STARTUP_LINES } from './startup-lines.ts';
 import { CATALOGS, LISTENER_LOCALES } from './catalog.ts';
 
 describe('built-in startup lines', () => {
-  it('exist in every listener language and say exactly what the catalog says', () => {
+  it('exist in every built-in listener language and say exactly what the catalog says', () => {
     assert.deepEqual(Object.keys(STARTUP_LINES).sort(), [...LISTENER_LOCALES].sort());
     for (const [lang, lines] of Object.entries(STARTUP_LINES)) {
       for (const [key, text] of Object.entries(lines)) {
