@@ -37,6 +37,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 42 | Operator monitor: "Ascultă traducerea" card on the live screen; hear one running stream (language + voice) in the operator's browser, volume 0–400 % (+12 dB), limiter, local mute, auto re-attach; hidden subscribe-only token `GET /api/live/monitor-token`, never a consumer or listener |
 | 43 | UI/UX step 8: team pages at 320–360 px (two-row top bar, 44 px language switch and language chips, inline forms no longer overflow); operator status bar while live (state, listener count, alerts: link lost, this device's mic not sent / silent > 20 s, language down or waiting for a place, phones with problems; each links to its card); code splitting per app (listener / team / line-out / style guide) and LiveKit loaded only when sound is needed |
 | 44 | Redesign, first two screens (Adrian approved the preview): listener main screen (church + language pill on one line, live/reconnecting state in one place above the bars, voice as two pills Femeie/Bărbat, quieter footer); operator live screen (heading, stop button and status-bar alerts in one sticky card; on a phone it folds to one line once scrolled). Existing tokens and strings only |
+| 45 | Screens from Adrian's mockup: listener choose-language (church mark, language cards in a 2-column grid with code badges, headphones hint) and live screen (round play/pause between mirrored voice bars, live-text card with the newest lines, device chip); operator live (quick signals as warm tiles with icons, translation languages as tiles with listener counts); operator before-start screen needs ~20 % less scrolling (long notes folded under "Mai multe detalii", chips share rows, compact actions, chip x keeps a 44 px tap area). New key `help.more` (team en/ro/nb); `speaker.add` shortened. No new listener strings |
 
 ## 2. Audit items: status
 
@@ -88,7 +89,7 @@ only a flag.
 ### Phase 3: UI/UX
 - Listener inspection points 1–7 done in #41. New listener keys (`read.toNewText`, `app.loading`, `weak.note`, `read.area`, `choose.prompt`) are English for a church's already-generated languages until those are generated again.
 - Step 8 done in #43. Script+CSS a page downloads before its first screen (production build): listener 104 KB (was ~840 KB, one 779 KB bundle), team 166 KB, line-out 63 KB, style guide 46 KB; `livekit-client` (635 KB) loads when a listener picks a language, or when the operator's microphone or monitor first joins. Status bar limits: the mic alerts know only *this* device's microphone (another device may be sending); no alert yet for the worship app disconnecting or for a language with listeners but no stream.
-- Redesign: the listener main screen and the operator live screen are done (#44). The other screens (choose language, reading, waiting, before start, settings, team, glossary, line-out) still have the old look; carry the same treatment to them only when Adrian asks.
+- Redesign: listener choose + live, operator live and before-start follow Adrian's mockup (#44, #45). Left out on purpose: flags (language ≠ country; code badges instead), a latency figure on the listener screen, a voice dropdown (two pills kept). Reading, waiting, settings, team, glossary and line-out still have the older look.
 - Optional projector / TV subtitle page.
 
 ### Other open audit items
