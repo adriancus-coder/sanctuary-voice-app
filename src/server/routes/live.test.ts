@@ -47,6 +47,9 @@ function mockLive(): LiveOverrides & { transport: MockTransport } {
 async function owner(t: TestApp) {
   const jar = makeJar();
   await inj(t.app, jar, 'POST', '/api/auth/first-run', OWNER);
+  const church = t.ctx.churches.list()[0];
+  assert.ok(church);
+  t.ctx.churchLanguages.set(church.id, [{ code: 'en' }]); // the event's languages
   return jar;
 }
 function churchSlug(t: TestApp): string {
@@ -104,6 +107,14 @@ describe('live routes: listener token', () => {
     assert.equal(body.livekit.track, 'tr_en');
     assert.match(body.realtimePath, /role=listener/);
     assert.match(body.realtimePath, /language=en/);
+    await t.app.close();
+  });
+
+  it('refuses a language that is not one of the event languages', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${churchSlug(t)}/listen`, payload: { language: 'de' } });
+    assert.equal(res.statusCode, 400);
     await t.app.close();
   });
 
@@ -165,6 +176,62 @@ describe('live realtime channel (WebSocket)', () => {
     ws.close();
     await once(ws, 'close');
     await waitFor(() => t.ctx.live.snapshot(t.ctx.churches.list()[0]?.id ?? '').languages.length === 0);
+    await t.app.close();
+  });
+});
+
+describe('live realtime channel: what may connect', () => {
+  async function closeReason(t: TestApp, query: string): Promise<string> {
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?${query}`);
+    const [, reason] = (await once(ws, 'close')) as [number, Buffer];
+    return reason.toString('utf8');
+  }
+
+  it('refuses the worship role (the worship app uses the bridge)', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    assert.equal(await closeReason(t, `church=${churchSlug(t)}&role=worship&language=en`), 'bad parameters');
+    await t.app.close();
+  });
+
+  it('refuses a language that is not one of the event languages', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    assert.equal(await closeReason(t, `church=${churchSlug(t)}&role=listener&language=de&device=LANG1`), 'unknown language');
+    await t.app.close();
+  });
+
+  it('closes a connection that sends an oversized message', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${churchSlug(t)}&role=listener&language=en&device=BIG1`);
+    await once(ws, 'open');
+    ws.send('x'.repeat(32 * 1024));
+    const [code] = (await once(ws, 'close')) as [number];
+    assert.equal(code, 1009); // message too big
+    await t.app.close();
+  });
+
+  it('ignores a switch to a language that is not one of the event languages', async () => {
+    const t = await freshApp({}, mockLive());
+    const jar = await owner(t);
+    const slug = churchSlug(t);
+    const churchId = t.ctx.churches.list()[0]?.id ?? '';
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=SWAP1`);
+    await once(ws, 'open');
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en'));
+    ws.send(JSON.stringify({ t: 'subscribe', language: 'de' }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(t.ctx.live.snapshot(churchId).languages.map((l) => l.language), ['en']);
+    ws.close();
+    await once(ws, 'close');
     await t.app.close();
   });
 });

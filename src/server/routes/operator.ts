@@ -10,6 +10,7 @@ import { badRequest, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner } from '../auth/guard.ts';
 import type { ServerMessage } from '../live/realtime.ts';
+import { planDelayFix, type DelayFix } from '../live/delay.ts';
 
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
@@ -157,6 +158,55 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     if (body.target === 'all') ctx.hub.toChurch(account.churchId, message);
     else ctx.hub.toDevice(account.churchId, body.target, message);
     return reply.send({ ok: true });
+  });
+
+  // "Repară întârzierea": one tap from the team, for a language or for one
+  // listener. The server looks at which part of the delay is long and applies
+  // its remedy (see planDelayFix), then says what it did.
+  app.post('/api/live/fix-delay', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(
+      z
+        .object({ language: LANGUAGE.optional(), deviceCode: DEVICE_CODE.optional(), connId: z.string().min(1).max(64).optional() })
+        .refine((b) => b.language !== undefined || b.deviceCode !== undefined, 'Name a language or a device.'),
+      request.body,
+    );
+    // One phone can have two tabs open in different languages: the row the team
+    // tapped names its connection, so its own language and delivery are used.
+    const conns = body.deviceCode !== undefined ? ctx.hub.listeners(account.churchId).filter((l) => l.deviceCode === body.deviceCode) : [];
+    // A named tab that has since left is not swapped for another tab of the same phone.
+    const listener = body.connId !== undefined ? (conns.find((l) => l.connId === body.connId) ?? null) : (conns[0] ?? null);
+    if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
+    const language = body.language ?? listener?.language ?? null;
+    if (language === null) throw badRequest('That listener has not chosen a language yet.');
+    // A listener's own stream (language in the voice they hear); a language named alone is its default voice.
+    const voice = listener !== null && listener.language === language ? listener.voice : null;
+    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language && l.voice === voice);
+    if (!timing && listener === null) throw badRequest('That language is not being translated right now.');
+    const planned = planDelayFix({
+      engineDown: timing !== undefined && !timing.active,
+      queuedMs: timing?.lagMs ?? null,
+      engineMs: timing?.latencyMs ?? null,
+      deliveryMs: listener?.delivery?.totalMs ?? null,
+      hasDevice: listener !== null,
+    });
+    const done: DelayFix[] = [];
+    const failed: DelayFix[] = [];
+    for (const fix of planned) {
+      if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language, voice) !== null) done.push('jump');
+      if (fix === 'restart') {
+        // A failed restart is reported, not hidden: the language may now be without translation.
+        if (await ctx.live.restartLanguage(account.churchId, language, voice)) done.push('restart');
+        else failed.push('restart');
+      }
+      if (fix === 'reconnect' && listener !== null) {
+        // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
+        if (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' })) done.push('reconnect');
+        else failed.push('reconnect');
+      }
+    }
+    request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done, failed }, 'fix-delay');
+    return reply.send({ ok: failed.length === 0, language, done, failed });
   });
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {

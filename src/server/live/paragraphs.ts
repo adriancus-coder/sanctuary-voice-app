@@ -53,6 +53,17 @@ export class ParagraphFlow {
     return out;
   }
 
+  /**
+   * The engine went away mid-turn (the team restarted it): close what was
+   * received as its own paragraph, so the next engine's words start a new one.
+   */
+  flush(): ParagraphPiece[] {
+    const rest = this.#turn.slice(this.#closed).trim();
+    this.#turn = '';
+    this.#closed = 0;
+    return rest.length > 0 ? [{ text: rest, final: true, entry: this.#entry++ }] : [];
+  }
+
   /** The engine closed its turn and gave the whole text of it. */
   onTurnEnd(whole: string): ParagraphPiece[] {
     const already = this.#turn.slice(0, this.#closed);

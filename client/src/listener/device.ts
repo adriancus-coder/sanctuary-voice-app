@@ -51,6 +51,28 @@ export function savePrefs(slug: string, prefs: DevicePrefs): void {
   }
 }
 
+/**
+ * "Am căștile puse", tapped in a browser. Kept in sessionStorage: it lasts for
+ * this tab (a reload does not ask again), and a new visit asks again.
+ */
+function headphonesKey(slug: string): string {
+  return `sv.listener.${slug}.headphones`;
+}
+export function headphonesConfirmedHere(slug: string): boolean {
+  try {
+    return sessionStorage.getItem(headphonesKey(slug)) === '1';
+  } catch {
+    return false;
+  }
+}
+export function rememberHeadphones(slug: string): void {
+  try {
+    sessionStorage.setItem(headphonesKey(slug), '1');
+  } catch {
+    /* private mode: the confirmation holds for this page only */
+  }
+}
+
 /** The phone's own language as a short code (e.g. "ro" from "ro-RO"), for first-visit preselection. */
 const LAST_CHURCH = 'sv:last-church';
 /** The church this phone opened last, so the installed app opens there again. */

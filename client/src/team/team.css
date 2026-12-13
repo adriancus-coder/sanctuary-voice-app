@@ -201,6 +201,12 @@ button.tm-link {
   border-radius: var(--sv-radius-sm);
   margin: 0;
 }
+.tm-linklost {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  font-weight: 600;
+}
 .tm-warning {
   color: var(--sv-warning);
   margin: 0;
@@ -1206,4 +1212,16 @@ a.sv-btn {
   margin-top: var(--sv-space-5);
   padding-top: var(--sv-space-4);
   border-top: 1px solid var(--sv-border);
+}
+
+/* "Repară întârzierea": the button and what it did, under the delay or a language row. */
+.tm-fixdelay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin-top: var(--sv-space-2);
+}
+.tm-langrow .tm-fixdelay {
+  grid-column: 1 / -1;
 }

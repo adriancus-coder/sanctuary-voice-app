@@ -137,6 +137,8 @@ export class GeminiLiveTranslateEngine implements Engine {
       resumptionHandle: undefined as string | undefined,
       connected: false,
       ended: false,
+      /** close() was called: unlike finish(), nothing more may be sent or adopted. */
+      disposed: false,
       closedByUs: false,
       lastMessageAt: performance.now(),
       pendingChunks: [] as Buffer[],
@@ -239,6 +241,14 @@ export class GeminiLiveTranslateEngine implements Engine {
       state.connecting = connect();
       try {
         state.session = await state.connecting;
+        // Closed (not just finished) while reconnecting: drop the new socket
+        // instead of adopting it. finish() still wants the replay below.
+        if (state.disposed) {
+          state.closedByUs = true;
+          state.session.close();
+          state.session = null;
+          return;
+        }
         state.reconnects++;
         listener({ type: 'reconnect' });
         listener({ type: 'note', text: `reconnected after ${why} (${state.resumptionHandle ? 'with' : 'without'} resumption handle)` });
@@ -297,6 +307,10 @@ export class GeminiLiveTranslateEngine implements Engine {
       },
       async finish() {
         state.ended = true;
+        // A reconnect in flight still holds the last chunks: let it land and
+        // replay them before the end of the stream is signalled.
+        if (state.connecting) await state.connecting.then(() => undefined, () => undefined);
+        await Promise.resolve();
         state.session?.sendRealtimeInput({ audioStreamEnd: true });
         // Wait until the model has been quiet for a while (the runner bounds this).
         for (;;) {
@@ -307,6 +321,7 @@ export class GeminiLiveTranslateEngine implements Engine {
       },
       close() {
         state.ended = true;
+        state.disposed = true;
         state.closedByUs = true;
         state.session?.close();
         listener({ type: 'closed' });

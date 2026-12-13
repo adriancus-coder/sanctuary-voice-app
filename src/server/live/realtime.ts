@@ -147,8 +147,11 @@ export class RealtimeHub {
   }
 
   /** Exactly one connection. */
-  toConn(churchId: string, connId: string, message: ServerMessage): void {
-    this.#find(churchId, connId)?.send(message);
+  /** Returns whether the connection was found (and the message sent). */
+  toConn(churchId: string, connId: string, message: ServerMessage): boolean {
+    const conn = this.#find(churchId, connId);
+    conn?.send(message);
+    return conn !== undefined;
   }
 
   countListeners(churchId: string, language?: string): number {
