@@ -868,11 +868,66 @@ function stopSpeech() {
   } catch (_) {}
 }
 
-function getVoiceForCurrentLanguage() {
+// SV-VOICE-PICK — the listener chooses the voice that reads the translation
+// (the phone's own voices for that language), remembered per language on the phone.
+function voicePrefKey(lang) {
+  return `sanctuary_voice_tts_voice_${lang || 'default'}`;
+}
+
+function voicesForCurrentLanguage() {
   const locale = voiceLocales[state.currentLanguage] || 'en-US';
-  const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
-  const voice = voices.find((v) => (v.lang || '').toLowerCase().startsWith(locale.toLowerCase().split('-')[0]));
-  return { locale, voice: voice || null };
+  const base = locale.toLowerCase().split('-')[0];
+  const all = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+  // Norwegian voices are tagged nb, no or nn depending on the platform.
+  const bases = base === 'nb' ? ['nb', 'no', 'nn'] : [base];
+  const list = all.filter((v) => bases.includes((v.lang || '').toLowerCase().replace('_', '-').split('-')[0]));
+  return { locale, list };
+}
+
+function getVoiceForCurrentLanguage() {
+  const { locale, list } = voicesForCurrentLanguage();
+  let saved = '';
+  try { saved = localStorage.getItem(voicePrefKey(state.currentLanguage)) || ''; } catch (_) {}
+  const voice = list.find((v) => v.voiceURI === saved) || list[0] || null;
+  return { locale, voice };
+}
+
+let voiceOptionsKey = '';
+function renderVoiceOptions() {
+  const select = $('voiceSelect');
+  if (!select) return;
+  const { list } = voicesForCurrentLanguage();
+  const { voice } = getVoiceForCurrentLanguage();
+  const key = `${state.currentLanguage}|${list.map((v) => v.voiceURI).join(',')}|${voice?.voiceURI || ''}`;
+  if (key === voiceOptionsKey) return;
+  voiceOptionsKey = key;
+  select.innerHTML = '';
+  if (!list.length) {
+    const opt = document.createElement('option');
+    opt.textContent = 'No voice for this language on this phone';
+    select.appendChild(opt);
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  for (const v of list) {
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI;
+    opt.textContent = v.name.replace(/^(Microsoft|Google)\s+/i, '') + (v.localService === false ? ' (online)' : '');
+    if (voice && v.voiceURI === voice.voiceURI) opt.selected = true;
+    select.appendChild(opt);
+  }
+}
+
+function handleVoiceChange() {
+  const uri = $('voiceSelect')?.value || '';
+  try { localStorage.setItem(voicePrefKey(state.currentLanguage), uri); } catch (_) {}
+  renderVoiceOptions();
+  // Let them hear the new voice right away when the sound is on.
+  if (state.localAudioEnabled) {
+    const latestEntry = getLatestEntry();
+    if (latestEntry) speakLatestEntry(latestEntry);
+  }
 }
 
 function speakLatestEntry(entry) {
@@ -1046,6 +1101,7 @@ function renderLiveView({ announce = false } = {}) {
   renderEarlierLines(visibleEntry?.id || null);
   renderHistory();
   updateTopMeta();
+  renderVoiceOptions();
   if (announce && visibleEntry && visibleEntry.id !== state.lastSpokenEntryId) {
     state.lastSpokenEntryId = visibleEntry.id;
     speakLatestEntry(visibleEntry);
@@ -1447,6 +1503,7 @@ function handleLanguageChange() {
     subscribeToPushNotifications().catch(() => {});
   }
   renderLiveView({ announce: false });
+  renderVoiceOptions();
   renderBridgeLyrics(state.currentEvent?.bridgeLyrics);   // SV-BRIDGE-IN — re-render in the new language
   showAiNoticeIfNeeded({ force: true });
 }
@@ -1922,6 +1979,7 @@ socket.on('song_clear', () => {
 });
 
 $('languageSelect').addEventListener('change', handleLanguageChange);
+$('voiceSelect')?.addEventListener('change', handleVoiceChange);
 // LIVE-V2 — auto-scroll pinning + "Back to live".
 $('liveV2Stage')?.addEventListener('scroll', onV2Scroll);
 $('liveV2BackToLive')?.addEventListener('click', v2ScrollToLive);
@@ -1991,7 +2049,9 @@ window.addEventListener('load', async () => {
 
   try {
     window.speechSynthesis?.getVoices();
-    window.speechSynthesis.onvoiceschanged = () => {};
+    // Voices load late on Chrome/Android; fill the picker once they arrive.
+    window.speechSynthesis.onvoiceschanged = () => renderVoiceOptions();
+    renderVoiceOptions();
   } catch (_) {}
 
   await enableWakeLock();
