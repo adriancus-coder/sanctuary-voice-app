@@ -2,6 +2,10 @@
 # default branch (main, always included).
 # Without this, every PR to dev only gets a "Review skipped" notice.
 reviews:
+  # Free plan: repos under 10 stars get no automatic reviews at all, so the
+  # per-PR "Review skipped" status comment is only noise. Ask for a review with
+  # a "@coderabbitai review" comment on the PR instead.
+  review_status: false
   auto_review:
     enabled: true
     drafts: false
