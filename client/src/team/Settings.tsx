@@ -1,6 +1,7 @@
 /**
  * The team's settings page (light world, one narrow column): what is set once
- * and then left alone: the line-out links for the mixer and the connection to
+ * and then left alone: the speaker's language, the listener limit and blocked
+ * phones, the line-out links for the mixer and the connection to
  * the worship app, the person's own sign-in, and the way to the team page.
  */
 import type { JSX } from 'preact';
@@ -12,6 +13,8 @@ import { LanguageSwitch } from './TeamApp.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
 import { YourSignIn } from './YourSignIn.tsx';
+import { ListenerRules } from './ListenerRules.tsx';
+import { SpeakerLanguages } from './SpeakerLanguages.tsx';
 import { t } from './i18n.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
@@ -32,7 +35,9 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
           {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
         </div>
       </header>
+      <SpeakerLanguages owner={account.role === 'owner'} />
       <ListeningSettings account={account} />
+      <ListenerRules account={account} place="settings" />
       <Card title={t('settings.glossary')} id="glossary">
         <p class="tm-muted">{t('settings.glossaryNote')}</p>
         <div class="tm-gap-top">

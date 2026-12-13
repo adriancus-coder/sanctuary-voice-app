@@ -1,16 +1,18 @@
 /**
  * Operator, before start (SPEC screen 5; phone-first): the microphone with its
- * level, the translation languages, the large Start button and the permanent QR.
+ * level, the speaker's language in one line, the translation languages, the
+ * large Start button and the listener link with its QR. What is set once lives
+ * in Settings.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon, LevelMeter } from '../ui/index.ts';
-import { api, type Account, type EventLanguage, type QrView } from './api.ts';
+import { api, type Account, type EventLanguage } from './api.ts';
 import type { OperatorMic } from './mic.ts';
 import { t, has, languageInTeamLang } from './i18n.ts';
-import { errorText } from './TeamApp.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
 import { CARD_IDS } from './status-alerts.ts';
+import { ParticipantLinkCard } from './ParticipantLink.tsx';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -103,101 +105,30 @@ export function MoreHelp({ children }: { children: string }): JSX.Element {
   );
 }
 
-/** At most this many speaker languages (the server's limit). */
-const MAX_SPEAKER_LANGUAGES = 4;
-
 /**
- * "Limba vorbitorului" (audit H10): which languages the preacher speaks, the
- * usual one first. Listeners of that language are told from the start that
- * the speaker already speaks their language; another listed language is
- * followed at once when detected, an unlisted one only after a few seconds.
- * A change applies at once, also during a service.
+ * One line before Start: which language the speaker is expected to use. The
+ * list itself is set in Settings ("Limba vorbitorului").
  */
-function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
+function SpeakerSummary(): JSX.Element | null {
   const [codes, setCodes] = useState<readonly string[] | null>(null);
-  const [isDefault, setIsDefault] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const show = (r: { settings: { speakerLanguages: readonly string[]; speakerLanguagesInUse: readonly string[] } }): void => {
-    setCodes(r.settings.speakerLanguagesInUse);
-    setIsDefault(r.settings.speakerLanguages.length === 0);
-  };
   useEffect(() => {
     api
       .settings()
-      .then(show)
-      .catch((err: unknown) => {
-        setError(errorText(err));
-      });
+      .then((r) => {
+        setCodes(r.settings.speakerLanguagesInUse);
+      })
+      .catch(() => undefined);
   }, []);
-
-  const save = (next: readonly string[]): void => {
-    setError(null);
-    api
-      .setSpeakerLanguages(next)
-      .then(show)
-      .catch((err: unknown) => {
-        setError(errorText(err));
-      });
-  };
-
-  const list = codes ?? [];
-
+  if (codes === null || codes.length === 0) return null;
+  const [usual, ...others] = codes;
+  const names = [usual !== undefined ? t('speaker.usual', { language: languageInTeamLang(usual) }) : '', ...others.map((c) => languageInTeamLang(c))].filter(Boolean).join(', ');
   return (
-    <Card title={t('speaker.title')}>
-      {codes === null ? <p class="tm-muted">{t('app.loading')}</p> : null}
-      <ul class="tm-chips">
-        {list.map((code, i) => (
-          <li key={code} class="tm-chip" lang={code}>
-            {i === 0 ? t('speaker.usual', { language: languageInTeamLang(code) }) : languageInTeamLang(code)}
-            {owner && list.length > 1 ? (
-              <button
-                type="button"
-                class="tm-chip__remove"
-                aria-label={t('langs.remove', { language: languageInTeamLang(code) })}
-                onClick={() => {
-                  save(list.filter((c) => c !== code));
-                }}
-              >
-                <Icon name="close" size={16} />
-              </button>
-            ) : null}
-          </li>
-        ))}
-        {owner && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
-          <li class="tm-chips__add">
-            <AddLanguage
-              languages={list.map((code) => ({ code }))}
-              label={t('speaker.add')}
-              onAdd={(code) => {
-                save([...list, code]);
-              }}
-            />
-          </li>
-        ) : null}
-      </ul>
-      {owner && list.length > 1 ? (
-        <div class="tm-cardactions">
-          <Button
-            variant="ghost"
-            icon="refresh"
-            onClick={() => {
-              const [first, ...rest] = list;
-              if (first !== undefined) save([...rest, first]);
-            }}
-          >
-            {t('speaker.rotate')}
-          </Button>
-        </div>
-      ) : null}
-      <MoreHelp>{isDefault ? t('speaker.noteDefault') : t('speaker.note')}</MoreHelp>
-      {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
-      {error !== null ? (
-        <p class="tm-error tm-gap-top" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </Card>
+    <p class="tm-speakerline">
+      <span>{t('speaker.summary', { languages: names })}</span>
+      <a class="tm-link" href="/team/settings#speaker">
+        {t('speaker.change')}
+      </a>
+    </p>
   );
 }
 
@@ -212,20 +143,11 @@ export interface BeforeProps {
 
 export function Before({ account, languages, mic, starting, onStart, onLanguages }: BeforeProps): JSX.Element {
   const owner = account.role === 'owner';
-  const [qr, setQr] = useState<QrView | null>(null);
-
-  useEffect(() => {
-    void api
-      .qr()
-      .then(setQr)
-      .catch(() => undefined);
-  }, []);
-
   return (
     <section class="tm-before">
       <MicCard mic={mic} live={false} />
 
-      <SpeakerLanguages owner={owner} />
+      <SpeakerSummary />
 
       <Card title={t('langs.title')}>
         {languages.length === 0 ? <p class="tm-muted">{t('langs.none')}</p> : null}
@@ -264,24 +186,9 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
         {languages.length === 0 ? <p class="tm-muted">{t('start.needLanguage')}</p> : null}
       </div>
 
-      <Card title={t('qr.title')} class="tm-qr">
-        {qr ? (
-          <>
-            {/* Generated by our own server from the church address; not user input. */}
-            <div class="tm-qr__code" role="img" aria-label={t('qr.alt', { address: qr.address })} dangerouslySetInnerHTML={{ __html: qr.svg }} />
-            <div class="tm-qr__text">
-              <p class="tm-address">{qr.address}</p>
-              <MoreHelp>{t('qr.note')}</MoreHelp>
-              <a class="sv-btn sv-btn--secondary sv-btn--md tm-gap-top" href="/team/qr">
-                <Icon name="print" size={20} />
-                <span>{t('qr.print')}</span>
-              </a>
-            </div>
-          </>
-        ) : (
-          <p class="tm-muted">{t('app.loading')}</p>
-        )}
-      </Card>
+      <ParticipantLinkCard>
+        <MoreHelp>{t('qr.note')}</MoreHelp>
+      </ParticipantLinkCard>
     </section>
   );
 }

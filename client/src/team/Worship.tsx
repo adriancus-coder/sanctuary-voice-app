@@ -92,7 +92,7 @@ function SongPauseNotice({ service }: { service: ServiceSnapshot }): JSX.Element
 
 /** Screen 6, left column: "Cântări". */
 export function SongsCard({ service }: { service: ServiceSnapshot }): JSX.Element {
-  const { view, reload } = useBridge();
+  const { view } = useBridge();
   if (!view) return <Card title={t('songs.title')} />;
   const paired = view.pairings[0];
   const { songs } = view;
@@ -105,12 +105,6 @@ export function SongsCard({ service }: { service: ServiceSnapshot }): JSX.Elemen
           <p class="tm-muted tm-small">{songs.sections > 0 ? t('songs.prepared', { done: songs.translated, total: songs.sections }) : t('songs.waiting')}</p>
           <SongPauseNotice service={service} />
           {!view.canTranslate ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noTranslator')}</p> : !view.canVoice ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noVoice')}</p> : null}
-          <div class="tm-gap-top">
-            <SendTextSwitch view={view} reload={reload} />
-          </div>
-          <div class="tm-gap-top">
-            <PauseAtSongsSwitch view={view} reload={reload} />
-          </div>
         </>
       ) : (
         <>
