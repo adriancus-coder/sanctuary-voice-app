@@ -175,6 +175,55 @@ describe('typed messages', () => {
     await t.app.close();
   });
 
+  it('“Alt mesaj” is also said aloud in each language, after its banner', async () => {
+    const voice = new MockVoiceSynth();
+    const t = await freshApp({}, live({ translator: new MockTextTranslator(), voice }));
+    const { jar, slug } = await setup(t, ['nb', 'ru']);
+    const nb = await listener(t, slug, 'nb', 'NB09');
+    const ru = await listener(t, slug, 'ru', 'RU09');
+
+    const res = await inj(t.app, jar, 'POST', '/api/live/broadcast', { text: 'Mutați mașina' });
+    assert.equal(res.statusCode, 200);
+    const { id } = res.json<{ id: string }>();
+    await t.ctx.signalService.typedVoiceSettled();
+    await waitFor(() => nb.received.some((m) => m.t === 'signal-audio') && ru.received.some((m) => m.t === 'signal-audio'));
+    assert.deepEqual(voice.spoken.filter((x) => x.includes('Mutați')).sort(), ['[nb] Mutați mașina', '[ru] Mutați mașina']);
+
+    // The banner comes first, then its voice, for the same message.
+    const kinds = nb.received.filter((m) => m.t === 'signal' || m.t === 'signal-audio').map((m) => m.t);
+    assert.deepEqual(kinds, ['signal', 'signal-audio']);
+    const said = nb.received.find((m) => m.t === 'signal-audio');
+    assert.ok(said?.t === 'signal-audio');
+    assert.equal(said.id, id);
+
+    // The phone can fetch it, but only for its own church.
+    const wav = await t.app.inject({ method: 'GET', url: said.audioUrl });
+    assert.equal(wav.statusCode, 200);
+    assert.equal(wav.headers['content-type'], 'audio/wav');
+    assert.equal(wav.rawPayload.toString('latin1', 0, 4), 'RIFF');
+    const wrong = await t.app.inject({ method: 'GET', url: `/api/churches/nope/said/${id}/nb` });
+    assert.equal(wrong.statusCode, 404);
+
+    nb.ws.close();
+    ru.ws.close();
+    await t.app.close();
+  });
+
+  it('still shows a typed message when its voice fails', async () => {
+    const voice = new MockVoiceSynth();
+    voice.fail = true;
+    const t = await freshApp({}, live({ translator: new MockTextTranslator(), voice }));
+    const { jar, slug } = await setup(t, ['nb']);
+    const nb = await listener(t, slug, 'nb', 'NB10');
+    const res = await inj(t.app, jar, 'POST', '/api/live/broadcast', { text: 'Mutați mașina' });
+    assert.equal(res.statusCode, 200);
+    await t.ctx.signalService.typedVoiceSettled();
+    await waitFor(() => nb.received.some((m) => m.t === 'signal'));
+    assert.equal(nb.received.filter((m) => m.t === 'signal-audio').length, 0);
+    nb.ws.close();
+    await t.app.close();
+  });
+
   it('refuses a typed message when it cannot be translated, rather than sending the wrong language', async () => {
     const t = await freshApp({}, live({ translator: null, voice: null }));
     const { jar, slug } = await setup(t, ['ru']);
