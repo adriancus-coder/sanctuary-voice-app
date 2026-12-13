@@ -536,9 +536,21 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
     if (!el) return;
     follow.current = true;
     setAway(false);
-    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    // At once, not smoothly: a long way back would otherwise still be scrolling
+    // (and not following) when the next words arrive.
+    el.scrollTop = el.scrollHeight;
   }
+
+  // The reading font arrives after the first paint and re-flows the text.
+  useEffect(() => {
+    let live = true;
+    void document.fonts.ready.then(() => {
+      if (live && follow.current) toEnd();
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   return (
     <div class="lv-flowwrap">
