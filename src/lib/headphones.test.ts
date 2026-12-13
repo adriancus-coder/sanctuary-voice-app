@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { headphoneReport, soundHeld } from './headphones.ts';
+import { confirmNeeded, headphoneReport, soundHeld } from './headphones.ts';
 
 describe('the headphones rule', () => {
   it('holds the sound only in the installed app, with the rule on and no headphones', () => {
@@ -12,7 +12,7 @@ describe('the headphones rule', () => {
     assert.equal(soundHeld({ inApp: true, required: true, connected: null }), false);
   });
 
-  it('does nothing at all in a browser', () => {
+  it('never holds the sound or reports a state in a browser', () => {
     for (const connected of [true, false, null]) {
       assert.equal(soundHeld({ inApp: false, required: true, connected }), false);
       assert.deepEqual(headphoneReport({ inApp: false, required: true, connected }, true), {});
@@ -26,5 +26,13 @@ describe('the headphones rule', () => {
     assert.deepEqual(headphoneReport({ inApp: true, required: true, connected: false }, false), { headphones: false, heldForHeadphones: false });
     assert.deepEqual(headphoneReport({ inApp: true, required: false, connected: false }, true), { headphones: false, heldForHeadphones: false });
     assert.deepEqual(headphoneReport({ inApp: true, required: true, connected: null }, true), {});
+  });
+
+  it('asks a browser to confirm headphones once, only with the rule on', () => {
+    assert.equal(confirmNeeded({ inApp: false, required: true, connected: null }, false), true);
+    assert.equal(confirmNeeded({ inApp: false, required: true, connected: null }, true), false);
+    assert.equal(confirmNeeded({ inApp: false, required: false, connected: null }, false), false);
+    // The installed app reads the headphones instead of asking.
+    assert.equal(confirmNeeded({ inApp: true, required: true, connected: false }, false), false);
   });
 });

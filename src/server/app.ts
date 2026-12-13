@@ -12,7 +12,7 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { AppContext } from './context.ts';
-import { registerErrorHandler } from './errors.ts';
+import { registerErrorHandler, notFound } from './errors.ts';
 import { pruneListenerData } from './live/operator-store.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
@@ -36,6 +36,20 @@ export function loggedUrl(url: string): string {
   return path.replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g, '/:key');
 }
 
+/**
+ * Basic security headers on every response. HSTS only in production (behind
+ * Render's HTTPS); `frame-ancestors 'self'` stops other sites framing the app.
+ */
+function registerSecurityHeaders(app: FastifyInstance, options: { hsts: boolean }): void {
+  app.addHook('onSend', async (_request, reply, payload) => {
+    void reply.header('X-Content-Type-Options', 'nosniff');
+    void reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    void reply.header('Content-Security-Policy', "frame-ancestors 'self'");
+    if (options.hsts) void reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    return payload;
+  });
+}
+
 export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
@@ -57,12 +71,18 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     max: 100,
     timeWindow: '1 minute',
   });
-  await app.register(websocket);
+  // A realtime message is a few hundred bytes; `ws` would otherwise buffer up to 100 MiB before protocol.ts sees it.
+  await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
+  registerSecurityHeaders(app, { hsts: ctx.config.isProduction });
 
   // The built client is served only in production; in development Vite serves it
   // (and proxies the API), and tests drive the API directly.
   const serveClient = ctx.config.isProduction && existsSync(join(CLIENT_DIST, 'index.html'));
   if (serveClient) {
+    // The build keeps its source maps (sourcemap: 'hidden') for debugging, but they are never served.
+    app.addHook('onRequest', (request, _reply, done) => {
+      done(request.url.split('?', 1)[0]?.endsWith('.map') === true ? notFound() : undefined);
+    });
     await app.register(fastifyStatic, { root: CLIENT_DIST, prefix: '/' });
   }
 

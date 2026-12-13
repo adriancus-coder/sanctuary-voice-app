@@ -15,7 +15,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
-import { notFound, forbidden, tooMany } from '../errors.ts';
+import { notFound, forbidden, tooMany, badRequest } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, currentAuth } from '../auth/guard.ts';
 import { newId, newDeviceCode, nowIso } from '../ids.ts';
@@ -36,7 +36,9 @@ const listenBody = z.object({
 
 const wsQuery = z.object({
   church: z.string().min(1),
-  role: z.enum(['operator', 'listener', 'line-out', 'worship']),
+  // The worship app connects over the Socket.IO `/bridge` with its pairing token,
+  // never here; an open `worship` role let anyone keep languages translating.
+  role: z.enum(['operator', 'listener', 'line-out']),
   language: LANGUAGE.optional(),
   device: DEVICE_CODE.optional(),
   name: z.string().min(1).max(40).optional(),
@@ -46,6 +48,11 @@ const wsQuery = z.object({
 
 function consumerKind(role: ConnRole): ConsumerKind | null {
   return role === 'operator' ? null : role;
+}
+
+/** Only the church's own event languages may open (and pay for) an engine session. */
+function isChurchLanguage(ctx: AppContext, churchId: string, language: string): boolean {
+  return ctx.churchLanguages.list(churchId).some((l) => l.code === language);
 }
 
 export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -99,6 +106,9 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (limit !== null && ctx.hub.countListeners(church.id) >= limit && body.deviceCode === undefined) {
       throw tooMany('This service is full. Please ask the team.');
     }
+    if (!isChurchLanguage(ctx, church.id, body.language)) {
+      throw badRequest('This language is not one of the event languages.', { language: 'not an event language' });
+    }
     ctx.deviceHistory.touch(church.id, deviceCode, { language: body.language, newService: body.deviceCode === undefined });
 
     const minted = await mintToken(livekit, { churchId: church.id, identity: deviceCode, role: 'listener' });
@@ -122,6 +132,11 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     const church = ctx.churches.getBySlug(query.church);
     if (!church) {
       socket.close(1008, 'unknown church');
+      return;
+    }
+
+    if (query.language !== undefined && !isChurchLanguage(ctx, church.id, query.language)) {
+      socket.close(1008, 'unknown language');
       return;
     }
 
@@ -190,6 +205,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
           if (!kind) break;
           const next = message.language;
           if (next === conn.language) break;
+          if (!isChurchLanguage(ctx, church.id, next)) break; // not an event language: stay on the current one
           if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id);
           conn.language = next;
           conn.delivery = null;

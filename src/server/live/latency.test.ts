@@ -49,4 +49,14 @@ describe('FirstAudioLatency', () => {
     l.onOutput(100_000, { seq: 1, atMs: 0 });
     assert.equal(l.valueMs, null);
   });
+
+  it('ignores onsets from before it existed (a restarted engine)', () => {
+    const l = new FirstAudioLatency();
+    l.skipOnsetsUpTo(3);
+    l.onOutput(7200, { seq: 3, atMs: 1000 }); // heard by the old engine: not paired
+    assert.equal(l.valueMs, null);
+    l.onOutput(9500, { seq: 4, atMs: 9000 });
+    assert.equal(l.valueMs, 500);
+  });
 });
+

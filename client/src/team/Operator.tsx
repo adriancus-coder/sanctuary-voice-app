@@ -27,6 +27,8 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
   const [busy, setBusy] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The realtime channel is down: what is on screen may be stale (audit H6). */
+  const [linkLost, setLinkLost] = useState(false);
   const [now, setNow] = useState(Date.now());
   const mic = useMemo(() => new OperatorMic(), []);
   const slug = account.church?.slug ?? '';
@@ -53,6 +55,9 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       onMessage(message) {
         if (message.t === 'state') setService(message.service);
         else if (message.t === 'listeners') setRoster(message.listeners);
+      },
+      onConnectedChange(connected) {
+        setLinkLost(!connected);
       },
     });
     client.start();
@@ -191,6 +196,12 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
           </div>
         </header>
       )}
+
+      {linkLost ? (
+        <p class="tm-error tm-linklost" role="alert">
+          {t('link.lost')}
+        </p>
+      ) : null}
 
       {error !== null ? (
         <p class="tm-error" role="alert">

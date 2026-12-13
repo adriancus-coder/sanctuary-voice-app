@@ -50,4 +50,12 @@ describe('ParagraphFlow', () => {
     assert.deepEqual(flow.onTurnEnd('Amen.'), [{ text: 'Amen.', final: true, entry: 1 }]);
     assert.deepEqual(flow.onTurnEnd('   '), []);
   });
+
+  it('flush closes the unfinished paragraph, and the next words start a new one', () => {
+    const flow = new ParagraphFlow(10);
+    assert.deepEqual(flow.onFragment('Hello '), [{ text: 'Hello', final: false, entry: 10 }]);
+    assert.deepEqual(flow.flush(), [{ text: 'Hello', final: true, entry: 10 }]);
+    assert.deepEqual(flow.flush(), []);
+    assert.deepEqual(flow.onTurnEnd('World'), [{ text: 'World', final: true, entry: 11 }]);
+  });
 });

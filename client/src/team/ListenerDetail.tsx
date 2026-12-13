@@ -9,6 +9,7 @@ import { Button, TextField } from '../ui/index.ts';
 import { api, type EventLanguage, type ListenerDetail as Detail, type ListenerInfo, type MessagePreset, type RemoteCommand, type ServiceSnapshot } from './api.ts';
 import { delayOf } from './delay.ts';
 import { DelayChart } from './DelayChart.tsx';
+import { FixDelayButton } from './FixDelay.tsx';
 import { errorText } from './TeamApp.tsx';
 import { t, tCount, secondsText, timeText, dateText, dateTimeText, languageInTeamLang } from './i18n.ts';
 
@@ -150,6 +151,7 @@ export function ListenerDetail({ listener, service, languages }: ListenerDetailP
             <dd class="tm-figure__note">{t('delay.deliveryNote')}</dd>
           </div>
         </dl>
+        <FixDelayButton deviceCode={code} connId={listener.connId} {...(listener.language !== null ? { language: listener.language } : {})} eligible={delay.level === 'warn' || delay.level === 'bad'} />
         <p class="tm-muted tm-small">{t('delay.headphones')}</p>
         <h4 class="tm-detail__heading">{t('delay.overService')}</h4>
         <DelayChart series={detail?.series ?? []} />

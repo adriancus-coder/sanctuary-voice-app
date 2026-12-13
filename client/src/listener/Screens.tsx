@@ -128,6 +128,31 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
   );
 }
 
+/**
+ * A browser, the church asks for headphones, and the person pressed play: the
+ * sound starts only after "Am căștile puse". (The browser cannot see the
+ * headphones, so this is the person's word, not a measurement.)
+ */
+function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }): JSX.Element | null {
+  if (!S.askingHeadphones.value) return null;
+  return (
+    <div class="lv-teammsg lv-hpconfirm" role="alertdialog" aria-labelledby="lv-hp-title" aria-describedby="lv-hp-text">
+      <p class="lv-teammsg__label" id="lv-hp-title">
+        <Icon name="headphones" size={18} /> {t('headphones.confirmTitle')}
+      </p>
+      <p class="lv-teammsg__text" id="lv-hp-text">
+        {t('headphones.confirmBody')}
+      </p>
+      <Button variant="primary" size="lg" block onClick={onConfirm}>
+        {t('headphones.confirm')}
+      </Button>
+      <Button variant="ghost" block onClick={onCancel}>
+        {t('problem.cancel')}
+      </Button>
+    </div>
+  );
+}
+
 function languageName(): string {
   const code = S.language.value;
   const found = S.church.value?.languages.find((l) => l.code === code);
@@ -143,6 +168,18 @@ export interface ListenProps {
   readonly onTextSize: (step: number) => void;
   readonly onProblem: () => void;
   readonly onDismissMessage: () => void;
+  readonly onConfirmHeadphones: () => void;
+  readonly onCancelHeadphones: () => void;
+}
+
+/** While the audio room is down and being rejoined, say so: otherwise the person only notices silence. */
+function AudioBreak(): JSX.Element | null {
+  if (S.audioLink.value === 'connected') return null;
+  return (
+    <p class="lv-audiobreak" role="status">
+      {t('audio.reconnecting')}
+    </p>
+  );
 }
 
 export function Listen(props: ListenProps): JSX.Element {
@@ -165,6 +202,8 @@ export function Listen(props: ListenProps): JSX.Element {
           </span>
         ) : null}
       </header>
+
+      <AudioBreak />
 
       <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
         {languageName()}
@@ -204,6 +243,7 @@ export function Listen(props: ListenProps): JSX.Element {
       </div>
 
       <TeamMessage onDismiss={props.onDismissMessage} />
+      <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
   );
@@ -286,6 +326,8 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
         ) : null}
       </header>
 
+      <AudioBreak />
+
       <div class="lv-readtools">
         <Button
           variant="ghost"
@@ -358,6 +400,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
       </footer>
 
       <TeamMessage onDismiss={props.onDismissMessage} />
+      <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
   );

@@ -409,8 +409,14 @@ default.
   unless wired or Bluetooth headphones are connected; "Conectează căștile ca să
   asculți" is shown instead; audio stops at once when they are disconnected and
   resumes by itself when they are back; the state is reported to the operator.
-- **Browser and PWA**: nothing about headphones. The web / PWA bullet of the
-  addition is withdrawn in full, and with it "căști neconfirmate".
+- **Browser and PWA** (changed 2026-12-13 at Adrian's request, after a
+  listener could start the sound in a browser with the setting on): with the
+  church setting on, the first play shows "Pune-ți căștile" with one button
+  "Am căștile puse" (and Anulează); no sound, test tone included, before it is
+  pressed. Kept for the tab (sessionStorage), asked again on a new visit. It is
+  the person's word, not a measurement: still no output-device detection, no
+  microphone permission, no volume ramp, no headphone state reported to the
+  team, no "căști neconfirmate".
 - **Operator panel**: "fără căști" only for listeners using the installed app;
   browser listeners carry no headphone state.
 - **Line-out** pages are exempt.

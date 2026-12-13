@@ -18,6 +18,7 @@ import type { Logger } from '../logger.ts';
 import { LiveService, NO_SONG_PAUSE, type ConsumerKind, type ServiceSnapshot, type SongPauseView } from './service.ts';
 import type { MediaTransport } from './transport.ts';
 import { createLiveKitTransport } from './transport-livekit.ts';
+import { wallClockScheduler } from './pump-clock.ts';
 import { requireLiveKit } from './livekit.ts';
 import { AppError } from '../errors.ts';
 import { RealtimeHub } from './realtime.ts';
@@ -31,15 +32,8 @@ export interface PumpScheduler {
   start(fn: () => void, ms: number): () => void;
 }
 
-const intervalScheduler: PumpScheduler = {
-  start(fn, ms) {
-    const timer = setInterval(fn, ms);
-    timer.unref();
-    return () => {
-      clearInterval(timer);
-    };
-  },
-};
+// A bare setInterval runs slower than real time; see pump-clock.ts.
+const intervalScheduler: PumpScheduler = wallClockScheduler();
 
 export type EngineFactory = (churchId: string) => Engine;
 export type TransportFactory = (churchId: string) => MediaTransport;
@@ -224,6 +218,18 @@ export class LiveServiceRegistry {
 
   removeConsumer(churchId: string, language: string, consumerId: string): void {
     this.#entries.get(churchId)?.service.removeConsumer(language, consumerId);
+  }
+
+  /** The team's "fix the delay": see `LiveService.jumpToLive`. Null when the service or language is not running. */
+  jumpToLive(churchId: string, language: string): number | null {
+    return this.#entries.get(churchId)?.service.jumpToLive(language) ?? null;
+  }
+
+  /** The team's "fix the delay": see `LiveService.restartLanguage`. */
+  async restartLanguage(churchId: string, language: string): Promise<boolean> {
+    const entry = this.#entries.get(churchId);
+    if (!entry) return false;
+    return entry.service.restartLanguage(language);
   }
 
   async stopAll(): Promise<void> {
