@@ -4,7 +4,7 @@
  * state and listener count, and the alerts an operator must not miss (see
  * status-alerts.ts). Each alert links to the card where it is dealt with.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EventLanguage, ListenerInfo, ServiceSnapshot } from './api.ts';
 import { hasProblem } from './ListenerDetail.tsx';
@@ -58,20 +58,55 @@ export interface StatusBarProps {
   readonly listeners: readonly ListenerInfo[];
   readonly mic: OperatorMic;
   readonly linkLost: boolean;
-  /** "42 de minute", as the page heading says it. */
+  /** "42 de minute", as the heading says it. */
   readonly duration: string;
+  readonly churchName: string;
+  /** "Oprește traducerea" and its confirmation. */
+  readonly actions: ComponentChildren;
 }
 
-export function StatusBar({ service, languages, listeners, mic, linkLost, duration }: StatusBarProps): JSX.Element {
+/**
+ * The live screen's header and status bar in one: what is happening (running
+ * for how long, where, for how many), what needs attention, and the one
+ * action that ends it. It stays at the top while the page scrolls.
+ */
+export function StatusBar({ service, languages, listeners, mic, linkLost, duration, churchName, actions }: StatusBarProps): JSX.Element {
   const micSilent = useMicSilent(mic);
   const alerts = statusAlerts({ linkLost, service, troubled: listeners.filter(hasProblem).length, micSending: mic.sending.value, micSilent });
+  // Once the page has scrolled past where the bar starts, it is "stuck" at the top: on a phone it then folds to one line.
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setStuck(entry !== undefined && !entry.isIntersecting);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return (
-    <section class="tm-statusbar" aria-label={t('bar.label')}>
-      <p class="tm-statusbar__state">
-        <span class={linkLost ? 'tm-statusbar__dot is-problem' : 'tm-statusbar__dot'} aria-hidden="true" />
-        <span>{t('bar.live', { duration })}</span>
-        <span class="tm-statusbar__count">{tCount('listeners', listeners.length)}</span>
-      </p>
+    <>
+    <div ref={sentinel} class="tm-statusbar__sentinel" aria-hidden="true" />
+    <header class={stuck ? 'tm-statusbar is-stuck' : 'tm-statusbar'} aria-label={t('bar.label')}>
+      <div class="tm-statusbar__head">
+        <div class="tm-statusbar__what">
+          <h1 class="tm-statusbar__title">
+            <span class={linkLost ? 'tm-statusbar__dot is-problem' : 'tm-statusbar__dot'} aria-hidden="true" />
+            <span class="tm-statusbar__full">{t('state.running', { duration })}</span>
+            <span class="tm-statusbar__short">
+              {t('bar.live', { duration })} · {tCount('listeners', listeners.length)}
+            </span>
+          </h1>
+          <p class="tm-statusbar__sub">
+            <span>{churchName}</span>
+            <span class="tm-statusbar__count">{tCount('listeners', listeners.length)}</span>
+          </p>
+        </div>
+        <div class="tm-statusbar__actions">{actions}</div>
+      </div>
       {/* Polite for the usual alerts; a lost link is announced at once (role="alert"). */}
       <ul class="tm-statusbar__alerts" aria-live="polite">
         {alerts.length === 0 ? (
@@ -90,6 +125,7 @@ export function StatusBar({ service, languages, listeners, mic, linkLost, durati
           ))
         )}
       </ul>
-    </section>
+    </header>
+    </>
   );
 }

@@ -228,53 +228,84 @@ button.tm-link {
   margin: 0;
 }
 
-/* ---- Operator status bar (live): state, listeners and alerts ------------- */
+/* ---- Operator, live: the header and status bar in one --------------------
+   What is happening, what needs attention, and the action that ends it. It
+   stays at the top while the page scrolls, so it is kept to two short rows. */
 .tm-statusbar {
   position: sticky;
   top: 0;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sv-space-2) var(--sv-space-4);
-  padding: var(--sv-space-2) var(--sv-space-3);
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  padding: var(--sv-space-3) var(--sv-space-4);
   border: 1px solid var(--sv-border);
-  border-radius: var(--sv-radius-sm);
+  border-radius: var(--sv-radius);
   background: var(--sv-surface);
   box-shadow: var(--sv-shadow-sm);
 }
-.tm-statusbar__state {
+.tm-statusbar__head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--sv-space-1) var(--sv-space-3);
+  gap: var(--sv-space-2) var(--sv-space-4);
+}
+.tm-statusbar__what {
+  min-width: 0;
+}
+.tm-statusbar__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sv-space-2);
   margin: 0;
+  font-size: var(--sv-text-lg);
   font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+  letter-spacing: var(--sv-tracking-tight);
+  text-wrap: balance;
+}
+.tm-statusbar__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sv-space-3);
+  margin: var(--sv-space-1) 0 0;
+  padding-inline-start: calc(10px + var(--sv-space-2));
+  color: var(--sv-text-muted);
 }
 .tm-statusbar__dot {
+  flex: none;
+  align-self: center;
   width: 10px;
   height: 10px;
   border-radius: var(--sv-radius-round);
   background: var(--sv-ok);
 }
-/* Not colour alone: the lost link also says so in words next to it. */
+/* Not colour alone: the lost link also says so in words below. */
 .tm-statusbar__dot.is-problem {
   background: var(--sv-problem);
 }
 .tm-statusbar__count {
-  color: var(--sv-text-muted);
+  color: var(--sv-text);
   font-weight: var(--sv-weight-medium);
   font-variant-numeric: tabular-nums;
+}
+.tm-statusbar__actions {
+  display: flex;
 }
 .tm-statusbar__alerts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sv-space-2);
   margin: 0;
-  padding: 0;
+  padding: var(--sv-space-3) 0 0;
+  border-top: 1px solid var(--sv-border);
   list-style: none;
 }
 .tm-statusbar__ok {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
   color: var(--sv-ok);
   font-weight: var(--sv-weight-medium);
 }
@@ -300,9 +331,53 @@ a.tm-statusbar__alert:hover {
   color: var(--sv-warning);
   border: 1px solid currentColor;
 }
-/* On a phone the bar stays on screen while scrolling, so it keeps to small type. */
+.tm-statusbar__sentinel {
+  height: 0;
+  margin-bottom: calc(-1 * var(--sv-space-5));
+}
+.tm-statusbar__short {
+  display: none;
+}
+/* On a phone the bar stays on screen while scrolling, so it must stay short:
+   alerts in one row that scrolls sideways, and once the page has scrolled,
+   one line ("În direct · 42 de minute · 4 ascultători") without the church
+   name and the stop button, which wait at the top of the page. */
 @media (max-width: 30rem) {
-  .tm-statusbar__state {
+  .tm-statusbar {
+    padding: var(--sv-space-3);
+  }
+  .tm-statusbar__alerts {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* Each alert keeps under the row's width so the next one shows at the edge. */
+  .tm-statusbar__alerts > li {
+    flex: none;
+    display: flex;
+    max-width: 82%;
+  }
+  .tm-statusbar.is-stuck {
+    gap: var(--sv-space-2);
+  }
+  .tm-statusbar.is-stuck .tm-statusbar__full,
+  .tm-statusbar.is-stuck .tm-statusbar__sub,
+  .tm-statusbar.is-stuck .tm-statusbar__actions {
+    display: none;
+  }
+  .tm-statusbar.is-stuck .tm-statusbar__short {
+    display: inline;
+  }
+  .tm-statusbar.is-stuck .tm-statusbar__title {
+    font-size: var(--sv-text-base);
+  }
+  .tm-statusbar.is-stuck .tm-statusbar__alerts {
+    padding-top: var(--sv-space-2);
+  }
+  .tm-statusbar__title {
+    font-size: var(--sv-text-md);
+  }
+  .tm-statusbar__sub {
     font-size: var(--sv-text-sm);
   }
 }
