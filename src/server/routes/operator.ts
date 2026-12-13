@@ -195,8 +195,9 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
         else failed.push('restart');
       }
       if (fix === 'reconnect' && listener !== null) {
-        ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' });
-        done.push('reconnect');
+        // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
+        if (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' })) done.push('reconnect');
+        else failed.push('reconnect');
       }
     }
     request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done, failed }, 'fix-delay');

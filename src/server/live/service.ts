@@ -211,8 +211,14 @@ export class LiveService {
     try {
       const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, this.#engineListener(session));
       session.engine = engineSession;
+      // A track kept from a failed restart is reused when it fits; otherwise it
+      // is closed before a new one is opened, so no publication is left behind.
+      const keep = session.sink !== null && session.pacerRate === engineSession.outputSampleRate;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
-      session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+      if (!keep) {
+        session.sink?.close();
+        session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+      }
     } finally {
       // Settled either way: a failed start must not look like one still in flight,
       // or "Repară întârzierea" could never start the language again.
@@ -294,12 +300,28 @@ export class LiveService {
       }
       // No track yet (the first start failed before opening one), or a new sample rate: open one.
       if (!session.sink || engineSession.outputSampleRate !== (session.pacerRate ?? engineSession.outputSampleRate)) {
+        let track;
+        try {
+          track = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+        } catch (err) {
+          await engineSession.close().catch(() => undefined);
+          throw err;
+        }
+        // The last consumer may have left while the track was opening.
+        if (this.#sessions.get(session.language) !== session) {
+          track.close();
+          await engineSession.close().catch(() => undefined);
+          return false;
+        }
         session.sink?.close();
-        session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+        session.sink = track;
       }
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
+      // Measured afresh, from speech that starts after the new engine is in place:
+      // an onset the old engine already heard would count the restart itself.
       session.latency = new FirstAudioLatency();
+      session.latency.skipOnsetsUpTo(this.#onsets.onset?.seq ?? 0);
       this.#o.events.onNotice?.({ language: session.language, message: 'translation restarted by the team', level: 'info' });
       return true;
     } catch (err) {
