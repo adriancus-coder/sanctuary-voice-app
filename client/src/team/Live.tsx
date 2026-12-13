@@ -12,6 +12,7 @@ import { MicCard } from './Before.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
+import { MonitorCard } from './MonitorCard.tsx';
 import { delayOf, levelOf } from './delay.ts';
 import { FixDelayButton } from './FixDelay.tsx';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
@@ -643,6 +644,7 @@ export function Live({ account, service, roster, languages, mic, busy, onAddLang
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
           <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
+          <MonitorCard service={service} />
           <SongsCard service={service} />
           <LineOutCard outputs={outputs} />
         </div>
