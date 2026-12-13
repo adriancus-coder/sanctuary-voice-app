@@ -626,6 +626,7 @@ a.tm-statusbar__alert:hover {
 }
 .tm-speakerline .tm-link {
   margin-inline: 0;
+  padding-inline: 0;
 }
 
 /* Live screen: the listener link and QR for late arrivals, compact until asked. */
