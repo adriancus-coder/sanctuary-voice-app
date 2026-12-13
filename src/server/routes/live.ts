@@ -100,6 +100,20 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     return reply.send({ livekit: { url: minted.url, token: minted.token, room: minted.room }, identity: minted.identity });
   });
 
+  /**
+   * The operator's monitor: hear a translation in this browser. Subscribe-only
+   * and hidden; it opens no realtime channel, so it is not a consumer (it never
+   * starts or keeps a paid stream), not a listener (no limit, blocklist, ticket
+   * or room command) and not something the worker reads as a microphone.
+   */
+  app.get('/api/live/monitor-token', async (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const livekit = requireLiveKit(ctx.config.livekit);
+    // Its own identity per tab: the operator's mic identity must stay free, and two tabs must not evict each other.
+    const minted = await mintToken(livekit, { churchId: account.churchId, identity: `monitor-${account.id}-${newDeviceCode()}`, role: 'monitor' });
+    return reply.send({ livekit: { url: minted.url, token: minted.token, room: minted.room }, identity: minted.identity });
+  });
+
   // ── Listener (no account), by church slug ───────────────────────────────
   app.post('/api/churches/:slug/listen', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
     const slug = (request.params as { slug: string }).slug;
