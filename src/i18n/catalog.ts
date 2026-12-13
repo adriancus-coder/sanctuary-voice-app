@@ -8,17 +8,48 @@
  * docs/SPEC.md). ro, nb and ru are the shipped listener locales; the team
  * interface uses ro, en and nb.
  *
+ * Built-in listener locales: ro, nb, ru (below), English (locales/en.ts) and
+ * the 22 languages under locales/, so the listener app reads naturally in the
+ * languages churches most often add. A language outside this list is translated
+ * once per church by the text model when it is added (server/i18n/generate.ts)
+ * and served from the church's interface strings; until then, English.
+ *
  * Keys are flat dotted strings. A `{name}` placeholder is filled at render time.
  * The resolver (resolve.ts) overlays a church's reviewed, generated strings for
  * languages added later; the catalogs here are the built-in source of truth.
  */
-export const LISTENER_LOCALES = ['ro', 'nb', 'en', 'ru'] as const;
+import { en } from './locales/en.ts';
+import { es } from './locales/es.ts';
+import { pt } from './locales/pt.ts';
+import { fr } from './locales/fr.ts';
+import { de } from './locales/de.ts';
+import { it } from './locales/it.ts';
+import { nl } from './locales/nl.ts';
+import { sv } from './locales/sv.ts';
+import { da } from './locales/da.ts';
+import { fi } from './locales/fi.ts';
+import { pl } from './locales/pl.ts';
+import { uk } from './locales/uk.ts';
+import { hu } from './locales/hu.ts';
+import { cs } from './locales/cs.ts';
+import { sk } from './locales/sk.ts';
+import { bg } from './locales/bg.ts';
+import { el } from './locales/el.ts';
+import { tr } from './locales/tr.ts';
+import { ar } from './locales/ar.ts';
+import { fa } from './locales/fa.ts';
+import { zh } from './locales/zh.ts';
+import { ko } from './locales/ko.ts';
+import { ja } from './locales/ja.ts';
+export const BUILT_IN_EXTRA_LOCALES = ['es', 'pt', 'fr', 'de', 'it', 'nl', 'sv', 'da', 'fi', 'pl', 'uk', 'hu', 'cs', 'sk', 'bg', 'el', 'tr', 'ar', 'fa', 'zh', 'ko', 'ja'] as const;
+/** Every language the listener interface ships with (the first four are the original listener locales). */
+export const LISTENER_LOCALES = ['ro', 'nb', 'en', 'ru', ...BUILT_IN_EXTRA_LOCALES] as const;
 export type Locale = string;
 
 export const BASE_LOCALE = 'en';
 
-/** Right-to-left scripts; listener layout must mirror for these when added. */
-const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur']);
+/** Right-to-left scripts; the listener layout mirrors for these (logical CSS properties and `dir` on the root). */
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'ckb', 'yi', 'dv', 'sd', 'ug']);
 export function directionOf(lang: string): 'ltr' | 'rtl' {
   return RTL_LANGUAGES.has(lang.toLowerCase().split('-')[0] ?? '') ? 'rtl' : 'ltr';
 }
@@ -37,70 +68,6 @@ export const LANGUAGE_NATIVE_NAME: Record<string, string> = {
 /** The deliberately multilingual prompt on the choose-language screen (same in every locale). */
 export const CHOOSE_LANGUAGE_PROMPT = 'Velg språk / Choose language / Alege limba / Выберите язык';
 
-const en: Strings = {
-  'live': 'Live',
-  'device.phone': 'Phone {code}',
-  // Choose-language screen (1)
-  'choose.listenToTranslation': 'Listen to the translation',
-  'choose.headsetNote': 'Put your headphones on. The language you choose stays saved on this phone.',
-  // Listen screen (2)
-  'listen.heading.on': 'You are hearing the translation',
-  'listen.heading.off': 'Sound off',
-  'listen.speakingNow': 'The speaker is now speaking {language}',
-  'listen.yourLanguage': 'The speaker is speaking your language',
-  'listen.waitingPlace': 'Your language starts in a moment: the church is translating into many languages right now.',
-  'listen.showText': 'Show the text too',
-  'listen.voiceAtSongs': 'Voice for songs',
-  'voice.label': 'Voice of the translation',
-  'voice.woman': 'Woman',
-  'voice.man': 'Man',
-  'listen.screenStaysOn': 'The screen stays on and dims by itself, so the sound does not stop.',
-  'listen.pause': 'Pause',
-  'listen.play': 'Play',
-  'action.haveProblem': 'I have a problem',
-  // Listen-and-read screen (3)
-  'read.listeningIn': 'You are listening in {language}',
-  'read.hideText': 'Hide the text',
-  'read.smaller': 'Smaller text',
-  'read.larger': 'Larger text',
-  // Song screen (4)
-  'song.label': 'Song',
-  'song.next': 'Next: {section}',
-  'song.voiceReadsVerses': 'The voice reads the verses — once, at the start of the verse',
-  // Waiting screen
-  'waiting.heading': 'Starting soon',
-  'waiting.note': 'The translation has not started yet. This screen will begin by itself.',
-  // Audio needs a tap
-  'audio.tapToHear': 'Tap here to hear',
-  'headphones.connect': 'Connect headphones to listen',
-  'headphones.confirmTitle': 'Put on your headphones',
-  'headphones.confirmBody': 'The translation is for your ears only, so it does not disturb the room.',
-  'headphones.confirm': 'My headphones are on',
-  'headphones.resumes': 'The sound starts by itself when you connect them.',
-  // Problem flow
-  'problem.heading': 'I have a problem',
-  'problem.send': 'Send my phone’s status to the team',
-  'problem.sent': 'Sent. The team can see your phone now.',
-  'problem.cancel': 'Cancel',
-  // Low-bandwidth
-  'lowBandwidth.on': 'Low-bandwidth mode is on',
-  'audio.reconnecting': 'The sound was interrupted, reconnecting…',
-
-  'msg.fromTeam': 'Message from the team',
-  'msg.startAudio': 'Press the button to hear the translation.',
-  'msg.volume': 'Turn up the volume of your phone with the buttons on its side.',
-  'msg.headphones': 'Check that your headphones are connected to this phone.',
-  'msg.ok': 'Got it',
-  'error.noConnection': 'No internet connection. It tries again by itself.',
-  'error.noChurch': 'There is no church at this address. Check the address or scan the code again.',
-  'error.blocked': 'The team has stopped this phone. Please speak to them.',
-  'error.full': 'All places for this service are taken. Please ask the team.',
-  'error.noAudio': 'The sound is not available right now. Please tell the team.',
-  'error.other': 'Something went wrong. It tries again by itself.',
-  'error.retry': 'Try again',
-  'error.noAddress': "Scan the church's QR code, or open the link the church gave you.",
-  'app.android': 'Get the Android app',
-};
 
 const ro: Strings = {
   'live': 'În direct',
@@ -273,4 +240,4 @@ const ru: Strings = {
   'app.android': 'Установить приложение для Android',
 };
 
-export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru };
+export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru, es, pt, fr, de, it, nl, sv, da, fi, pl, uk, hu, cs, sk, bg, el, tr, ar, fa, zh, ko, ja };

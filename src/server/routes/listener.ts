@@ -105,14 +105,24 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
     const lang = (request.params as { lang: string }).lang;
     if (!isValidLanguage(lang)) throw notFound('Unknown language.');
     const query = z.object({ church: z.string().optional() }).parse(request.query);
+    const code = lang.toLowerCase();
     let overrides = {};
+    let pending = false;
     if (query.church !== undefined) {
       const church = ctx.churches.getBySlug(query.church);
-      if (church) overrides = ctx.interfaceStrings.reviewedBundle(church.id, lang.toLowerCase());
+      if (church) {
+        const status = ctx.interfaceGenerator.status(church.id, code);
+        overrides = status === 'built-in' ? ctx.interfaceStrings.reviewedBundle(church.id, code) : ctx.interfaceStrings.bundle(church.id, code);
+        if (status === 'pending') {
+          // English for now; the strings are being translated and the app asks again.
+          pending = true;
+          void ctx.interfaceGenerator.ensure(church.id, code);
+        }
+      }
     }
-    const bundle = resolveBundle(lang.toLowerCase(), overrides);
-    // Bundles are safe to cache briefly; they change only when the owner edits strings.
-    void reply.header('cache-control', 'public, max-age=60');
+    const bundle = { ...resolveBundle(code, overrides), pending };
+    // Bundles are safe to cache briefly; they change only when strings are added or edited.
+    void reply.header('cache-control', pending ? 'no-store' : 'public, max-age=60');
     return reply.send(bundle);
   });
 }

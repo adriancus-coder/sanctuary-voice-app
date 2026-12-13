@@ -1,20 +1,13 @@
 /**
  * The few lines the listener app must be able to say before it has reached the
  * server (which is where every other string comes from): no connection, no
- * such church, try again. They are compiled into the client, in the four
- * listener languages; a test keeps them identical to the catalog's `error.*`
+ * such church, try again. They are compiled into the client, in every
+ * built-in listener language; a test keeps them identical to the catalog's `error.*`
  * strings so the two never drift.
  */
 export type StartupLine = 'noConnection' | 'noChurch' | 'noAddress' | 'other' | 'retry';
 
 export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
-  en: {
-    noConnection: 'No internet connection. It tries again by itself.',
-    noChurch: 'There is no church at this address. Check the address or scan the code again.',
-    noAddress: "Scan the church's QR code, or open the link the church gave you.",
-    other: 'Something went wrong. It tries again by itself.',
-    retry: 'Try again',
-  },
   ro: {
     noConnection: 'Nu există conexiune la internet. Se încearcă din nou, singur.',
     noChurch: 'Nu există nicio biserică la această adresă. Verifică adresa sau scanează din nou codul.',
@@ -29,11 +22,172 @@ export const STARTUP_LINES: Record<string, Record<StartupLine, string>> = {
     other: 'Noe gikk galt. Den prøver igjen av seg selv.',
     retry: 'Prøv igjen',
   },
+  en: {
+    noConnection: 'No internet connection. It tries again by itself.',
+    noChurch: 'There is no church at this address. Check the address or scan the code again.',
+    noAddress: "Scan the church's QR code, or open the link the church gave you.",
+    other: 'Something went wrong. It tries again by itself.',
+    retry: 'Try again',
+  },
   ru: {
     noConnection: 'Нет подключения к интернету. Попытка повторится сама.',
     noChurch: 'По этому адресу нет церкви. Проверьте адрес или отсканируйте код ещё раз.',
     noAddress: 'Отсканируйте QR-код церкви или откройте ссылку, которую дала церковь.',
     other: 'Что-то пошло не так. Попытка повторится сама.',
     retry: 'Повторить',
+  },
+  es: {
+    noConnection: 'No hay conexión a internet. Lo vuelve a intentar solo.',
+    noChurch: 'No hay ninguna iglesia en esta dirección. Revisa la dirección o vuelve a escanear el código.',
+    noAddress: 'Escanea el código QR de la iglesia o abre el enlace que te dio la iglesia.',
+    other: 'Algo ha fallado. Lo vuelve a intentar solo.',
+    retry: 'Intentar de nuevo',
+  },
+  pt: {
+    noConnection: 'Sem conexão com a internet. Tenta de novo sozinho.',
+    noChurch: 'Não há nenhuma igreja neste endereço. Verifique o endereço ou escaneie o código de novo.',
+    noAddress: 'Escaneie o código QR da igreja ou abra o link que a igreja lhe deu.',
+    other: 'Algo deu errado. Tenta de novo sozinho.',
+    retry: 'Tentar de novo',
+  },
+  fr: {
+    noConnection: 'Pas de connexion internet. Nouvel essai automatique.',
+    noChurch: 'Il n’y a aucune église à cette adresse. Vérifiez l’adresse ou scannez à nouveau le code.',
+    noAddress: 'Scannez le code QR de l’église, ou ouvrez le lien que l’église vous a donné.',
+    other: 'Un problème est survenu. Nouvel essai automatique.',
+    retry: 'Réessayer',
+  },
+  de: {
+    noConnection: 'Keine Internetverbindung. Es versucht es von selbst noch einmal.',
+    noChurch: 'Unter dieser Adresse gibt es keine Gemeinde. Prüf die Adresse oder scanne den Code noch einmal.',
+    noAddress: 'Scanne den QR-Code der Gemeinde oder öffne den Link, den dir die Gemeinde gegeben hat.',
+    other: 'Etwas ist schiefgelaufen. Es versucht es von selbst noch einmal.',
+    retry: 'Noch einmal versuchen',
+  },
+  it: {
+    noConnection: 'Nessuna connessione a internet. Riprova da solo.',
+    noChurch: 'A questo indirizzo non c’è nessuna chiesa. Controlla l’indirizzo o scansiona di nuovo il codice.',
+    noAddress: 'Scansiona il codice QR della chiesa oppure apri il link che ti ha dato la chiesa.',
+    other: 'Qualcosa è andato storto. Riprova da solo.',
+    retry: 'Riprova',
+  },
+  nl: {
+    noConnection: 'Geen internetverbinding. Het probeert het vanzelf opnieuw.',
+    noChurch: 'Op dit adres is geen kerk. Controleer het adres of scan de code opnieuw.',
+    noAddress: 'Scan de QR-code van de kerk, of open de link die je van de kerk kreeg.',
+    other: 'Er ging iets mis. Het probeert het vanzelf opnieuw.',
+    retry: 'Opnieuw proberen',
+  },
+  sv: {
+    noConnection: 'Ingen internetanslutning. Den försöker igen av sig själv.',
+    noChurch: 'Det finns ingen kyrka på den här adressen. Kontrollera adressen eller skanna koden igen.',
+    noAddress: 'Skanna kyrkans QR-kod, eller öppna länken du fick av kyrkan.',
+    other: 'Något gick fel. Den försöker igen av sig själv.',
+    retry: 'Försök igen',
+  },
+  da: {
+    noConnection: 'Ingen internetforbindelse. Den prøver igen af sig selv.',
+    noChurch: 'Der er ingen kirke på denne adresse. Tjek adressen, eller scan koden igen.',
+    noAddress: 'Scan kirkens QR-kode, eller åbn det link, du fik af kirken.',
+    other: 'Noget gik galt. Den prøver igen af sig selv.',
+    retry: 'Prøv igen',
+  },
+  fi: {
+    noConnection: 'Ei internetyhteyttä. Yritetään uudelleen automaattisesti.',
+    noChurch: 'Tässä osoitteessa ei ole seurakuntaa. Tarkista osoite tai skannaa koodi uudelleen.',
+    noAddress: 'Skannaa seurakunnan QR-koodi tai avaa linkki, jonka sait seurakunnalta.',
+    other: 'Jokin meni vikaan. Yritetään uudelleen automaattisesti.',
+    retry: 'Yritä uudelleen',
+  },
+  pl: {
+    noConnection: 'Brak połączenia z internetem. Ponowna próba nastąpi sama.',
+    noChurch: 'Pod tym adresem nie ma żadnego kościoła. Sprawdź adres lub zeskanuj kod ponownie.',
+    noAddress: 'Zeskanuj kod QR kościoła albo otwórz link, który dostałeś od kościoła.',
+    other: 'Coś poszło nie tak. Ponowna próba nastąpi sama.',
+    retry: 'Spróbuj ponownie',
+  },
+  uk: {
+    noConnection: 'Немає підключення до інтернету. Спроба повториться сама.',
+    noChurch: 'За цією адресою немає церкви. Перевірте адресу або відскануйте код ще раз.',
+    noAddress: 'Відскануйте QR-код церкви або відкрийте посилання, яке дала церква.',
+    other: 'Щось пішло не так. Спроба повториться сама.',
+    retry: 'Спробувати ще раз',
+  },
+  hu: {
+    noConnection: 'Nincs internetkapcsolat. Magától újra próbálkozik.',
+    noChurch: 'Ezen a címen nincs gyülekezet. Ellenőrizd a címet, vagy olvasd be újra a kódot.',
+    noAddress: 'Olvasd be a gyülekezet QR-kódját, vagy nyisd meg a gyülekezettől kapott linket.',
+    other: 'Valami hiba történt. Magától újra próbálkozik.',
+    retry: 'Újra',
+  },
+  cs: {
+    noConnection: 'Žádné připojení k internetu. Zkusí to znovu samo.',
+    noChurch: 'Na této adrese není žádná církev. Zkontrolujte adresu nebo kód naskenujte znovu.',
+    noAddress: 'Naskenujte QR kód církve, nebo otevřete odkaz, který vám církev dala.',
+    other: 'Něco se pokazilo. Zkusí to znovu samo.',
+    retry: 'Zkusit znovu',
+  },
+  sk: {
+    noConnection: 'Žiadne pripojenie na internet. Skúsi to znova samo.',
+    noChurch: 'Na tejto adrese nie je žiadna cirkev. Skontrolujte adresu alebo kód naskenujte znova.',
+    noAddress: 'Naskenujte QR kód cirkvi alebo otvorte odkaz, ktorý vám cirkev dala.',
+    other: 'Niečo sa pokazilo. Skúsi to znova samo.',
+    retry: 'Skúsiť znova',
+  },
+  bg: {
+    noConnection: 'Няма връзка с интернет. Опитва отново само.',
+    noChurch: 'На този адрес няма църква. Провери адреса или сканирай кода отново.',
+    noAddress: 'Сканирай QR кода на църквата или отвори връзката, която ти даде църквата.',
+    other: 'Нещо се обърка. Опитва отново само.',
+    retry: 'Опитай отново',
+  },
+  el: {
+    noConnection: 'Δεν υπάρχει σύνδεση στο διαδίκτυο. Ξαναδοκιμάζει μόνο του.',
+    noChurch: 'Δεν υπάρχει εκκλησία σε αυτή τη διεύθυνση. Έλεγξε τη διεύθυνση ή σάρωσε ξανά τον κωδικό.',
+    noAddress: 'Σάρωσε τον κωδικό QR της εκκλησίας ή άνοιξε τον σύνδεσμο που σου έδωσε η εκκλησία.',
+    other: 'Κάτι πήγε στραβά. Ξαναδοκιμάζει μόνο του.',
+    retry: 'Δοκίμασε ξανά',
+  },
+  tr: {
+    noConnection: 'İnternet bağlantısı yok. Kendiliğinden yeniden dener.',
+    noChurch: 'Bu adreste bir kilise yok. Adresi kontrol et ya da kodu yeniden tara.',
+    noAddress: 'Kilisenin QR kodunu tara ya da kilisenin verdiği bağlantıyı aç.',
+    other: 'Bir şeyler ters gitti. Kendiliğinden yeniden dener.',
+    retry: 'Yeniden dene',
+  },
+  ar: {
+    noConnection: 'لا يوجد اتصال بالإنترنت. تتم المحاولة مرة أخرى تلقائيًا.',
+    noChurch: 'لا توجد كنيسة على هذا العنوان. تحقق من العنوان أو امسح الرمز مرة أخرى.',
+    noAddress: 'امسح رمز QR الخاص بالكنيسة، أو افتح الرابط الذي أعطتك إياه الكنيسة.',
+    other: 'حدث خطأ ما. تتم المحاولة مرة أخرى تلقائيًا.',
+    retry: 'حاول مرة أخرى',
+  },
+  fa: {
+    noConnection: 'اتصال اینترنت نیست. خودش دوباره تلاش می‌کند.',
+    noChurch: 'در این نشانی کلیسایی نیست. نشانی را بررسی کن یا کد را دوباره اسکن کن.',
+    noAddress: 'کد QR کلیسا را اسکن کن یا پیوندی را که کلیسا به تو داده باز کن.',
+    other: 'مشکلی پیش آمد. خودش دوباره تلاش می‌کند.',
+    retry: 'دوباره تلاش کن',
+  },
+  zh: {
+    noConnection: '没有网络连接。会自动重试。',
+    noChurch: '这个地址没有教会。请检查地址或重新扫描二维码。',
+    noAddress: '请扫描教会的二维码，或打开教会给你的链接。',
+    other: '出了点问题。会自动重试。',
+    retry: '重试',
+  },
+  ko: {
+    noConnection: '인터넷 연결이 없습니다. 자동으로 다시 시도합니다.',
+    noChurch: '이 주소에는 교회가 없습니다. 주소를 확인하거나 코드를 다시 스캔하세요.',
+    noAddress: '교회의 QR 코드를 스캔하거나 교회에서 받은 링크를 여세요.',
+    other: '문제가 생겼습니다. 자동으로 다시 시도합니다.',
+    retry: '다시 시도',
+  },
+  ja: {
+    noConnection: 'インターネットに接続していません。自動的にもう一度試します。',
+    noChurch: 'このアドレスに教会はありません。アドレスを確認するか、もう一度コードを読み取ってください。',
+    noAddress: '教会のQRコードを読み取るか、教会からもらったリンクを開いてください。',
+    other: '問題が発生しました。自動的にもう一度試します。',
+    retry: 'もう一度試す',
   },
 };

@@ -31,9 +31,22 @@ export interface TranslateRequest {
   readonly glossary?: readonly GlossaryHint[];
 }
 
+/** A set of interface strings to translate into one language, keyed as the app keys them. */
+export interface StringsRequest {
+  readonly strings: Readonly<Record<string, string>>;
+  readonly target: string;
+  readonly glossary?: readonly GlossaryHint[];
+}
+
 export interface TextTranslator {
   /** Returns the text in each target language, keyed by the codes that were asked for. */
   translate(request: TranslateRequest): Promise<Record<string, string>>;
+  /**
+   * Translates a whole set of interface strings into one language in a single
+   * request, keyed as given. Optional: without it, each string is sent through
+   * `translate` on its own.
+   */
+  translateStrings?(request: StringsRequest): Promise<Record<string, string>>;
 }
 
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
@@ -57,6 +70,16 @@ export function systemInstruction(request: TranslateRequest): string {
 export function buildPrompt(request: TranslateRequest): string {
   const source = request.source !== undefined ? `Source language: ${request.source}\n` : '';
   return `${source}Target languages: ${request.targets.join(', ')}\nText:\n${request.text}`;
+}
+
+/** The instruction for an interface string set. Exported for the test. */
+export function stringsInstruction(request: StringsRequest): string {
+  return `${INSTRUCTIONS.interface} The input is a JSON object of English strings; translate every value into the language with code "${request.target}" and keep every key exactly as given. Where a string contains " — ", keep that separator. A placeholder such as {language} stands for a language name that is filled in later, so word the sentence so that a plain language name fits there.${textGlossaryBlock(request.glossary)} Reply only with the JSON object.`;
+}
+
+/** Reads a translated string set, keeping only the asked-for keys that came back as non-empty text. */
+export function parseStrings(raw: string, keys: readonly string[]): Record<string, string> {
+  return parseTranslations(raw, keys);
 }
 
 /** Reads the model's JSON reply, keeping only the asked-for languages that came back as non-empty text. */
@@ -104,6 +127,24 @@ export class GeminiTextTranslator implements TextTranslator {
     if (missing.length > 0) throw new Error(`The translator left out: ${missing.join(', ')}.`);
     return out;
   }
+
+  async translateStrings(request: StringsRequest): Promise<Record<string, string>> {
+    const keys = Object.keys(request.strings);
+    if (keys.length === 0) return {};
+    const properties: Record<string, { type: 'string' }> = {};
+    for (const key of keys) properties[key] = { type: 'string' };
+    const interaction = await this.#ai.interactions.create({
+      model: this.#model,
+      system_instruction: stringsInstruction(request),
+      input: JSON.stringify(request.strings, null, 1),
+      response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: keys } },
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+    });
+    const text = interaction.output_text;
+    if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
+    return parseStrings(text, keys);
+  }
 }
 
 /** A deterministic stand-in for tests: "[nb] text". Records what it was asked. */
@@ -115,6 +156,15 @@ export class MockTextTranslator implements TextTranslator {
     if (this.fail) return Promise.reject(new Error('mock translator failure'));
     const out: Record<string, string> = {};
     for (const target of request.targets) out[target] = `[${target}] ${request.text}`;
+    return Promise.resolve(out);
+  }
+
+  readonly stringCalls: StringsRequest[] = [];
+  translateStrings(request: StringsRequest): Promise<Record<string, string>> {
+    this.stringCalls.push(request);
+    if (this.fail) return Promise.reject(new Error('mock translator failure'));
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(request.strings)) out[key] = `[${request.target}] ${value}`;
     return Promise.resolve(out);
   }
 }

@@ -1,8 +1,9 @@
 /**
  * A church's generated / owner-edited interface strings, for languages added
- * beyond the built-in ro/nb/en/ru catalogs. Only reviewed strings are served to
- * listeners (the resolver overlays them on English); unreviewed machine drafts
- * wait in the same table for the owner to confirm in settings.
+ * beyond the built-in catalogs. For a built-in language only reviewed (owner
+ * edited) strings are served; for any other language the generated drafts are
+ * served too (see i18n/generate.ts), since listeners need them at once and
+ * nobody may be around to review them mid-service.
  */
 import type { DB } from '../db/db.ts';
 import { nowIso } from '../ids.ts';
@@ -30,6 +31,16 @@ export class InterfaceStringStore {
   reviewedBundle(churchId: string, lang: string): Strings {
     const rows = this.#db
       .prepare('SELECT key, value FROM interface_string WHERE church_id = ? AND lang = ? AND reviewed = 1')
+      .all(churchId, lang) as Pick<Row, 'key' | 'value'>[];
+    const out: Strings = {};
+    for (const r of rows) out[r.key] = r.value;
+    return out;
+  }
+
+  /** Every string for a language, generated drafts included, as a flat map. */
+  bundle(churchId: string, lang: string): Strings {
+    const rows = this.#db
+      .prepare('SELECT key, value FROM interface_string WHERE church_id = ? AND lang = ?')
       .all(churchId, lang) as Pick<Row, 'key' | 'value'>[];
     const out: Strings = {};
     for (const r of rows) out[r.key] = r.value;

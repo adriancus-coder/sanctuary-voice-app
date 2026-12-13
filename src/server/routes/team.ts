@@ -37,6 +37,8 @@ function languagesChanged(ctx: AppContext, churchId: string): void {
   void ctx.signalService.prepare(churchId).catch(() => undefined);
   // A connected worship app learns the new language list.
   ctx.bridge.refresh(churchId);
+  // A language the listener app does not ship gets its interface translated once.
+  ctx.interfaceGenerator.ensureAll(churchId);
   // Open phones and team pages update their language lists without a reload.
   ctx.hub.toChurch(churchId, { t: 'languages', languages: listenerLanguages(ctx, churchId) });
 }

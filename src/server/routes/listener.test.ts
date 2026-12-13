@@ -128,7 +128,7 @@ describe('i18n bundles', () => {
 
   it('falls back to English for an unknown language, never Romanian', async () => {
     const t = await freshApp();
-    const res = await t.app.inject({ method: 'GET', url: '/api/i18n/de' });
+    const res = await t.app.inject({ method: 'GET', url: '/api/i18n/sw' });
     const body = res.json<{ strings: Record<string, string> }>();
     assert.equal(body.strings['action.haveProblem'], 'I have a problem');
     await t.app.close();

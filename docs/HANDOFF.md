@@ -89,7 +89,33 @@ that is already open: a modified client that ignores the reload stays
 connected (and keeps its LiveKit audio grant) until it disconnects. Fix: on
 block, close the device's open sockets in the hub.
 
-## 5. Not verified
+## 5. Listener app language (added after the handoff)
+
+The whole listener app follows the language the person picked, and switches
+when they pick another.
+
+- **Built in (26):** ro, nb, en, ru plus es, pt, fr, de, it, nl, sv, da, fi,
+  pl, uk, hu, cs, sk, bg, el, tr, ar, fa, zh (Simplified), ko, ja, in
+  `src/i18n/locales/`. Regional codes use their base (`pt-br` → pt);
+  `zh-tw`/`zh-hant` do not (other script). The parity test fails a catalog
+  that misses a key, a placeholder or the " — " split, or that still shows a
+  whole English sentence.
+- **Any other language** the church offers: translated once per church by the
+  text model (`server/i18n/generate.ts`, glossary applied) when the team adds
+  it, or at the first listener request; kept in `interface_string` as
+  unreviewed drafts and served to listeners. A string that loses its
+  placeholder stays English. Until it is ready `/api/i18n/:lang` answers
+  English with `pending: true` and the app asks again (2 s … 30 s) and swaps
+  whole. Only the church's own languages are ever generated. After a failure
+  the next try waits a minute.
+- **Never blank:** English is compiled into the client; a failed or slow
+  request keeps the current language on screen.
+- **Right-to-left:** ar, fa (built in) and he, ur, ps, ckb, yi, dv, sd, ug
+  set `dir="rtl"`; the listener CSS uses logical properties.
+- Not verified: the model-generated strings (no Gemini key here); the 22 new
+  catalogs were written without a native speaker's review.
+
+## 6. Not verified
 
 - Nothing above has run against real Gemini Live or LiveKit Cloud; there are
   no credentials in the development environment. All of it is covered only by
