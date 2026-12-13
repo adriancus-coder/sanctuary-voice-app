@@ -5,7 +5,7 @@
  * reconnects the one phone. The button then says what was done.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button } from '../ui/index.ts';
 import { api, type DelayFix } from './api.ts';
 import { errorText } from './TeamApp.tsx';
@@ -36,13 +36,18 @@ export function FixDelayButton({ language, deviceCode, connId, eligible, variant
 
   // Any button for this phone or language shows a new outcome, including one
   // that mounted after the fix was sent (the phone's row after a reconnect).
-  useEffect(
-    () =>
-      fixOutcomes.subscribe(() => {
-        setTick((n) => n + 1);
-      }),
-    [],
-  );
+  const rendered = useRef(outcome);
+  rendered.current = outcome;
+  useEffect(() => {
+    const rerender = (): void => {
+      setTick((n) => n + 1);
+    };
+    const unsubscribe = fixOutcomes.subscribe(rerender);
+    // An outcome that landed between this render and the subscription would
+    // otherwise be missed: look again now that we are subscribed.
+    if (fixOutcomes.get(key) !== rendered.current) rerender();
+    return unsubscribe;
+  }, [key]);
 
   // Re-render once the outcome expires, so it goes away on its own.
   useEffect(() => {
