@@ -9,7 +9,7 @@ import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
 import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
-import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
+import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, headphonesConfirmedHere, rememberHeadphones, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone } from './audio.ts';
 import { keepScreenOn } from './wake.ts';
@@ -68,7 +68,8 @@ export function ListenerApp(): JSX.Element {
     };
     document.addEventListener('visibilitychange', onVisibility);
     // The installed app only: follow the headphones, and keep the sound off
-    // while there are none. In a browser neither of these ever does anything.
+    // while there are none. In a browser neither of these ever does anything
+    // (there the "Am căștile puse" step in startAudio stands in for them).
     let stopFollowing: () => void = () => undefined;
     let gone = false;
     void watchHeadphones((connected) => {
@@ -159,6 +160,7 @@ export function ListenerApp(): JSX.Element {
       const info = await fetchChurch(s);
       S.church.value = info;
       rememberChurch(s);
+      S.headphonesConfirmed.value = headphonesConfirmedHere(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
       S.showText.value = prefs.text;
@@ -370,8 +372,9 @@ export function ListenerApp(): JSX.Element {
         break;
       }
       case 'test-tone':
-        // A tone from the speaker is still sound in the room: without headphones it is not played.
-        void (S.heldForHeadphones.value ? Promise.resolve(false) : playTestTone()).then((played) => {
+        // A tone from the speaker is still sound in the room: without headphones (or, in a browser, before
+        // the person confirmed them) it is not played.
+        void (S.heldForHeadphones.value || S.headphonesUnconfirmed() ? Promise.resolve(false) : playTestTone()).then((played) => {
           realtime.current?.send({ t: 'tone', played });
         });
         break;
@@ -401,6 +404,11 @@ export function ListenerApp(): JSX.Element {
   }
 
   async function startAudio(a: ListenerAudio): Promise<void> {
+    if (S.headphonesUnconfirmed()) {
+      // A browser cannot see the headphones: nothing plays until the person says they are on.
+      S.askingHeadphones.value = true;
+      return;
+    }
     S.wantSound.value = true;
     const church = S.church.value?.church.name ?? '';
     if (S.heldForHeadphones.value) {
@@ -412,6 +420,19 @@ export function ListenerApp(): JSX.Element {
     // In the Android app: asked on this tap, so the sound goes on with the screen locked.
     void keepSoundAlive(church, t('listen.heading.on'));
     await a.play();
+  }
+
+  /** "Am căștile puse": remembered for this tab, then the sound starts on this same tap. */
+  function confirmHeadphones(): void {
+    S.headphonesConfirmed.value = true;
+    S.askingHeadphones.value = false;
+    rememberHeadphones(slug.current);
+    const a = audio.current;
+    if (a) void startAudio(a);
+  }
+
+  function cancelHeadphones(): void {
+    S.askingHeadphones.value = false;
   }
 
   function changeLanguage(): void {
@@ -522,6 +543,8 @@ export function ListenerApp(): JSX.Element {
       onTextSize={changeTextSize}
       onProblem={reportProblem}
       onDismissMessage={dismissMessage}
+      onConfirmHeadphones={confirmHeadphones}
+      onCancelHeadphones={cancelHeadphones}
     />
   );
 }
