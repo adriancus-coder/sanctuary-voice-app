@@ -17,6 +17,7 @@ import { pruneListenerData } from './live/operator-store.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
+import { registerGlossaryRoutes } from './routes/glossary.ts';
 import { registerLiveRoutes } from './routes/live.ts';
 import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
@@ -90,6 +91,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   registerHealthRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
+  registerGlossaryRoutes(app, ctx);
   registerLiveRoutes(app, ctx);
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);

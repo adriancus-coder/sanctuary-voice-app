@@ -50,7 +50,7 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 | H5 | open | Time-stretch still runs on the main thread; CPU not measured. |
 | H6 | fixed | Operator sees "link lost" when its realtime channel drops (#28). |
 | H7 | partly | Context compression is requested and dropped automatically if the server refuses it (#31). Whether `gemini-4-live-translate` accepts it is unconfirmed; a 2–3 h run has not been done. |
-| H8 | open | No glossary / religious context (Phase 2). |
+| H8 | partly | Church glossary in SQLite, edited on Settings → Glosar, starter set of 50 terms (ro/en/nb/ru); in every text prompt (signals, "Alt mesaj", songs) and sent as the live `systemInstruction` (#38). Google documents Live Translate as taking no instructions, so whether the live path honours it is unconfirmed. |
 | H9 | fixed | Speech translation pauses during songs from the worship app (#25). |
 | H10 | fixed | Per-church speaker languages, usual one first ("Limba vorbitorului" card before Start, owner; default ro, nb). The first mutes its own target from the start; a listed language is followed at once, an unlisted one after 3 s of steady detection. Applies to a running service at once. Gemini has no source-language field, so the engine itself still auto-detects. |
 | H11 | partly | Output turns (audio, text, source text) starting after 15 s of mic under -50 dBFS are dropped and logged (`silence filter: dropped ...`); `LIVE_SILENCE_THRESHOLD_DB`, `LIVE_SILENCE_HOLD_MS` (0 = off); mic level logged every minute. Tested with fakes only; threshold not yet calibrated on a real church mic. Invented output in the first 15 s of a pause, and loud non-speech (organ), still pass. |
@@ -61,7 +61,6 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 ## 3. Still to do
 
 ### Phase 2: audio and translation
-- Church religious glossary in SQLite (Settings screen), used in `systemInstruction` on the live path if the model accepts it, and in the text prompts (signals, songs) (H8).
 - Silence filter (H11) and speaker languages (H10): done; calibrate the threshold from the `microphone level over the last minute` log lines of a real service.
 - Measure CPU of the pump and DSP; move to `worker_threads` if tight (H5).
 - Real low-bandwidth mode (codec/bitrate), now only a flag.

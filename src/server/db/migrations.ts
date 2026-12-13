@@ -355,6 +355,27 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 12,
+    name: 'glossary',
+    up: (db) => {
+      db.exec(`
+        -- The church's glossary: one row per concept (a biblical name, a
+        -- theological or liturgical term, an expression of the church), with its
+        -- agreed form in each language as JSON {"ro": "Duhul Sfânt", "en": …}.
+        -- Fed to every translation prompt so the terms come out the same way.
+        CREATE TABLE glossary_entry (
+          id          TEXT PRIMARY KEY,
+          church_id   TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          forms       TEXT NOT NULL,
+          note        TEXT,
+          created_at  TEXT NOT NULL,
+          updated_at  TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX glossary_entry_church ON glossary_entry(church_id, created_at);
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

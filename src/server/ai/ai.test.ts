@@ -1,12 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrompt, parseTranslations, MockTextTranslator } from './text.ts';
+import { buildPrompt, parseTranslations, systemInstruction, MockTextTranslator } from './text.ts';
 import { pcmToWav, wavDurationMs, MockVoiceSynth } from './voice.ts';
 
 describe('text translator helpers', () => {
   it('builds a prompt that names the targets and, when known, the source', () => {
     assert.equal(buildPrompt({ text: 'Bun venit', targets: ['nb', 'ru'], kind: 'notice' }), 'Target languages: nb, ru\nText:\nBun venit');
     assert.match(buildPrompt({ text: 'x', targets: ['en'], source: 'ro', kind: 'notice' }), /^Source language: ro\n/);
+  });
+
+  it('puts the matched glossary terms into the instruction, and nothing when there are none', () => {
+    const plain = systemInstruction({ text: 'Bun venit', targets: ['nb'], kind: 'notice' });
+    assert.doesNotMatch(plain, /glossary/);
+    const withTerms = systemInstruction({ text: 'Cina Domnului', targets: ['nb'], kind: 'notice', glossary: [{ forms: { ro: 'Cina Domnului', nb: 'nattverden' } }] });
+    assert.match(withTerms, /glossary/);
+    assert.match(withTerms, /- ro: Cina Domnului \| nb: nattverden/);
+    assert.match(withTerms, /Reply only with JSON/);
   });
 
   it('keeps only the asked-for languages that came back as text', () => {

@@ -36,7 +36,7 @@ export class MockEngine implements Engine {
    */
   failOpens: string | null = null;
   holdOpens = false;
-  readonly opens: { readonly target: string; closed: boolean; readonly emit: SessionListener }[] = [];
+  readonly opens: { readonly target: string; readonly instructions: string | undefined; closed: boolean; readonly emit: SessionListener }[] = [];
   #held: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
   /** Lets every held open go ahead. */
@@ -92,7 +92,7 @@ export class MockEngine implements Engine {
   }
 
   async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
-    const record = { target: options.target, closed: false, emit: listener };
+    const record = { target: options.target, instructions: options.instructions, closed: false, emit: listener };
     this.opens.push(record);
     if (this.holdOpens) {
       await new Promise<void>((resolve, reject) => {

@@ -33,6 +33,14 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </header>
       <ListeningSettings account={account} />
+      <Card title={t('settings.glossary')} id="glossary">
+        <p class="tm-muted">{t('settings.glossaryNote')}</p>
+        <div class="tm-gap-top">
+          <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
+            {t('settings.glossaryOpen')}
+          </a>
+        </div>
+      </Card>
       <LineOutLinks account={account} />
       <WorshipSettings account={account} />
       <YourSignIn />
