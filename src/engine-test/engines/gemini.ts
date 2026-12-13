@@ -237,6 +237,15 @@ export class GeminiLiveTranslateEngine implements Engine {
       state.connecting = connect();
       try {
         state.session = await state.connecting;
+        // Closed while reconnecting: drop the new socket instead of adopting it.
+        // (close() can run during the await above; TypeScript cannot see that.)
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (state.ended) {
+          state.closedByUs = true;
+          state.session.close();
+          state.session = null;
+          return;
+        }
         state.reconnects++;
         listener({ type: 'reconnect' });
         listener({ type: 'note', text: `reconnected after ${why} (${state.resumptionHandle ? 'with' : 'without'} resumption handle)` });

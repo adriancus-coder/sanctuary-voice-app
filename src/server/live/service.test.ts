@@ -218,6 +218,22 @@ describe('LiveService fixing the delay', () => {
     await service.stop();
   });
 
+  it('a language whose first start failed can be started by a restart, track included', async () => {
+    const { clock } = make();
+    const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'] });
+    await service.start();
+    engine.failNext = true;
+    await assert.rejects(service.addConsumer('en', 'dev-1', 'listener'));
+    assert.equal(service.snapshot().languages[0]?.active, false);
+    assert.equal(transport.tracks.has('en'), false);
+    assert.equal(await service.restartLanguage('en'), true);
+    assert.equal(service.snapshot().languages[0]?.active, true);
+    assert.equal(transport.tracks.has('en'), true);
+    await service.stop();
+  });
+
   it('after a failed restart the language can be restarted again', async () => {
     const { clock } = make();
     const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });

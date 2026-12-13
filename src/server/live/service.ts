@@ -110,6 +110,8 @@ interface LanguageSession {
   /** A team-asked engine restart is in flight. */
   restarting: boolean;
   pacerRate: number | null;
+  /** Bumped whenever the engine is replaced; events from an older engine are ignored. */
+  generation: number;
   readonly flow: ParagraphFlow;
   markSeq: number;
   msSinceMark: number;
@@ -175,7 +177,7 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
+      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
       this.#sessions.set(language, session);
     }
     session.consumers.add(consumerId);
@@ -197,15 +199,25 @@ export class LiveService {
     this.#emitState();
   }
 
-  async #startSession(session: LanguageSession): Promise<void> {
-    const listener = (event: SessionEvent): void => {
-      this.#onEngineEvent(session, event);
+  /** A listener for one engine session: once the engine is replaced, its late events are dropped. */
+  #engineListener(session: LanguageSession): (event: SessionEvent) => void {
+    const generation = session.generation;
+    return (event) => {
+      if (session.generation === generation) this.#onEngineEvent(session, event);
     };
-    const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, listener);
-    session.engine = engineSession;
-    session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
-    session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
-    session.starting = null;
+  }
+
+  async #startSession(session: LanguageSession): Promise<void> {
+    try {
+      const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, this.#engineListener(session));
+      session.engine = engineSession;
+      session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
+      session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+    } finally {
+      // Settled either way: a failed start must not look like one still in flight,
+      // or "Repară întârzierea" could never start the language again.
+      session.starting = null;
+    }
   }
 
   async #stopSession(session: LanguageSession): Promise<void> {
@@ -261,6 +273,7 @@ export class LiveService {
     const wasLead = this.#leadSession() === session;
     const old = session.engine;
     session.engine = null;
+    session.generation += 1; // the old engine's late events (a reconnect in flight) are ignored from here
     session.pacer?.jumpToLive(); // the old queue is part of the delay being fixed
     session.connected = false;
     // Words the old engine had not closed stay as their own paragraph.
@@ -273,16 +286,15 @@ export class LiveService {
       /* ignore */
     }
     try {
-      const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, (event) => {
-        this.#onEngineEvent(session, event);
-      });
+      const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, this.#engineListener(session));
       // The last consumer may have left while the new session was opening.
       if (this.#sessions.get(session.language) !== session) {
         await engineSession.close().catch(() => undefined);
         return false;
       }
-      if (session.sink && engineSession.outputSampleRate !== (session.pacerRate ?? engineSession.outputSampleRate)) {
-        session.sink.close();
+      // No track yet (the first start failed before opening one), or a new sample rate: open one.
+      if (!session.sink || engineSession.outputSampleRate !== (session.pacerRate ?? engineSession.outputSampleRate)) {
+        session.sink?.close();
         session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
       }
       session.engine = engineSession;
