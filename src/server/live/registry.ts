@@ -24,7 +24,10 @@ import { requireLiveKit } from './livekit.ts';
 import { AppError } from '../errors.ts';
 import { RealtimeHub } from './realtime.ts';
 
-/** Default source languages the speaker may use; the engine auto-detects between them. */
+/**
+ * Source languages the speaker may use when the church has not set its own
+ * (church_settings.speaker_languages, audit H10). The first is the usual one.
+ */
 export const DEFAULT_SOURCE_CANDIDATES = ['ro', 'nb'] as const;
 const DEFAULT_FRAME_MS = 20;
 
@@ -47,6 +50,8 @@ export interface RegistryOptions {
   readonly transportFactory?: TransportFactory;
   readonly scheduler?: PumpScheduler;
   readonly sourceCandidates?: readonly string[];
+  /** The church's own speaker languages; when absent or empty, `sourceCandidates` apply. */
+  readonly speakerLanguagesOf?: (churchId: string) => readonly string[];
   readonly frameMs?: number;
   /** How long a language keeps running after its last consumer left (see LiveService); tests pass 0. */
   readonly lingerMs?: number;
@@ -88,6 +93,7 @@ export class LiveServiceRegistry {
   readonly #transportFactory: TransportFactory;
   readonly #scheduler: PumpScheduler;
   readonly #sourceCandidates: readonly string[];
+  readonly #speakerLanguagesOf: ((churchId: string) => readonly string[]) | undefined;
   readonly #frameMs: number;
   readonly #lingerMs: number | undefined;
   readonly #entries = new Map<string, Entry>();
@@ -105,6 +111,7 @@ export class LiveServiceRegistry {
     this.#transportFactory = options.transportFactory ?? ((churchId) => createLiveKitTransport({ config: requireLiveKit(this.#config.livekit), churchId, log: this.#log }));
     this.#scheduler = options.scheduler ?? intervalScheduler;
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
+    this.#speakerLanguagesOf = options.speakerLanguagesOf;
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
     this.#lingerMs = options.lingerMs;
   }
@@ -120,6 +127,17 @@ export class LiveServiceRegistry {
 
   snapshot(churchId: string): ServiceSnapshot {
     return this.#entries.get(churchId)?.service.snapshot() ?? stoppedSnapshot(churchId, this.#songPauses.get(churchId));
+  }
+
+  /** The languages the church's speaker uses, the usual one first. */
+  speakerLanguages(churchId: string): readonly string[] {
+    const own = this.#speakerLanguagesOf?.(churchId) ?? [];
+    return own.length > 0 ? own : this.#sourceCandidates;
+  }
+
+  /** The church changed its speaker languages: a running service follows at once. */
+  refreshSpeakerLanguages(churchId: string): void {
+    this.#entries.get(churchId)?.service.setSourceLanguages(this.speakerLanguages(churchId));
   }
 
   /** Pauses or resumes the translation of the speech during a song (see `SongPause`). */
@@ -159,7 +177,8 @@ export class LiveServiceRegistry {
       churchId,
       engine,
       transport,
-      sourceCandidates: this.#sourceCandidates,
+      sourceCandidates: this.speakerLanguages(churchId),
+      silence: this.#config.liveSilence,
       frameMs: this.#frameMs,
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
       maxSessions: this.#config.liveMaxSessions,

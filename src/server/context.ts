@@ -101,6 +101,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.transportFactory ? { transportFactory: overrides.transportFactory } : {}),
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
     ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
+    speakerLanguagesOf: (churchId) => churchSettings.get(churchId).speakerLanguages,
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);
