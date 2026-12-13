@@ -14,6 +14,7 @@ import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone } from './audio.ts';
 import { keepScreenOn } from './wake.ts';
 import { bundle as bundleSignal, t } from './i18n.ts';
+import { BundleLoader } from './bundle-loader.ts';
 import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
 import { headphoneReport } from '../../../src/lib/headphones.ts';
 import { streamTrackName } from '../../../src/lib/voices.ts';
@@ -58,6 +59,9 @@ export function ListenerApp(): JSX.Element {
   /** Rejoining the audio room after LiveKit gave up on it (audit C7). */
   const audioRetry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({ timer: null, attempt: 0 });
   const slug = useRef<string>(slugFromPath());
+  /** The interface strings for the language being followed: swapped whole when they arrive, retried when they do not. */
+  const strings = useRef<BundleLoader | null>(null);
+  strings.current ??= new BundleLoader({ fetch: (lang) => fetchBundle(lang, slug.current), apply: applyBundle });
   /** Whether audio data was arriving at the last look (null = unknown). */
   const audioOk = useRef<boolean | null>(null);
 
@@ -124,6 +128,7 @@ export function ListenerApp(): JSX.Element {
       stopScreen();
       stopChooseRefresh();
       stopWatching();
+      strings.current?.stop();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(timer);
       teardown();
@@ -195,7 +200,8 @@ export function ListenerApp(): JSX.Element {
 
       const offered = new Set(info.languages.map((l) => l.code));
       const uiLang = prefs.language ?? (info.interfaceLocales.includes(phoneLanguage()) ? phoneLanguage() : 'en');
-      applyBundle(await fetchBundle(uiLang, s));
+      // Without these strings the screen is in English (compiled in) until they come.
+      await strings.current?.load(uiLang);
 
       if (prefs.language !== null && offered.has(prefs.language)) {
         await choose(prefs.language, prefs);
@@ -242,12 +248,14 @@ export function ListenerApp(): JSX.Element {
   async function choose(code: string, prefs?: DevicePrefs): Promise<void> {
     const s = slug.current;
     S.language.value = code;
-    applyBundle(await fetchBundle(code, s));
+    // The whole app follows the chosen language. The strings load alongside the
+    // audio grant; a failure keeps the current ones on screen and retries alone.
+    const loading = strings.current?.load(code);
     const current = prefs ?? loadPrefs(s);
     const next: DevicePrefs = { ...current, language: code, code: S.deviceCode.value };
     savePrefs(s, next);
     try {
-      const grant = await requestListen(s, code, S.deviceCode.value, S.voice.value);
+      const [grant] = await Promise.all([requestListen(s, code, S.deviceCode.value, S.voice.value), loading]);
       S.deviceCode.value = grant.deviceCode;
       savePrefs(s, { ...next, code: grant.deviceCode });
       S.phase.value = 'live';

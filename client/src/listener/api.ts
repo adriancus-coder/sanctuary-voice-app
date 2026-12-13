@@ -22,6 +22,8 @@ export interface Bundle {
   readonly lang: string;
   readonly dir: 'ltr' | 'rtl';
   readonly strings: Record<string, string>;
+  /** English stands in while the server translates this language's strings; ask again. */
+  readonly pending?: boolean;
 }
 export interface ListenGrant {
   readonly church: { readonly slug: string; readonly name: string };

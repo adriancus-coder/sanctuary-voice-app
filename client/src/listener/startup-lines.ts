@@ -1,8 +1,8 @@
 /**
  * The few lines the listener app must be able to say before it has reached the
  * server (which is where every other string comes from): no connection, no
- * such church, try again. Kept in the app itself, in the four listener
- * languages, chosen by the phone's language with English as the fallback —
+ * such church, try again. Kept in the app itself, in every built-in listener
+ * language, chosen by the phone's language with English as the fallback —
  * never Romanian for someone whose phone is in another language.
  */
 import { STARTUP_LINES, type StartupLine } from '../../../src/i18n/startup-lines.ts';
