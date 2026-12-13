@@ -90,7 +90,7 @@ export function headphoneRule(): HeadphoneRule {
 }
 /** The installed app is keeping the sound off until headphones are connected. */
 export const heldForHeadphones = computed(() => soundHeld(headphoneRule()));
-/** In a browser: the person tapped "Am căștile puse" (kept for this tab). */
+/** In a browser: the person tapped "Am căștile puse" on this page load (a reload asks again). */
 export const headphonesConfirmed = signal(false);
 /** In a browser: the "Pune-ți căștile" step stands open, waiting for the confirmation. */
 export const askingHeadphones = signal(false);

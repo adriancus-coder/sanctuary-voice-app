@@ -413,7 +413,8 @@ default.
   listener could start the sound in a browser with the setting on): with the
   church setting on, the first play shows "Pune-ți căștile" with one button
   "Am căștile puse" (and Anulează); no sound, test tone included, before it is
-  pressed. Kept for the tab (sessionStorage), asked again on a new visit. It is
+  pressed. Kept in memory only: every page load or reload (including one the
+  team sends) asks again; reconnecting the audio without a reload does not. It is
   the person's word, not a measurement: still no output-device detection, no
   microphone permission, no volume ramp, no headphone state reported to the
   team, no "căști neconfirmate".
