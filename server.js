@@ -102,7 +102,12 @@ const TRANSLATION_MONITOR_ENABLED = String(process.env.TRANSLATION_MONITOR_ENABL
 // the admin panel + per-event summary); JSON lines written to LOG_DIR only when
 // TRANSLATION_MONITOR_ENABLED=1. Recording never changes what participants receive.
 const translationMetrics = createMetrics({ logDir: LOG_DIR, enabled: TRANSLATION_MONITOR_ENABLED, logger });
-const PUBLIC_BASE_URL = normalizePublicBaseUrl(process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || 'https://sanctuaryvoice.com');
+// SV-STAGING-RENDER-URL — Render sets RENDER_EXTERNAL_URL (https://<service>.onrender.com)
+// on every web service. A staging service with no PUBLIC_BASE_URL uses it, so CORS,
+// CSP and QR links work there without hand-copying the URL. Production sets
+// PUBLIC_BASE_URL explicitly and is unchanged.
+const RENDER_EXTERNAL_URL = normalizePublicBaseUrl(process.env.RENDER_EXTERNAL_URL || '');
+const PUBLIC_BASE_URL = normalizePublicBaseUrl(process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || RENDER_EXTERNAL_URL || 'https://sanctuaryvoice.com');
 const ADMIN_APP_BASE_URL = normalizePublicBaseUrl(process.env.ADMIN_APP_BASE_URL || process.env.APP_ADMIN_BASE_URL || '');
 const ADMIN_APP_HOSTNAMES = String(process.env.ADMIN_APP_HOSTNAMES || 'app.sanctuaryvoice.com,control.sanctuaryvoice.com,kontrol.sanctuaryvoice.com')
   .split(',')
@@ -503,7 +508,8 @@ function buildAllowedCorsOrigins() {
     'https://kontrol.sanctuaryvoice.com',
     'http://localhost:3000',
     PUBLIC_BASE_URL,
-    ADMIN_APP_BASE_URL
+    ADMIN_APP_BASE_URL,
+    RENDER_EXTERNAL_URL
   ].forEach((origin) => addCorsOrigin(origins, origin));
   return origins;
 }
@@ -560,6 +566,7 @@ function buildHelmetConnectSources() {
     'wss:',
     PUBLIC_BASE_URL,
     ADMIN_APP_BASE_URL,
+    RENDER_EXTERNAL_URL,
     'http://localhost:*',
     'https://localhost:*',
     'ws://localhost:*',
