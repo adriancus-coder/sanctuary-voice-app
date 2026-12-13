@@ -21,6 +21,7 @@ import type { Logger } from '../logger.ts';
 import type { LiveServiceRegistry } from '../live/registry.ts';
 import type { BridgeStore } from './store.ts';
 import type { SongService } from './songs.ts';
+import type { SongPause } from '../live/song-pause.ts';
 
 const sectionSchema = z.object({
   hash: z.string().min(8).max(128),
@@ -60,6 +61,7 @@ type BridgeServer = Server<FromWorship, ToWorship, NoEvents, SocketData>;
 export interface BridgeHubDeps {
   readonly store: BridgeStore;
   readonly songs: SongService;
+  readonly songPause: SongPause;
   readonly live: LiveServiceRegistry;
   readonly log: Logger;
   readonly languagesOf: (churchId: string) => string[];
@@ -188,6 +190,7 @@ export class BridgeHub {
     socket.on('song.current', (payload) => {
       const song = currentSchema.safeParse(payload);
       if (!alive() || !song.success) return;
+      this.#d.songPause.songOn(churchId);
       void this.#d.songs.setCurrent(churchId, song.data).then(() => {
         this.#emitSong(churchId);
       });
@@ -196,6 +199,7 @@ export class BridgeHub {
       if (!alive()) return;
       this.#d.songs.clear(churchId);
       this.#songSent.delete(churchId);
+      this.#d.songPause.songOff(churchId);
     });
 
     socket.on('disconnect', () => {
@@ -209,6 +213,7 @@ export class BridgeHub {
         this.#songSent.delete(churchId);
         // Nothing of the worship app's songs stays once it has left.
         this.#d.songs.forget(churchId);
+        this.#d.songPause.songOff(churchId);
       }
     });
   }

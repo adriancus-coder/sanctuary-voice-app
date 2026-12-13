@@ -15,7 +15,7 @@ import type { Engine } from '../../engine-test/types.ts';
 import { GeminiLiveTranslateEngine } from '../../engine-test/engines/gemini.ts';
 import type { Config } from '../config.ts';
 import type { Logger } from '../logger.ts';
-import { LiveService, type ConsumerKind, type ServiceSnapshot } from './service.ts';
+import { LiveService, NO_SONG_PAUSE, type ConsumerKind, type ServiceSnapshot, type SongPauseView } from './service.ts';
 import type { MediaTransport } from './transport.ts';
 import { createLiveKitTransport } from './transport-livekit.ts';
 import { wallClockScheduler } from './pump-clock.ts';
@@ -63,8 +63,8 @@ interface Entry {
   stopPump: () => void;
 }
 
-function stoppedSnapshot(churchId: string): ServiceSnapshot {
-  return { churchId, running: false, startedAtMs: null, source: null, languages: [] };
+function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PAUSE): ServiceSnapshot {
+  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause };
 }
 
 /**
@@ -89,6 +89,8 @@ export class LiveServiceRegistry {
   readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
   readonly #starting = new Map<string, Promise<void>>();
+  /** Per church: the speech pause during songs, kept across a stop so a Start mid-song starts paused. */
+  readonly #songPauses = new Map<string, SongPauseView>();
 
   constructor(options: RegistryOptions) {
     this.#config = options.config;
@@ -111,7 +113,16 @@ export class LiveServiceRegistry {
   }
 
   snapshot(churchId: string): ServiceSnapshot {
-    return this.#entries.get(churchId)?.service.snapshot() ?? stoppedSnapshot(churchId);
+    return this.#entries.get(churchId)?.service.snapshot() ?? stoppedSnapshot(churchId, this.#songPauses.get(churchId));
+  }
+
+  /** Pauses or resumes the translation of the speech during a song (see `SongPause`). */
+  setSongPause(churchId: string, view: SongPauseView): void {
+    if (view.song || view.paused) this.#songPauses.set(churchId, view);
+    else this.#songPauses.delete(churchId);
+    const entry = this.#entries.get(churchId);
+    if (entry) entry.service.setSongPause(view);
+    else this.#hub.broadcastState(churchId, stoppedSnapshot(churchId, view));
   }
 
   async start(churchId: string): Promise<ServiceSnapshot> {
@@ -165,6 +176,8 @@ export class LiveServiceRegistry {
         },
       },
     });
+    const songPause = this.#songPauses.get(churchId);
+    if (songPause) service.setSongPause(songPause);
     await service.start();
     const stopPump = this.#scheduler.start(() => {
       service.pump();
@@ -183,13 +196,13 @@ export class LiveServiceRegistry {
 
   async stop(churchId: string): Promise<ServiceSnapshot> {
     const entry = this.#entries.get(churchId);
-    if (!entry) return stoppedSnapshot(churchId);
+    if (!entry) return stoppedSnapshot(churchId, this.#songPauses.get(churchId));
     this.#entries.delete(churchId);
     entry.stopPump();
     await entry.service.stop();
     this.#log.info('live service stopped', { churchId });
     for (const tap of this.#taps) tap.onStopped?.(churchId);
-    return stoppedSnapshot(churchId);
+    return stoppedSnapshot(churchId, this.#songPauses.get(churchId));
   }
 
   /**

@@ -521,7 +521,7 @@ export function Live({ account, service, roster, languages, mic }: LiveProps): J
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
           <LanguagesCard service={service} languages={languages} listeners={listeners} />
-          <SongsCard />
+          <SongsCard service={service} />
           <LineOutCard outputs={outputs} />
         </div>
         <ListenersCard account={account} service={service} languages={languages} listeners={listeners} />

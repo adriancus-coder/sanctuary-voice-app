@@ -29,6 +29,22 @@ export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
 /** How often a language's listeners are sent a timing mark while its audio flows. */
 const MARK_EVERY_MS = 2000;
+/**
+ * When the speech is paused, this much silence still goes to the engine, so a
+ * sentence cut off by the pause is closed and translated rather than left hanging.
+ */
+const PAUSE_FLUSH_MS = 1000;
+
+/**
+ * The speech pause during songs, as the operator sees it. `song` is true while a
+ * song is on the worship app's screen (and for the few seconds after it is
+ * cleared); `paused` is true while the microphone is not being translated.
+ */
+export interface SongPauseView {
+  readonly song: boolean;
+  readonly paused: boolean;
+}
+export const NO_SONG_PAUSE: SongPauseView = { song: false, paused: false };
 
 export interface LanguageSnapshot {
   readonly language: string;
@@ -51,6 +67,8 @@ export interface ServiceSnapshot {
   readonly startedAtMs: number | null;
   readonly source: string | null;
   readonly languages: readonly LanguageSnapshot[];
+  /** Whether the speech translation is paused for a song. */
+  readonly songPause: SongPauseView;
 }
 
 export interface LiveServiceEvents {
@@ -131,6 +149,9 @@ export class LiveService {
   /** Each language session numbers its paragraphs in its own range, so a number is never reused within a service. */
   #flowsOpened = 0;
   #startedAtMs: number | null = null;
+  #songPause: SongPauseView = NO_SONG_PAUSE;
+  /** Silence still to send to the engines after a pause began (ms). */
+  #flushLeftMs = 0;
 
   constructor(options: LiveServiceOptions) {
     this.#o = {
@@ -164,9 +185,34 @@ export class LiveService {
     this.#emitState();
   }
 
+  /**
+   * Pauses or resumes the translation of the microphone (during a song). The
+   * engine sessions stay open, so resuming is immediate; while paused no audio
+   * is sent to them, so nothing is translated and nothing is paid for. What was
+   * already translated keeps playing to the end.
+   */
+  setSongPause(view: SongPauseView): void {
+    const was = this.#songPause;
+    this.#songPause = view;
+    if (view.paused && !was.paused) this.#flushLeftMs = PAUSE_FLUSH_MS;
+    if (view.song !== was.song || view.paused !== was.paused) this.#emitState();
+  }
+
+  get paused(): boolean {
+    return this.#songPause.paused;
+  }
+
   #onMicFrame(pcm: Int16Array): void {
+    const frameMs = (pcm.length / 16000) * 1000;
+    if (this.#songPause.paused) {
+      if (this.#flushLeftMs <= 0) return;
+      this.#flushLeftMs -= frameMs;
+      const silence = Buffer.alloc(pcm.length * 2);
+      for (const session of this.#sessions.values()) session.engine?.sendAudio(silence);
+      return;
+    }
     // 16 kHz mono in: note when speech begins, for the translation-delay measurement.
-    this.#onsets.onFrame(levelOf(pcm), (pcm.length / 16000) * 1000, this.#o.now());
+    this.#onsets.onFrame(levelOf(pcm), frameMs, this.#o.now());
     const buf = int16ToBuffer(pcm);
     for (const session of this.#sessions.values()) {
       session.engine?.sendAudio(buf);
@@ -438,7 +484,7 @@ export class LiveService {
       speed: s.pacer?.speed ?? 1,
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
     }));
-    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages };
+    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause };
   }
 
   #emitState(): void {
