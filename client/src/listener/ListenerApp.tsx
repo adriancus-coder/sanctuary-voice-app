@@ -9,7 +9,7 @@ import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
 import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
-import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, headphonesConfirmedHere, rememberHeadphones, type DevicePrefs } from './device.ts';
+import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
 import { ListenerAudio, playTestTone } from './audio.ts';
 import { keepScreenOn } from './wake.ts';
@@ -161,7 +161,6 @@ export function ListenerApp(): JSX.Element {
       const info = await fetchChurch(s);
       S.church.value = info;
       rememberChurch(s);
-      S.headphonesConfirmed.value = headphonesConfirmedHere(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
       S.voice.value = prefs.voice;
@@ -424,11 +423,14 @@ export function ListenerApp(): JSX.Element {
     await a.play();
   }
 
-  /** "Am căștile puse": remembered for this tab, then the sound starts on this same tap. */
+  /**
+   * "Am căștile puse": held in memory only, so any reload of the page (the person's,
+   * or one the team sends) asks again. Reconnecting without a reload does not.
+   * Then the sound starts on this same tap.
+   */
   function confirmHeadphones(): void {
     S.headphonesConfirmed.value = true;
     S.askingHeadphones.value = false;
-    rememberHeadphones(slug.current);
     const a = audio.current;
     if (a) void startAudio(a);
   }
