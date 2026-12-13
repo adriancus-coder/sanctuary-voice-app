@@ -36,7 +36,19 @@ export interface MediaTransport {
 export class MockTransport implements MediaTransport {
   readonly #micHandlers: ((pcm: Int16Array) => void)[] = [];
   readonly tracks = new Map<string, { sampleRate: number; frames: Int16Array[]; closed: boolean }>();
+  /** Every track opened, in order (a language opened twice appears twice). */
+  readonly opened: { readonly language: string; readonly record: { closed: boolean } }[] = [];
+  /** Test controls: the next track opens fail with this message, or wait for `releaseTracks()`. */
+  failTracks: string | null = null;
+  holdTracks = false;
+  #held: (() => void)[] = [];
   #micClosed = false;
+
+  releaseTracks(): void {
+    const held = this.#held;
+    this.#held = [];
+    for (const resolve of held) resolve();
+  }
 
   openMic(): Promise<MicStream> {
     return Promise.resolve({
@@ -47,17 +59,24 @@ export class MockTransport implements MediaTransport {
     });
   }
 
-  openTrack(language: string, sampleRate: number): Promise<TrackSink> {
+  async openTrack(language: string, sampleRate: number): Promise<TrackSink> {
+    if (this.holdTracks) {
+      await new Promise<void>((resolve) => {
+        this.#held.push(resolve);
+      });
+    }
+    if (this.failTracks !== null) throw new Error(this.failTracks);
     const rec = { sampleRate, frames: [] as Int16Array[], closed: false };
     this.tracks.set(language, rec);
-    return Promise.resolve({
+    this.opened.push({ language, record: rec });
+    return {
       language,
       sampleRate,
       writeFrame: (pcm) => rec.frames.push(pcm),
       close: () => {
         rec.closed = true;
       },
-    });
+    };
   }
 
   close(): Promise<void> {
