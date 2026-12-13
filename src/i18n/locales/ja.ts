@@ -58,4 +58,5 @@ export const ja: Strings = {
   'read.toNewText': '新しいテキストへ',
   'app.loading': '読み込み中…',
   'weak.note': '接続が弱くなっています。音声が一時的に途切れることがあります。',
+  'read.area': '礼拝のテキスト',
 };

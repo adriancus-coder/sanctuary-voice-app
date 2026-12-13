@@ -58,4 +58,5 @@ export const ko: Strings = {
   'read.toNewText': '새 텍스트로',
   'app.loading': '불러오는 중…',
   'weak.note': '연결이 약합니다. 소리가 잠시 끊길 수 있습니다.',
+  'read.area': '예배 텍스트',
 };

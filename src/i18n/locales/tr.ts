@@ -58,4 +58,5 @@ export const tr: Strings = {
   'read.toNewText': 'Yeni metne git',
   'app.loading': 'Yükleniyor…',
   'weak.note': 'Zayıf bağlantı. Ses bir an kesilebilir.',
+  'read.area': 'İbadetin metni',
 };

@@ -518,6 +518,8 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
         lang={S.language.value ?? undefined}
         dir={bundle.value?.dir ?? 'ltr'}
         tabIndex={0}
+        role="region"
+        aria-label={t('read.area')}
         onScroll={(e) => {
           if (settling.current) return;
           const el = e.currentTarget;

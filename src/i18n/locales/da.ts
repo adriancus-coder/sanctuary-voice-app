@@ -58,4 +58,5 @@ export const da: Strings = {
   'read.toNewText': 'Til den nye tekst',
   'app.loading': 'Indlæser…',
   'weak.note': 'Svag forbindelse. Lyden kan falde ud et øjeblik.',
+  'read.area': 'Gudstjenestens tekst',
 };

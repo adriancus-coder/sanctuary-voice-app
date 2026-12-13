@@ -58,4 +58,5 @@ export const cs: Strings = {
   'read.toNewText': 'K novému textu',
   'app.loading': 'Načítání…',
   'weak.note': 'Slabé připojení. Zvuk může na chvíli vypadávat.',
+  'read.area': 'Text bohoslužby',
 };

@@ -58,4 +58,5 @@ export const fa: Strings = {
   'read.toNewText': 'به متن جدید',
   'app.loading': 'در حال بارگذاری…',
   'weak.note': 'اتصال ضعیف است. ممکن است صدا لحظه‌ای قطع شود.',
+  'read.area': 'متن جلسهٔ عبادت',
 };

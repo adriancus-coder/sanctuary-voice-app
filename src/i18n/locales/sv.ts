@@ -58,4 +58,5 @@ export const sv: Strings = {
   'read.toNewText': 'Till den nya texten',
   'app.loading': 'Laddar…',
   'weak.note': 'Svag anslutning. Ljudet kan försvinna en kort stund.',
+  'read.area': 'Gudstjänstens text',
 };

@@ -58,4 +58,5 @@ export const de: Strings = {
   'read.toNewText': 'Zum neuen Text',
   'app.loading': 'Wird geladen…',
   'weak.note': 'Schwache Verbindung. Der Ton kann kurz aussetzen.',
+  'read.area': 'Text des Gottesdienstes',
 };

@@ -58,4 +58,5 @@ export const ar: Strings = {
   'read.toNewText': 'إلى النص الجديد',
   'app.loading': 'جارٍ التحميل…',
   'weak.note': 'الاتصال ضعيف. قد ينقطع الصوت للحظة.',
+  'read.area': 'نص الخدمة',
 };

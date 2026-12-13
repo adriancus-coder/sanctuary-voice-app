@@ -58,4 +58,5 @@ export const zh: Strings = {
   'read.toNewText': '回到最新文字',
   'app.loading': '正在加载…',
   'weak.note': '网络连接较弱，声音可能会短暂中断。',
+  'read.area': '礼拜文字',
 };

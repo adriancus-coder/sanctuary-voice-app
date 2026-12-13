@@ -58,4 +58,5 @@ export const hu: Strings = {
   'read.toNewText': 'Az új szöveghez',
   'app.loading': 'Betöltés…',
   'weak.note': 'Gyenge kapcsolat. A hang egy pillanatra kihagyhat.',
+  'read.area': 'Az istentisztelet szövege',
 };

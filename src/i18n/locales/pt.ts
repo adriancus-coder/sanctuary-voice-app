@@ -58,4 +58,5 @@ export const pt: Strings = {
   'read.toNewText': 'Para o texto novo',
   'app.loading': 'Carregando…',
   'weak.note': 'Conexão fraca. O som pode falhar por um momento.',
+  'read.area': 'Texto do culto',
 };

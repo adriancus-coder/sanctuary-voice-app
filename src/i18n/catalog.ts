@@ -127,6 +127,7 @@ const ro: Strings = {
   'read.toNewText': 'La textul nou',
   'app.loading': 'Se încarcă…',
   'weak.note': 'Conexiune slabă. Sunetul se poate întrerupe pentru scurt timp.',
+  'read.area': 'Textul slujbei',
 };
 
 const nb: Strings = {
@@ -187,6 +188,7 @@ const nb: Strings = {
   'read.toNewText': 'Til den nye teksten',
   'app.loading': 'Laster…',
   'weak.note': 'Svak forbindelse. Lyden kan falle ut et øyeblikk.',
+  'read.area': 'Teksten fra gudstjenesten',
 };
 
 const ru: Strings = {
@@ -247,6 +249,7 @@ const ru: Strings = {
   'read.toNewText': 'К новому тексту',
   'app.loading': 'Загрузка…',
   'weak.note': 'Слабое соединение. Звук может ненадолго прерываться.',
+  'read.area': 'Текст богослужения',
 };
 
 export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru, es, pt, fr, de, it, nl, sv, da, fi, pl, uk, hu, cs, sk, bg, el, tr, ar, fa, zh, ko, ja };

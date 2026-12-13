@@ -58,4 +58,5 @@ export const pl: Strings = {
   'read.toNewText': 'Do nowego tekstu',
   'app.loading': 'Ładowanie…',
   'weak.note': 'Słabe połączenie. Dźwięk może na chwilę zanikać.',
+  'read.area': 'Tekst nabożeństwa',
 };

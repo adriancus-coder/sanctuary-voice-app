@@ -58,4 +58,5 @@ export const fi: Strings = {
   'read.toNewText': 'Uuteen tekstiin',
   'app.loading': 'Ladataan…',
   'weak.note': 'Heikko yhteys. Ääni voi katketa hetkeksi.',
+  'read.area': 'Jumalanpalveluksen teksti',
 };

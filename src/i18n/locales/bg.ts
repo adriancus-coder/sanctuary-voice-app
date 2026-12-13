@@ -58,4 +58,5 @@ export const bg: Strings = {
   'read.toNewText': 'Към новия текст',
   'app.loading': 'Зарежда се…',
   'weak.note': 'Слаба връзка. Звукът може за момент да прекъсва.',
+  'read.area': 'Текст на богослужението',
 };

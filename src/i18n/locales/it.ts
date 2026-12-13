@@ -58,4 +58,5 @@ export const it: Strings = {
   'read.toNewText': 'Al testo nuovo',
   'app.loading': 'Caricamento…',
   'weak.note': 'Connessione debole. L’audio può interrompersi per un momento.',
+  'read.area': 'Testo del culto',
 };
