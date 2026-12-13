@@ -243,7 +243,7 @@ describe('worship bridge: the /bridge socket', () => {
     await waitFor(() => en.received.some((m) => m.t === 'song' && m.audioUrl !== null));
     const song = en.received.findLast((m) => m.t === 'song');
     assert.ok(song?.t === 'song');
-    assert.equal(song.title, 'Ce mare ești Tu');
+    assert.equal(song.title, '[en] Ce mare ești Tu');
     assert.equal(song.section, '[en] Strofa 1');
     assert.equal(song.text, `[en] ${verse.text}`);
     assert.equal(song.nextLabel, '[en] Refren');

@@ -42,6 +42,8 @@ interface ChurchSongs {
   readonly sections: Map<string, Section>;
   /** Section labels ("Strofa 2", "Refren") in each language. */
   readonly labels: Map<string, Map<string, string>>;
+  /** Song titles in each language. */
+  readonly titles: Map<string, Map<string, string>>;
   current: CurrentSong | null;
   /** The language songs are sung in, as last told by the worship app. */
   songLang: string | null;
@@ -114,7 +116,7 @@ export class SongService {
   #church(churchId: string): ChurchSongs {
     let c = this.#churches.get(churchId);
     if (!c) {
-      c = { sections: new Map(), labels: new Map(), current: null, songLang: this.#songLangs.get(churchId) ?? null };
+      c = { sections: new Map(), labels: new Map(), titles: new Map(), current: null, songLang: this.#songLangs.get(churchId) ?? null };
       this.#churches.set(churchId, c);
     }
     return c;
@@ -172,25 +174,34 @@ export class SongService {
   }
 
   async #translateLabel(churchId: string, church: ChurchSongs, label: string, songLang: string | null): Promise<void> {
+    await this.#translateShort(churchId, church.labels, 'label', label, songLang);
+  }
+
+  async #translateTitle(churchId: string, church: ChurchSongs, title: string, songLang: string | null): Promise<void> {
+    await this.#translateShort(churchId, church.titles, 'title', title, songLang);
+  }
+
+  /** A section label or a song title: translated once per language and remembered by its text. */
+  async #translateShort(churchId: string, store: Map<string, Map<string, string>>, what: 'label' | 'title', original: string, songLang: string | null): Promise<void> {
     const translator = this.#d.translator;
-    if (!translator || label.trim() === '') return;
-    let known = church.labels.get(label);
+    if (!translator || original.trim() === '') return;
+    let known = store.get(original);
     if (!known) {
       known = new Map();
-      church.labels.set(label, known);
+      store.set(original, known);
     }
-    const labels = known;
-    const missing = this.#targets(churchId, songLang).filter((l) => !labels.has(l));
+    const done = known;
+    const missing = this.#targets(churchId, songLang).filter((l) => !done.has(l));
     if (missing.length === 0) return;
-    await this.#once(`label|${churchId}|${label}|${missing.join(',')}`, async () => {
+    await this.#once(`${what}|${churchId}|${original}|${missing.join(',')}`, async () => {
       try {
-        const out = await translator.translate({ text: label, targets: missing, kind: 'interface', ...(songLang !== null ? { source: songLang } : {}) });
+        const out = await translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}) });
         for (const lang of missing) {
           const text = out[lang];
-          if (typeof text === 'string' && text.trim().length > 0) labels.set(lang, text.trim());
+          if (typeof text === 'string' && text.trim().length > 0) done.set(lang, text.trim());
         }
       } catch (err) {
-        this.#d.log.warn('song label translation failed', { churchId, error: String(err) });
+        this.#d.log.warn(`song ${what} translation failed`, { churchId, error: String(err) });
       }
     });
   }
@@ -249,6 +260,7 @@ export class SongService {
     const labels = [...new Set(fresh.map((s) => s.label))];
     const jobs: (() => Promise<void>)[] = [
       ...labels.map((label) => () => this.#translateLabel(churchId, church, label, songLang)),
+      ...[...seenTitles].map((title) => () => this.#translateTitle(churchId, church, title, songLang)),
       ...fresh.map((section) => async () => {
         await this.#translateSection(churchId, section, songLang);
         if (firstOfSong.has(section.hash)) await Promise.all(this.#heard(churchId, songLang).map((lang) => this.#prepareVoice(churchId, section, lang)));
@@ -271,7 +283,7 @@ export class SongService {
     this.#singsIn(churchId, church, song.lang);
     church.current = song;
     const section = this.#remember(church, song);
-    await Promise.all([this.#translateSection(churchId, section, song.lang), this.#translateLabel(churchId, church, song.label, song.lang), song.nextLabel !== undefined ? this.#translateLabel(churchId, church, song.nextLabel, song.lang) : undefined]);
+    await Promise.all([this.#translateSection(churchId, section, song.lang), this.#translateLabel(churchId, church, song.label, song.lang), this.#translateTitle(churchId, church, song.title, song.lang), song.nextLabel !== undefined ? this.#translateLabel(churchId, church, song.nextLabel, song.lang) : undefined]);
     if (church.current !== song) return; // moved on while translating
     const slug = this.#d.slugOf(churchId);
     const send = (lang: string, withVoice: boolean): void => {
@@ -304,8 +316,8 @@ export class SongService {
     for (const section of church.sections.values()) {
       for (const l of [...section.translations.keys()]) if (sameLanguage(l, lang)) section.translations.delete(l);
     }
-    for (const labels of church.labels.values()) {
-      for (const l of [...labels.keys()]) if (sameLanguage(l, lang)) labels.delete(l);
+    for (const known of [...church.labels.values(), ...church.titles.values()]) {
+      for (const l of [...known.keys()]) if (sameLanguage(l, lang)) known.delete(l);
     }
     for (const [key, voice] of this.#voices) {
       const [owner, , voiceLang] = key.split('|');
@@ -343,7 +355,7 @@ export class SongService {
     return {
       t: 'song',
       hash: section.hash,
-      title: song.title,
+      title: church.titles.get(song.title)?.get(lang) ?? song.title,
       section: church.labels.get(song.label)?.get(lang) ?? song.label,
       text,
       nextLabel: song.nextLabel !== undefined ? (church.labels.get(song.nextLabel)?.get(lang) ?? song.nextLabel) : null,
@@ -386,6 +398,7 @@ export class SongService {
     if (!church) return;
     for (const s of church.sections.values()) s.translations.clear();
     church.labels.clear();
+    church.titles.clear();
     this.#dropVoices(churchId);
     this.clear(churchId);
   }
