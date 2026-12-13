@@ -118,7 +118,7 @@ export const operatorMessage = signal<TeamMessage | null>(null);
 export const problemSent = signal(false);
 
 /** The per-language state for the language this phone is listening to. */
-export function currentLanguageState(): { active: boolean; muted: boolean } | null {
+export function currentLanguageState(): { active: boolean; muted: boolean; capped: boolean } | null {
   const found = streamOf(service.value, language.value, voice.value);
-  return found ? { active: found.active, muted: found.muted } : null;
+  return found ? { active: found.active, muted: found.muted, capped: found.capped === true } : null;
 }

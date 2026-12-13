@@ -32,11 +32,11 @@ export class MockEngine implements Engine {
    * Test controls for the opening of a session. `failOpens` makes the next
    * opens reject with that message; `holdOpens` makes them wait until
    * `releaseOpens()` (or `failHeldOpens()`); `opens` records every session asked
-   * for and whether it was closed.
+   * for, whether it was closed, and `emit` to send it an engine event by hand.
    */
   failOpens: string | null = null;
   holdOpens = false;
-  readonly opens: { readonly target: string; closed: boolean }[] = [];
+  readonly opens: { readonly target: string; closed: boolean; readonly emit: SessionListener }[] = [];
   #held: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
   /** Lets every held open go ahead. */
@@ -92,7 +92,7 @@ export class MockEngine implements Engine {
   }
 
   async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
-    const record = { target: options.target, closed: false };
+    const record = { target: options.target, closed: false, emit: listener };
     this.opens.push(record);
     if (this.holdOpens) {
       await new Promise<void>((resolve, reject) => {

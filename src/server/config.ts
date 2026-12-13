@@ -51,6 +51,8 @@ const schema = z.object({
   EMAIL_FROM: z.string().min(1).default('Sanctuary Voice <no-reply@sanctuaryvoice.com>'),
 
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
+  /** Most translation streams (language, or language + voice) one church may run at once. */
+  LIVE_MAX_SESSIONS: z.coerce.number().int().min(1).max(64).default(16),
 
   /** Where the signed Android APK can be downloaded; shows the download button when set. */
   ANDROID_APK_URL: z.url().optional(),
@@ -88,6 +90,7 @@ export interface Config {
   readonly rpId: string;
   readonly cookieSecret: string;
   readonly logLevel: RawConfig['LOG_LEVEL'];
+  readonly liveMaxSessions: number;
   readonly emailFrom: string;
   readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
   readonly gemini?: { readonly apiKey: string };
@@ -153,6 +156,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rpId: c.RP_ID,
     cookieSecret,
     logLevel: c.LOG_LEVEL,
+    liveMaxSessions: c.LIVE_MAX_SESSIONS,
     emailFrom: c.EMAIL_FROM,
     ...(livekit ? { livekit } : {}),
     ...(gemini ? { gemini } : {}),
