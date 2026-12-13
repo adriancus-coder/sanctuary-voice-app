@@ -71,6 +71,8 @@ export const weakConnection = signal(false);
 export const lowBandwidth = signal(false);
 
 export const playing = signal(false);
+/** The audio room's link: anything but 'connected' shows "the sound was interrupted, reconnecting". */
+export const audioLink = signal<'connected' | 'reconnecting' | 'disconnected'>('connected');
 /** The listener asked to hear audio (tapped play) but it has not started yet → show the big tap button. */
 export const awaitingTap = signal(false);
 
