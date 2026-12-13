@@ -18,7 +18,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    sourcemap: true,
+    // Maps are written for debugging but not referenced from the bundle; the server never serves them.
+    sourcemap: 'hidden',
   },
   server: {
     port: 5173,
