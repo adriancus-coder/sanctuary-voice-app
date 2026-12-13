@@ -206,6 +206,7 @@ export class HelpDesk {
     const message: HelpMessage = { id: newId('help'), from: 'listener', text, language, atMs: this.#now(), translations: {} };
     thread.messages.push(message);
     thread.escalated = true;
+    if (thread.solved === true) thread.solved = null; // writing again: not solved after all
     if (thread.messages.length > KEEP_MESSAGES) thread.messages.splice(0, thread.messages.length - KEEP_MESSAGES);
     this.#touch(churchId, device, thread);
     return message;
@@ -285,6 +286,12 @@ export class HelpDesk {
         };
       }),
     };
+  }
+
+  /** The team marked the phone's problem resolved. */
+  resolve(churchId: string, device: string): void {
+    const thread = this.#thread(churchId, device, false);
+    if (thread) thread.solved = true;
   }
 
   /** The service stopped: its conversations go with it. */

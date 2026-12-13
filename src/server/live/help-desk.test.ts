@@ -96,3 +96,14 @@ describe('HelpDesk', () => {
     assert.equal(desk.summary('c2', 'B'), null);
   });
 });
+
+describe('HelpDesk: resolving', () => {
+  it('the team marks it resolved; writing again opens it again', () => {
+    const desk = new HelpDesk();
+    desk.addListenerMessage('c1', 'A', 'x', 'en');
+    desk.resolve('c1', 'A');
+    assert.equal(desk.summary('c1', 'A')?.solved, true);
+    desk.addListenerMessage('c1', 'A', 'still nothing', 'en');
+    assert.equal(desk.summary('c1', 'A')?.solved, null);
+  });
+});

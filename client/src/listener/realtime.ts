@@ -12,7 +12,7 @@
  * code into the browser build.
  */
 import type { EventLanguage } from './api.ts';
-import type { HelpIssue } from '../../../src/lib/help.ts';
+import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
 export interface LanguageState {
   readonly language: string;
@@ -84,6 +84,18 @@ export interface ListenerInfo {
   readonly health: ListenerHealth;
   readonly delivery: Delivery | null;
   readonly tone: { readonly played: boolean; readonly atMs: number } | null;
+  /** What the phone's guided help found (absent from an older server; null if never opened). */
+  readonly help?: HelpSummary | null;
+}
+
+/** The listener list's view of a phone's help (see the server's help-desk.ts). */
+export interface HelpSummary {
+  readonly issue: HelpIssue | null;
+  readonly tried: readonly HelpStep[];
+  readonly solved: boolean | null;
+  readonly escalated: boolean;
+  readonly messages: number;
+  readonly lastFromListenerAtMs: number | null;
 }
 
 export type ServerMessage =

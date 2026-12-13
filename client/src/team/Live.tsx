@@ -15,7 +15,7 @@ import { LineOutCard } from './LineOutLinks.tsx';
 import { MonitorCard } from './MonitorCard.tsx';
 import { delayOf, levelOf } from './delay.ts';
 import { FixDelayButton } from './FixDelay.tsx';
-import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
+import { ListenerDetail, causeOf, hasProblem, helpNote, helpOpen } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
 import { errorText } from './TeamApp.tsx';
 import { CARD_IDS } from './status-alerts.ts';
@@ -305,6 +305,7 @@ function ListenerRow({
   const problem = hasProblem(listener);
   const delay = delayOf(listener, service);
   const note = statusNote(listener);
+  const help = helpNote(listener);
   const language = languages.find((l) => l.code === listener.language);
   const detailId = `tm-detail-${listener.deviceCode}`;
   return (
@@ -322,6 +323,7 @@ function ListenerRow({
             <span class="tm-state">{t(STATUS_KEY[listener.health.status])}</span>
             {note !== null ? <span class={['tm-state__note', listener.health.weak || listener.health.audioOk === false || listener.health.heldForHeadphones ? 'is-bad' : ''].filter(Boolean).join(' ')}>{note}</span> : null}
             {problem ? <span class="tm-state__cause">{t(`cause.${causeOf(listener)}`)}</span> : null}
+            {help !== null ? <span class={help.bad ? 'tm-state__note tm-state__help is-bad' : 'tm-state__note tm-state__help'}>{help.text}</span> : null}
           </div>
         </td>
         <td data-label={t('col.phone')}>
@@ -615,7 +617,7 @@ function ListenersCard({ account, service, languages, listeners }: { account: Ac
           </thead>
           <tbody>
             {shown.map((l) => {
-              const open = toggled[l.deviceCode] ?? l.problem;
+              const open = toggled[l.deviceCode] ?? (l.problem || helpOpen(l));
               return (
                 <ListenerRow
                   key={l.connId}

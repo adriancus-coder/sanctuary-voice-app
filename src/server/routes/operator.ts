@@ -243,6 +243,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     const { account } = requireAuth(ctx, request);
     const device = parseDevice(request.params);
     ctx.hub.resolveProblem(account.churchId, device);
+    ctx.help.resolve(account.churchId, device);
     ctx.hub.broadcastListeners(account.churchId);
     return reply.send({ ok: true });
   });

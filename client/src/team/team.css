@@ -1615,3 +1615,55 @@ a.sv-btn {
   border-radius: var(--sv-radius-sm);
   margin: var(--sv-space-3) 0 0;
 }
+
+/* The phone's help guide and its conversation with the team, inside an opened listener. */
+.tm-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  padding-bottom: var(--sv-space-3);
+  border-bottom: 1px solid var(--sv-border);
+}
+.tm-help > .tm-detail__heading:first-child {
+  margin-top: 0;
+}
+.tm-help__issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+}
+.tm-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-chat__line {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 85%;
+  padding: var(--sv-space-2) var(--sv-space-3);
+  border-radius: var(--sv-radius);
+  background: var(--sv-surface-2);
+  border: 1px solid var(--sv-border);
+  overflow-wrap: anywhere;
+}
+.tm-chat__line.is-team {
+  align-self: flex-end;
+  border-color: var(--sv-accent);
+}
+.tm-chat__who {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-xs);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-chat__original {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
