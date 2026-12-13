@@ -32,6 +32,7 @@ function harness() {
     transportFactory: () => transport,
     scheduler,
     frameMs: 20,
+    lingerMs: 0,
   });
   return { clock, engine, transport, hub, registry, getPump: () => pump, stops: () => stops };
 }

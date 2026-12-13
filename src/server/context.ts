@@ -72,6 +72,8 @@ export interface ContextOverrides {
   readonly engineFactory?: EngineFactory;
   readonly transportFactory?: TransportFactory;
   readonly pumpScheduler?: PumpScheduler;
+  /** How long a language keeps running after its last consumer left; tests pass 0. */
+  readonly lingerMs?: number;
   /** Text and voice seams; pass null to run without them. */
   readonly translator?: TextTranslator | null;
   readonly voice?: VoiceSynth | null;
@@ -93,6 +95,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.engineFactory ? { engineFactory: overrides.engineFactory } : {}),
     ...(overrides.transportFactory ? { transportFactory: overrides.transportFactory } : {}),
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
+    ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);

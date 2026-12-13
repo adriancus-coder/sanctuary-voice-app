@@ -36,7 +36,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
 }
 
 /** Live-path seams a test can inject: a mock engine, an in-memory transport, a manual pump. */
-export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice'>;
+export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice' | 'lingerMs'>;
 
 /**
  * A fake WebAuthn verifier: it accepts whatever response the client sends and
@@ -75,7 +75,7 @@ export async function freshApp(overrides: Record<string, string> = {}, live: Liv
   const log = createLogger({ level: 'silent' });
   const mailer = new MemoryMailer();
   const webauthn = new FakeWebAuthn();
-  const ctx = createContext({ config, db, log }, { mailer, webauthn, ...live });
+  const ctx = createContext({ config, db, log }, { mailer, webauthn, lingerMs: 0, ...live });
   const app = await buildApp(ctx);
   await app.ready();
   return { app, ctx, mailer, webauthn };
@@ -85,5 +85,5 @@ export function freshContext(overrides: Record<string, string> = {}, live: LiveO
   const config = testConfig(overrides);
   const db = openDatabase(':memory:');
   const log = createLogger({ level: 'silent' });
-  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), ...live });
+  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), lingerMs: 0, ...live });
 }

@@ -37,10 +37,18 @@ const MARK_EVERY_MS = 2000;
  */
 export const DEFAULT_START_RETRY_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
 
-/** Runs `fn` once after `ms`; returns a function that cancels it. */
-export type RetryScheduler = (fn: () => void, ms: number) => () => void;
+/**
+ * How long a language keeps translating after its last consumer left. A phone
+ * on the church Wi-Fi that drops for a few seconds comes back to a language
+ * that is still running, instead of closing the engine session and opening a
+ * new one (up to 30 s, with the context lost).
+ */
+export const DEFAULT_LINGER_MS = 45_000;
 
-const timeoutScheduler: RetryScheduler = (fn, ms) => {
+/** Runs `fn` once after `ms`; returns a function that cancels it. */
+export type Scheduler = (fn: () => void, ms: number) => () => void;
+
+const timeoutScheduler: Scheduler = (fn, ms) => {
   const timer = setTimeout(fn, ms);
   timer.unref();
   return () => {
@@ -103,8 +111,10 @@ export interface LiveServiceOptions {
   readonly now?: () => number;
   /** Waits between attempts to open a language that failed to start (the last one repeats). */
   readonly startRetryMs?: readonly number[];
-  /** Schedules a retry; injected by tests. */
-  readonly scheduleRetry?: RetryScheduler;
+  /** How long a language keeps running after its last consumer left; 0 stops it at once. */
+  readonly lingerMs?: number;
+  /** Schedules retries and lingering stops; injected by tests. */
+  readonly schedule?: Scheduler;
 }
 
 function bufferToInt16(buf: Buffer): Int16Array {
@@ -148,6 +158,8 @@ interface LanguageSession {
   startFailures: number;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
+  /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
+  cancelLinger: (() => void) | null;
 }
 
 const ENTRIES_PER_FLOW = 1_000_000;
@@ -175,7 +187,8 @@ export class LiveService {
       events: options.events ?? {},
       now: options.now ?? Date.now,
       startRetryMs: options.startRetryMs ?? DEFAULT_START_RETRY_MS,
-      scheduleRetry: options.scheduleRetry ?? timeoutScheduler,
+      lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
+      schedule: options.schedule ?? timeoutScheduler,
     };
   }
 
@@ -210,10 +223,13 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, generation: 0, startFailures: 0, cancelRetry: null };
+      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, generation: 0, startFailures: 0, cancelRetry: null, cancelLinger: null };
       this.#sessions.set(language, session);
     }
     session.consumers.add(consumerId);
+    // Back within the grace period: the language never stopped.
+    session.cancelLinger?.();
+    session.cancelLinger = null;
     this.#beginStart(session);
     // Never rejects: a failed start is retried by itself and shown in the state.
     await session.starting;
@@ -225,11 +241,25 @@ export class LiveService {
     if (!session) return;
     session.consumers.delete(consumerId);
     if (session.consumers.size === 0) {
-      // Dropped while its start may still be in flight: that start sees the new
-      // generation and closes whatever it opens.
-      this.#sessions.delete(language);
-      void this.#stopSession(session);
+      if (this.#o.lingerMs > 0 && this.#running) {
+        // Keep it running a little while: the consumer may only have dropped off the Wi-Fi.
+        session.cancelLinger ??= this.#o.schedule(() => {
+          session.cancelLinger = null;
+          if (this.#sessions.get(language) === session && session.consumers.size === 0) this.#drop(session);
+        }, this.#o.lingerMs);
+      } else {
+        this.#drop(session);
+      }
     }
+    this.#emitState();
+  }
+
+  /** Stops a language nobody consumes any more and forgets it. */
+  #drop(session: LanguageSession): void {
+    // Dropped while its start may still be in flight: that start sees the new
+    // generation and closes whatever it opens.
+    this.#sessions.delete(session.language);
+    void this.#stopSession(session);
     this.#emitState();
   }
 
@@ -296,7 +326,7 @@ export class LiveService {
   #scheduleRetry(session: LanguageSession, generation: number): void {
     const waits = this.#o.startRetryMs;
     const wait = waits[Math.min(session.startFailures, waits.length) - 1] ?? 30_000;
-    session.cancelRetry = this.#o.scheduleRetry(() => {
+    session.cancelRetry = this.#o.schedule(() => {
       session.cancelRetry = null;
       if (!this.#isCurrent(session, generation)) return;
       this.#beginStart(session);
@@ -309,6 +339,8 @@ export class LiveService {
     session.generation += 1;
     session.cancelRetry?.();
     session.cancelRetry = null;
+    session.cancelLinger?.();
+    session.cancelLinger = null;
     session.starting = null;
     // Close the track first and synchronously, so a consumer leaving frees it at
     // once; the engine close is awaited last and may settle on a later tick.
