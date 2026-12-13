@@ -198,6 +198,8 @@ export const api = {
   operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),
 
   languages: () => call<{ languages: EventLanguage[] }>('GET', '/api/team/languages'),
+  /** Adds one language; any team member, also while the service runs. */
+  addLanguage: (code: string) => call<{ languages: EventLanguage[] }>('POST', '/api/team/languages', { code }),
   setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
   settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
