@@ -335,3 +335,29 @@ describe('LiveService chosen voices', () => {
     await service.stop();
   });
 });
+
+describe('LiveService fixing the delay of a chosen voice', () => {
+  it('restarts the man\'s-voice session of a language on its own, keeping its track and voice', async () => {
+    const { clock } = make();
+    const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const voices: (string | undefined)[] = [];
+    const open = engine.openSession.bind(engine);
+    engine.openSession = (options, listener) => {
+      voices.push(options.voice);
+      return open(options, listener);
+    };
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'] });
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    await service.addConsumer('en', 'dev-2', 'listener', 'Charon');
+    const track = transport.tracks.get('en_Charon');
+
+    assert.equal(await service.restartLanguage('en', 'Charon'), true);
+    assert.deepEqual(voices, [undefined, 'Charon', 'Charon']);
+    assert.equal(engine.closed, 1, 'only the man\'s-voice session was replaced');
+    assert.equal(transport.tracks.get('en_Charon'), track);
+    assert.equal(service.jumpToLive('en', 'Charon'), 0);
+    await service.stop();
+  });
+});
