@@ -26,6 +26,8 @@ import { BlockedDeviceStore, DeviceHistoryStore, ChurchSignalStore, DiagnosticSt
 import { DelayTracker } from './live/delay.ts';
 import { SignalCueStore, SignalService } from './live/signal-service.ts';
 import { GeminiTextTranslator, type TextTranslator } from './ai/text.ts';
+import { GeminiHelpTriage, type HelpTriage } from './ai/help-triage.ts';
+import { HelpDesk } from './live/help-desk.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 import { BridgeStore } from './bridge/store.ts';
 import { SongService } from './bridge/songs.ts';
@@ -72,6 +74,10 @@ export interface AppContext {
   readonly songPause: SongPause;
   /** The church's glossary of religious terms, fed to every translation prompt. */
   readonly glossary: GlossaryStore;
+  /** The listeners' guided help and their conversations with the team (memory only). */
+  readonly help: HelpDesk;
+  /** Sorts a listener's own description of a problem; null without an engine key. */
+  readonly helpTriage: HelpTriage | null;
 }
 
 export interface ContextOverrides {
@@ -88,6 +94,8 @@ export interface ContextOverrides {
   readonly voice?: VoiceSynth | null;
   /** How long after a song is cleared the speech translation resumes (tests shorten it). */
   readonly songResumeAfterMs?: number;
+  /** The AI that sorts a listener's description of a problem; pass null to run without it. */
+  readonly helpTriage?: HelpTriage | null;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -98,7 +106,9 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl, androidFingerprints: config.android.fingerprints });
   const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
   const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;
-  const hub = new RealtimeHub();
+  const helpTriage = overrides.helpTriage !== undefined ? overrides.helpTriage : config.gemini ? new GeminiHelpTriage({ apiKey: config.gemini.apiKey }) : null;
+  const help = new HelpDesk();
+  const hub = new RealtimeHub({ helpOf: (churchId, device) => help.summary(churchId, device) });
   const glossary = new GlossaryStore(db);
   const glossaryFor = (churchId: string, text: string, targets: readonly string[]) => hintsFor(glossary.list(churchId), text, targets);
   const live = new LiveServiceRegistry({
@@ -163,5 +173,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     bridge,
     songPause,
     glossary,
+    help,
+    helpTriage,
   };
 }

@@ -37,7 +37,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
 }
 
 /** Live-path seams a test can inject: a mock engine, an in-memory transport, a manual pump. */
-export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice' | 'lingerMs' | 'songResumeAfterMs'>;
+export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice' | 'lingerMs' | 'songResumeAfterMs' | 'helpTriage'>;
 
 /**
  * A fake WebAuthn verifier: it accepts whatever response the client sends and

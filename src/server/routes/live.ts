@@ -77,6 +77,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     const { account } = requireAuth(ctx, request);
     const state = await ctx.live.stop(account.churchId);
     ctx.delays.clear(account.churchId); // the delay series belongs to the service that just ended
+    ctx.help.clearChurch(account.churchId); // and so do the listeners' conversations with the team
     return reply.send({ state });
   });
 
@@ -260,6 +261,41 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
           if (message.t === 'problem') ctx.hub.broadcastListeners(church.id);
           else ctx.hub.broadcastListenersSoon(church.id);
           break;
+        case 'help':
+          if (conn.role !== 'listener') break;
+          ctx.help.report(church.id, conn.deviceCode, message);
+          ctx.hub.broadcastListenersSoon(church.id);
+          break;
+        case 'chat': {
+          if (conn.role !== 'listener') break;
+          const verdict = ctx.help.allowChat(church.id, conn.deviceCode);
+          if (verdict !== 'ok') {
+            conn.send({ t: 'chat-ack', id: message.id, ok: false, reason: verdict });
+            break;
+          }
+          ctx.help.addListenerMessage(church.id, conn.deviceCode, message.text, conn.language);
+          conn.send({ t: 'chat-ack', id: message.id, ok: true });
+          ctx.hub.broadcastListeners(church.id);
+          break;
+        }
+        case 'triage': {
+          if (conn.role !== 'listener') break;
+          const triage = ctx.helpTriage;
+          if (triage === null || !ctx.help.allowTriage(church.id, conn.deviceCode)) {
+            conn.send({ t: 'triage', issue: null });
+            break;
+          }
+          void triage
+            .classify(message.text)
+            .then((issue) => {
+              conn.send({ t: 'triage', issue });
+            })
+            .catch((err: unknown) => {
+              ctx.log.warn('help triage failed', { churchId: church.id, error: String(err) });
+              conn.send({ t: 'triage', issue: null });
+            });
+          break;
+        }
         case 'tone':
           if (!kind) break;
           conn.tone = { played: message.played, atMs: Date.now() };
