@@ -579,7 +579,8 @@ a.tm-statusbar__alert:hover {
   .tm-before {
     gap: var(--sv-space-3);
   }
-  .tm-before .sv-card {
+  .tm-before .sv-card,
+  .tm-live .sv-card {
     padding: var(--sv-space-4) 14px;
   }
   .tm-before .sv-card__title {
@@ -821,7 +822,7 @@ a.tm-statusbar__alert:hover {
   font-weight: var(--sv-weight-semibold);
 }
 .tm-langrow__count {
-  font-size: var(--sv-text-md);
+  font-size: var(--sv-text-base);
   font-weight: var(--sv-weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: var(--sv-leading-snug);

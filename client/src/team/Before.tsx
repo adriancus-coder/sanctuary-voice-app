@@ -94,7 +94,7 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
  * The longer explanation of a card, folded away so the screen before Start
  * fits on a phone with little scrolling; one tap opens it.
  */
-function MoreHelp({ children }: { children: string }): JSX.Element {
+export function MoreHelp({ children }: { children: string }): JSX.Element {
   return (
     <details class="tm-help">
       <summary>{t('help.more')}</summary>

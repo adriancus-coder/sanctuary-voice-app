@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { streamOf } from '../listener/realtime.ts';
-import { MicCard } from './Before.tsx';
+import { MicCard, MoreHelp } from './Before.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
@@ -264,7 +264,7 @@ function LanguagesCard({
       </ul>
       {/* Added mid-service: phones offer it at once, nobody already listening is interrupted. Removing waits until after the service. */}
       <AddLanguage languages={languages} busy={busy} onAdd={onAdd} />
-      <p class="tm-muted tm-gap-top">{t('langs.addLive')}</p>
+      <MoreHelp>{t('langs.addLive')}</MoreHelp>
     </Card>
   );
 }
