@@ -356,6 +356,18 @@
   gap: var(--sv-space-3);
   padding-top: var(--sv-space-3);
 }
+.lv-audiobreak {
+  background: color-mix(in srgb, var(--sv-warning) 14%, transparent);
+  border: 1px solid var(--sv-warning);
+  color: var(--sv-warning);
+  border-radius: var(--sv-radius-sm);
+  font-size: var(--sv-text-sm);
+  font-weight: 600;
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  text-align: center;
+}
+
 .lv-weak {
   color: var(--sv-warning);
   font-size: var(--sv-text-sm);

@@ -35,4 +35,14 @@ describe('app', () => {
     assert.equal(body.error.code, 'not_found');
     await app.close();
   });
+
+  it('sends basic security headers', async () => {
+    const { app } = await freshApp();
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.equal(res.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+    assert.equal(res.headers['content-security-policy'], "frame-ancestors 'self'");
+    assert.equal(res.headers['strict-transport-security'], undefined); // production only
+    await app.close();
+  });
 });

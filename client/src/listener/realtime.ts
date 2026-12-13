@@ -3,7 +3,9 @@
  * carries service state, translated/source text, song cues, quick-signal banners
  * and operator messages, and it is what registers this phone as a consumer so its
  * language's engine session runs. It reconnects by itself with backoff, and after
- * repeated breaks it reports that the connection is weak.
+ * repeated breaks it reports that the connection is weak. A socket that stops
+ * answering pings (half-open, e.g. a phone that left the Wi-Fi) is dropped after
+ * PONG_TIMEOUT_MS and reconnected, since the browser may not notice for minutes.
  *
  * The message shapes mirror the server's (src/server/live/realtime.ts); the
  * channel is small, so the type is duplicated here rather than importing server
@@ -75,6 +77,9 @@ export type ServerMessage =
   | { readonly t: 'pong'; readonly c: number; readonly s: number }
   | { readonly t: 'mark'; readonly seq: number; readonly atMs: number };
 
+/** No answer to a ping within this long: the socket is treated as dead. */
+export const PONG_TIMEOUT_MS = 10_000;
+
 export interface RealtimeHandlers {
   onMessage(message: ServerMessage): void;
   onConnectedChange?(connected: boolean): void;
@@ -89,12 +94,17 @@ export class RealtimeClient {
   #attempt = 0;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Runs out when a ping goes unanswered; any pong clears it. */
+  #pongTimer: ReturnType<typeof setTimeout> | null = null;
   /** Recent clock samples (round trip, server-minus-phone offset); the quickest trip is the truest. */
   #clock: { rtt: number; offset: number }[] = [];
 
-  constructor(path: string, handlers: RealtimeHandlers) {
+  readonly #pongTimeoutMs: number;
+
+  constructor(path: string, handlers: RealtimeHandlers, options: { pongTimeoutMs?: number } = {}) {
     this.#path = path;
     this.#handlers = handlers;
+    this.#pongTimeoutMs = options.pongTimeoutMs ?? PONG_TIMEOUT_MS;
   }
 
   start(): void {
@@ -113,6 +123,7 @@ export class RealtimeClient {
       this.#startClock();
     });
     socket.addEventListener('message', (ev: MessageEvent<string>) => {
+      if (this.#socket !== socket) return;
       try {
         const message = JSON.parse(ev.data) as ServerMessage;
         if (message.t === 'pong') this.#onPong(message.c, message.s);
@@ -122,13 +133,32 @@ export class RealtimeClient {
       }
     });
     socket.addEventListener('close', () => {
-      this.#stopClock();
-      this.#handlers.onConnectedChange?.(false);
-      if (!this.#closed) this.#scheduleReconnect();
+      // A socket already dropped for not answering has been handled.
+      if (this.#socket !== socket) return;
+      this.#lost();
     });
     socket.addEventListener('error', () => {
       socket.close();
     });
+  }
+
+  #lost(): void {
+    this.#socket = null;
+    this.#stopClock();
+    this.#handlers.onConnectedChange?.(false);
+    if (!this.#closed) this.#scheduleReconnect();
+  }
+
+  /** The socket stopped answering: stop waiting for the browser to notice and reconnect now. */
+  #dropDeadSocket(): void {
+    const socket = this.#socket;
+    if (!socket) return;
+    this.#lost();
+    try {
+      socket.close();
+    } catch {
+      /* already closing */
+    }
   }
 
   #scheduleReconnect(): void {
@@ -147,8 +177,15 @@ export class RealtimeClient {
   #startClock(): void {
     this.#stopClock();
     this.#clock = [];
+    const socket = this.#socket;
     const ping = (): void => {
+      // The two early pings are plain timeouts: never let them arm the timer for a later socket.
+      if (this.#socket !== socket || socket?.readyState !== WebSocket.OPEN) return;
       this.send({ t: 'ping', c: Date.now() });
+      this.#pongTimer ??= setTimeout(() => {
+        this.#pongTimer = null;
+        this.#dropDeadSocket();
+      }, this.#pongTimeoutMs);
     };
     ping();
     setTimeout(ping, 700);
@@ -159,9 +196,16 @@ export class RealtimeClient {
   #stopClock(): void {
     if (this.#pingTimer !== null) clearInterval(this.#pingTimer);
     this.#pingTimer = null;
+    this.#clearPongTimer();
+  }
+
+  #clearPongTimer(): void {
+    if (this.#pongTimer !== null) clearTimeout(this.#pongTimer);
+    this.#pongTimer = null;
   }
 
   #onPong(sentAt: number, serverAt: number): void {
+    this.#clearPongTimer();
     const now = Date.now();
     const rtt = now - sentAt;
     if (rtt < 0 || rtt > 10_000) return;
@@ -198,7 +242,11 @@ export class RealtimeClient {
     this.#closed = true;
     if (this.#reconnectTimer !== null) clearTimeout(this.#reconnectTimer);
     this.#stopClock();
-    this.#socket?.close();
+    const socket = this.#socket;
     this.#socket = null;
+    if (socket) {
+      socket.close();
+      this.#handlers.onConnectedChange?.(false);
+    }
   }
 }

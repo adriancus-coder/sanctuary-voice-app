@@ -77,6 +77,7 @@ const en: Strings = {
   'problem.cancel': 'Cancel',
   // Low-bandwidth
   'lowBandwidth.on': 'Low-bandwidth mode is on',
+  'audio.reconnecting': 'The sound was interrupted, reconnecting…',
 
   'msg.fromTeam': 'Message from the team',
   'msg.startAudio': 'Press the button to hear the translation.',
@@ -126,6 +127,7 @@ const ro: Strings = {
   'problem.sent': 'Trimis. Echipa vede acum telefonul tău.',
   'problem.cancel': 'Anulează',
   'lowBandwidth.on': 'Modul cu bandă redusă este pornit',
+  'audio.reconnecting': 'Sunetul s-a întrerupt, reconectăm…',
 
   'msg.fromTeam': 'Mesaj de la echipă',
   'msg.startAudio': 'Apasă butonul ca să auzi traducerea.',
@@ -175,6 +177,7 @@ const nb: Strings = {
   'problem.sent': 'Sendt. Teamet kan se telefonen din nå.',
   'problem.cancel': 'Avbryt',
   'lowBandwidth.on': 'Lavbåndbredde-modus er på',
+  'audio.reconnecting': 'Lyden ble avbrutt, vi kobler til igjen…',
 
   'msg.fromTeam': 'Melding fra teamet',
   'msg.startAudio': 'Trykk på knappen for å høre oversettelsen.',
@@ -224,6 +227,7 @@ const ru: Strings = {
   'problem.sent': 'Отправлено. Теперь команда видит ваш телефон.',
   'problem.cancel': 'Отмена',
   'lowBandwidth.on': 'Режим низкой пропускной способности включён',
+  'audio.reconnecting': 'Звук прервался, переподключаемся…',
 
   'msg.fromTeam': 'Сообщение от команды',
   'msg.startAudio': 'Нажмите кнопку, чтобы слышать перевод.',

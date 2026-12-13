@@ -145,6 +145,16 @@ export interface ListenProps {
   readonly onDismissMessage: () => void;
 }
 
+/** While the audio room is down and being rejoined, say so: otherwise the person only notices silence. */
+function AudioBreak(): JSX.Element | null {
+  if (S.audioLink.value === 'connected') return null;
+  return (
+    <p class="lv-audiobreak" role="status">
+      {t('audio.reconnecting')}
+    </p>
+  );
+}
+
 export function Listen(props: ListenProps): JSX.Element {
   const running = S.service.value?.running ?? false;
   const playing = S.playing.value;
@@ -165,6 +175,8 @@ export function Listen(props: ListenProps): JSX.Element {
           </span>
         ) : null}
       </header>
+
+      <AudioBreak />
 
       <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
         {languageName()}
@@ -285,6 +297,8 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
           </span>
         ) : null}
       </header>
+
+      <AudioBreak />
 
       <div class="lv-readtools">
         <Button
