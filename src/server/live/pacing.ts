@@ -91,17 +91,32 @@ export class PacingController {
     return { consumeMs, silenceMs };
   }
 
+  /**
+   * Asked for by the team ("Repară întârzierea"): jump to the live edge now,
+   * whatever the backlog, keeping only the short tail. Returns the ms dropped
+   * (0 when the queue was already at the live edge).
+   */
+  jumpToLive(): number {
+    if (this.#backlogMs <= this.#t.liveEdgeTailMs) return 0;
+    return this.#jump();
+  }
+
+  #jump(): number {
+    const dropped = this.#backlogMs - this.#t.liveEdgeTailMs;
+    this.#backlogMs = this.#t.liveEdgeTailMs;
+    this.#totalDroppedMs += dropped;
+    if (this.#mode === 'fast') {
+      this.#mode = 'normal';
+      this.#speed = 1;
+    }
+    this.#emit({ type: 'jump', droppedMs: dropped, backlogMs: this.#backlogMs });
+    return dropped;
+  }
+
   #reevaluate(): void {
     const t = this.#t;
     if (this.#backlogMs > t.jumpMs) {
-      const dropped = this.#backlogMs - t.liveEdgeTailMs;
-      this.#backlogMs = t.liveEdgeTailMs;
-      this.#totalDroppedMs += dropped;
-      if (this.#mode === 'fast') {
-        this.#mode = 'normal';
-        this.#speed = 1;
-      }
-      this.#emit({ type: 'jump', droppedMs: dropped, backlogMs: this.#backlogMs });
+      this.#jump();
       return;
     }
     if (this.#mode === 'normal' && this.#backlogMs > t.fastMs) {
@@ -161,6 +176,24 @@ export class AudioPacer {
     this.#buffer.push(pcm);
     this.#bufferedSamples += pcm.length;
     this.#ctl.enqueue(samplesToMs(pcm.length, this.#rate));
+    this.#dropToBacklog();
+  }
+
+  /** Jumps to the live edge now (the team asked); returns the ms of audio dropped. */
+  jumpToLive(): number {
+    const dropped = this.#ctl.jumpToLive();
+    this.#dropToBacklog();
+    return dropped;
+  }
+
+  /**
+   * After a jump the controller's backlog is shorter than what is buffered:
+   * drop the oldest samples so what plays next really is the live edge, not
+   * the start of the old queue.
+   */
+  #dropToBacklog(): void {
+    const excess = this.#bufferedSamples - msToSamples(this.#ctl.backlogMs, this.#rate);
+    if (excess > 0) this.#take(excess);
   }
 
   /** Produces one output frame of `frameMs`, consuming from the queue at the current speed. */
