@@ -9,19 +9,7 @@ import { api, type Account, type EventLanguage, type QrView } from './api.ts';
 import type { OperatorMic } from './mic.ts';
 import { t, has, languageInTeamLang } from './i18n.ts';
 import { errorText } from './TeamApp.tsx';
-
-/** Languages offered under "Add a language". Others can be added by the owner through the API. */
-const CANDIDATES = ['ro', 'nb', 'en', 'ru', 'uk', 'pl', 'de', 'fr', 'es', 'it', 'pt', 'ar', 'fa', 'ti', 'am', 'sw', 'so', 'tr', 'hu', 'bg', 'sr', 'lt', 'lv', 'fi', 'sv', 'da', 'nl', 'el', 'hi', 'ur', 'zh', 'vi', 'tl'];
-
-function ownName(code: string): string {
-  try {
-    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code === 'nb' ? 'no' : code);
-    if (name !== undefined && name !== code) return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
-  } catch {
-    /* unknown code */
-  }
-  return code;
-}
+import { AddLanguage } from './AddLanguage.tsx';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -114,8 +102,6 @@ const MAX_SPEAKER_LANGUAGES = 4;
 function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
   const [codes, setCodes] = useState<readonly string[] | null>(null);
   const [isDefault, setIsDefault] = useState(true);
-  const [adding, setAdding] = useState(false);
-  const [choice, setChoice] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const show = (r: { settings: { speakerLanguages: readonly string[]; speakerLanguagesInUse: readonly string[] } }): void => {
@@ -142,8 +128,6 @@ function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
   };
 
   const list = codes ?? [];
-  const available = CANDIDATES.filter((c) => !list.includes(c));
-  const picked = available.includes(choice) ? choice : (available[0] ?? '');
 
   return (
     <Card title={t('speaker.title')}>
@@ -167,56 +151,14 @@ function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
           </li>
         ))}
       </ul>
-      {owner && !adding && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
-        <Button
-          variant="ghost"
-          icon="plus"
-          class="tm-gap-top"
-          onClick={() => {
-            setAdding(true);
+      {owner && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
+        <AddLanguage
+          languages={list.map((code) => ({ code }))}
+          label={t('speaker.add')}
+          onAdd={(code) => {
+            save([...list, code]);
           }}
-        >
-          {t('speaker.add')}
-        </Button>
-      ) : null}
-      {owner && adding ? (
-        <form
-          class="tm-addlang"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (picked !== '') save([...list, picked]);
-            setAdding(false);
-          }}
-        >
-          <label class="tm-select">
-            <span class="tm-select__label">{t('langs.choose')}</span>
-            <select
-              value={picked}
-              onChange={(e) => {
-                setChoice(e.currentTarget.value);
-              }}
-            >
-              {available.map((code) => (
-                <option key={code} value={code}>
-                  {`${ownName(code)} (${languageInTeamLang(code)})`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div class="tm-row">
-            <Button variant="secondary" type="submit">
-              {t('langs.confirm')}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setAdding(false);
-              }}
-            >
-              {t('langs.cancel')}
-            </Button>
-          </div>
-        </form>
+        />
       ) : null}
       {owner && list.length > 1 ? (
         <Button
@@ -252,9 +194,6 @@ export interface BeforeProps {
 
 export function Before({ account, languages, mic, starting, onStart, onLanguages }: BeforeProps): JSX.Element {
   const owner = account.role === 'owner';
-  const [adding, setAdding] = useState(false);
-  const available = CANDIDATES.filter((c) => !languages.some((l) => l.code === c));
-  const [choice, setChoice] = useState(available[0] ?? '');
   const [qr, setQr] = useState<QrView | null>(null);
 
   useEffect(() => {
@@ -263,8 +202,6 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
       .then(setQr)
       .catch(() => undefined);
   }, []);
-  // Keep the pending choice valid as languages are added.
-  const picked = available.includes(choice) ? choice : (available[0] ?? '');
 
   return (
     <section class="tm-before">
@@ -293,57 +230,7 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
             </li>
           ))}
         </ul>
-        {owner && !adding && available.length > 0 ? (
-          <Button
-            variant="ghost"
-            icon="plus"
-            class="tm-gap-top"
-            onClick={() => {
-              setAdding(true);
-            }}
-          >
-            {t('langs.add')}
-          </Button>
-        ) : null}
-        {owner && adding ? (
-          <form
-            class="tm-addlang"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (picked !== '') onLanguages([...languages.map((l) => l.code), picked]);
-              setAdding(false);
-            }}
-          >
-            <label class="tm-select">
-              <span class="tm-select__label">{t('langs.choose')}</span>
-              <select
-                value={picked}
-                onChange={(e) => {
-                  setChoice(e.currentTarget.value);
-                }}
-              >
-                {available.map((code) => (
-                  <option key={code} value={code}>
-                    {`${ownName(code)} (${languageInTeamLang(code)})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div class="tm-row">
-              <Button variant="secondary" type="submit">
-                {t('langs.confirm')}
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setAdding(false);
-                }}
-              >
-                {t('langs.cancel')}
-              </Button>
-            </div>
-          </form>
-        ) : null}
+        {owner ? <AddLanguage languages={languages} onAdd={(code) => { onLanguages([...languages.map((l) => l.code), code]); }} /> : null}
         {!owner ? <p class="tm-muted tm-gap-top">{t('langs.ownerOnly')}</p> : null}
         <p class="tm-muted tm-gap-top">{t('langs.note')}</p>
       </Card>

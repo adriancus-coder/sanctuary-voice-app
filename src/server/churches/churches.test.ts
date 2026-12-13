@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDatabase } from '../db/db.ts';
 import { ChurchStore, slugify } from './churches.ts';
 import { AppError } from '../errors.ts';
+import { ChurchLanguageStore } from './languages.ts';
 
 const store = (): ChurchStore => new ChurchStore(openDatabase(':memory:'));
 
@@ -50,5 +51,25 @@ describe('ChurchStore', () => {
     const renamed = s.rename(c.id, 'Biserica Emanuel');
     assert.equal(renamed.name, 'Biserica Emanuel');
     assert.equal(renamed.slug, c.slug);
+  });
+});
+
+describe('ChurchLanguageStore.add', () => {
+  it('appends one language at the end and leaves the others as they were', () => {
+    const db = openDatabase(':memory:');
+    const church = new ChurchStore(db).create({ name: 'Betania' });
+    const store = new ChurchLanguageStore(db);
+    store.set(church.id, [{ code: 'nb', nativeName: 'Norsk' }, { code: 'en' }]);
+    const after = store.add(church.id, 'ES');
+    assert.deepEqual(
+      after.map((l) => [l.code, l.nativeName, l.position]),
+      [
+        ['nb', 'Norsk', 0],
+        ['en', null, 1],
+        ['es', null, 2],
+      ],
+    );
+    assert.equal(store.add(church.id, 'es').length, 3); // already there: nothing changes
+    assert.throws(() => store.add(church.id, 'not a code'));
   });
 });

@@ -86,6 +86,7 @@ const en: Strings = {
   'langs.notStarting': 'not starting, trying again by itself',
   'langs.reconnectFailing': 'translation is down, reconnecting by itself',
   'langs.capped': 'waiting: the most translations at once are running; starts when one stops',
+  'langs.addLive': 'A language added now appears on listeners’ phones straight away. Everyone already listening carries on.',
   'langs.translationDelay': 'translation {seconds} s',
 
   'start.action': 'Start the translation',
@@ -515,6 +516,7 @@ const ro: Strings = {
   'langs.notStarting': 'nu pornește, reîncerc singur',
   'langs.reconnectFailing': 'traducerea e căzută, se reconectează singură',
   'langs.capped': 'așteaptă: rulează deja numărul maxim de traduceri; pornește când se oprește una',
+  'langs.addLive': 'O limbă adăugată acum apare imediat pe telefoanele ascultătorilor. Cine ascultă deja continuă fără întrerupere.',
   'langs.translationDelay': 'traducere {seconds} s',
 
   'start.action': 'Pornește traducerea',
@@ -944,6 +946,7 @@ const nb: Strings = {
   'langs.notStarting': 'starter ikke, prøver igjen selv',
   'langs.reconnectFailing': 'oversettelsen er nede, kobler til på nytt selv',
   'langs.capped': 'venter: flest mulig oversettelser kjører; starter når én stopper',
+  'langs.addLive': 'Et språk som legges til nå, vises med en gang på lytternes telefoner. De som allerede lytter, fortsetter uten avbrudd.',
   'langs.translationDelay': 'oversettelse {seconds} s',
 
   'start.action': 'Start oversettelsen',

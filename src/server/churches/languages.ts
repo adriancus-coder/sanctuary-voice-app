@@ -53,6 +53,25 @@ export class ChurchLanguageStore {
     tx();
     return this.list(churchId);
   }
+
+  /**
+   * Adds one language at the end of the list, leaving the others as they are, so
+   * it can be done while a service runs without touching anyone already
+   * listening. Adding a language the church already has changes nothing.
+   */
+  add(churchId: string, code: string, nativeName: string | null = null): ChurchLanguage[] {
+    const clean = assertValidLanguage(code);
+    const tx = this.#db.transaction(() => {
+      const exists = this.#db.prepare('SELECT 1 FROM church_language WHERE church_id = ? AND code = ?').get(churchId, clean);
+      if (exists !== undefined) return;
+      const row = this.#db.prepare('SELECT COALESCE(MAX(position), -1) AS last FROM church_language WHERE church_id = ?').get(churchId) as { last: number };
+      this.#db
+        .prepare('INSERT INTO church_language (church_id, code, native_name, position, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(churchId, clean, nativeName, row.last + 1, nowIso());
+    });
+    tx();
+    return this.list(churchId);
+  }
 }
 
 export interface ChurchSettings {
