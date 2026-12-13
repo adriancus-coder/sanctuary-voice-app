@@ -4,6 +4,7 @@
  * password-reset link, the printable QR page, settings, the team page and the
  * operator screens.
  */
+import './team.css';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';

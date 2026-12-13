@@ -1,6 +1,8 @@
 /**
  * Client entrypoint. Self-hosts the two typefaces, loads the design tokens and
- * base styles, and mounts an app by path:
+ * base styles, and mounts an app by path. Each app (with its own styles) is a
+ * separate chunk loaded only on its own pages, so a listener's phone never
+ * downloads the team pages, the line-out page or the style guide:
  *   - /design            → the design-system style guide (both worlds);
  *   - /team…             → the team app (sign-in, operator, settings; light);
  *   - /<church>/line-out… → the line-out page for the mixer (dark);
@@ -12,16 +14,8 @@ import '@fontsource-variable/literata';
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/components.css';
-import './design/design-guide.css';
-import './listener/listener.css';
-import './team/team.css';
-import './lineout/lineout.css';
 
 import { render } from 'preact';
-import { DesignGuide } from './design/DesignGuide.tsx';
-import { ListenerApp } from './listener/ListenerApp.tsx';
-import { TeamApp } from './team/TeamApp.tsx';
-import { LineOut } from './lineout/LineOut.tsx';
 import { lastChurch } from './listener/device.ts';
 
 /**
@@ -45,14 +39,20 @@ if (root) {
   const path = location.pathname;
   const [first = ''] = path.split('/').filter(Boolean);
   if (path.startsWith('/design')) {
-    render(<DesignGuide />, root);
+    void import('./design/DesignGuide.tsx').then(({ DesignGuide }) => {
+      render(<DesignGuide />, root);
+    });
   } else if (path === '/team' || path.startsWith('/team/')) {
     // The team world is light.
     document.documentElement.dataset['theme'] = 'light';
-    render(<TeamApp />, root);
+    void import('./team/TeamApp.tsx').then(({ TeamApp }) => {
+      render(<TeamApp />, root);
+    });
   } else if (path.split('/').filter(Boolean)[1] === 'line-out') {
     document.documentElement.dataset['theme'] = 'dark';
-    render(<LineOut />, root);
+    void import('./lineout/LineOut.tsx').then(({ LineOut }) => {
+      render(<LineOut />, root);
+    });
   } else {
     // The listener world is dark; the screen stays on in the room.
     document.documentElement.dataset['theme'] = 'dark';
@@ -60,6 +60,9 @@ if (root) {
     // Opened without an address (the installed app's icon): go to the church this phone used last.
     const last = first === '' ? lastChurch() : null;
     if (last !== null) location.replace(`/${encodeURIComponent(last)}`);
-    render(<ListenerApp />, root);
+    else
+      void import('./listener/ListenerApp.tsx').then(({ ListenerApp }) => {
+        render(<ListenerApp />, root);
+      });
   }
 }

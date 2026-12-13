@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import './design-guide.css';
 import { useState } from 'preact/hooks';
 import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon } from '../ui/index.ts';
 
