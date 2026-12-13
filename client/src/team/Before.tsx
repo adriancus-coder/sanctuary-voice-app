@@ -8,6 +8,7 @@ import { Button, Card, Icon, LevelMeter } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type QrView } from './api.ts';
 import type { OperatorMic } from './mic.ts';
 import { t, has, languageInTeamLang } from './i18n.ts';
+import { errorText } from './TeamApp.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
@@ -88,6 +89,100 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
   );
 }
 
+/** At most this many speaker languages (the server's limit). */
+const MAX_SPEAKER_LANGUAGES = 4;
+
+/**
+ * "Limba vorbitorului" (audit H10): which languages the preacher speaks, the
+ * usual one first. Listeners of that language are told from the start that
+ * the speaker already speaks their language; another listed language is
+ * followed at once when detected, an unlisted one only after a few seconds.
+ * A change applies at once, also during a service.
+ */
+function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
+  const [codes, setCodes] = useState<readonly string[] | null>(null);
+  const [isDefault, setIsDefault] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const show = (r: { settings: { speakerLanguages: readonly string[]; speakerLanguagesInUse: readonly string[] } }): void => {
+    setCodes(r.settings.speakerLanguagesInUse);
+    setIsDefault(r.settings.speakerLanguages.length === 0);
+  };
+  useEffect(() => {
+    api
+      .settings()
+      .then(show)
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      });
+  }, []);
+
+  const save = (next: readonly string[]): void => {
+    setError(null);
+    api
+      .setSpeakerLanguages(next)
+      .then(show)
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      });
+  };
+
+  const list = codes ?? [];
+
+  return (
+    <Card title={t('speaker.title')}>
+      {codes === null ? <p class="tm-muted">{t('app.loading')}</p> : null}
+      <ul class="tm-chips">
+        {list.map((code, i) => (
+          <li key={code} class="tm-chip" lang={code}>
+            {i === 0 ? t('speaker.usual', { language: languageInTeamLang(code) }) : languageInTeamLang(code)}
+            {owner && list.length > 1 ? (
+              <button
+                type="button"
+                class="tm-chip__remove"
+                aria-label={t('langs.remove', { language: languageInTeamLang(code) })}
+                onClick={() => {
+                  save(list.filter((c) => c !== code));
+                }}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {owner && codes !== null && list.length < MAX_SPEAKER_LANGUAGES ? (
+        <AddLanguage
+          languages={list.map((code) => ({ code }))}
+          label={t('speaker.add')}
+          onAdd={(code) => {
+            save([...list, code]);
+          }}
+        />
+      ) : null}
+      {owner && list.length > 1 ? (
+        <Button
+          variant="ghost"
+          class="tm-gap-top"
+          onClick={() => {
+            const [first, ...rest] = list;
+            if (first !== undefined) save([...rest, first]);
+          }}
+        >
+          {t('speaker.rotate')}
+        </Button>
+      ) : null}
+      <p class="tm-muted tm-gap-top">{isDefault ? t('speaker.noteDefault') : t('speaker.note')}</p>
+      {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
+      {error !== null ? (
+        <p class="tm-error tm-gap-top" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
 export interface BeforeProps {
   readonly account: Account;
   readonly languages: readonly EventLanguage[];
@@ -111,6 +206,8 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
   return (
     <section class="tm-before">
       <MicCard mic={mic} live={false} />
+
+      <SpeakerLanguages owner={owner} />
 
       <Card title={t('langs.title')}>
         {languages.length === 0 ? <p class="tm-muted">{t('langs.none')}</p> : null}

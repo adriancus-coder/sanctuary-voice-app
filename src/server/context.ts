@@ -107,6 +107,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
     ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
     instructionsFor: (churchId, language) => liveInstruction(glossary.list(churchId), language),
+    speakerLanguagesOf: (churchId) => churchSettings.get(churchId).speakerLanguages,
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);

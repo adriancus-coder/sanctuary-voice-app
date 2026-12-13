@@ -25,9 +25,12 @@ export function registerGlossaryRoutes(app: FastifyInstance, ctx: AppContext): v
   /** The entries, the glossary columns (the church's languages) and how many starter terms are not in it yet. */
   const view = (churchId: string) => {
     const entries = ctx.glossary.list(churchId);
-    // One column per language: Romanian (the language the starter set is spoken in), the church's
-    // event languages, and any other language a term is already written in.
-    const codes = [...new Set(['ro', ...ctx.churchLanguages.list(churchId).map((l) => glossaryLanguage(l.code)), ...entries.flatMap((e) => Object.keys(e.forms))])];
+    // One column per language: the speaker languages (Romanian when the church set none, as the
+    // starter set is), the church's event languages, and any other language a term is written in.
+    const speakers = ctx.churchSettings.get(churchId).speakerLanguages;
+    const codes = [
+      ...new Set([...(speakers.length > 0 ? speakers : ['ro']), ...ctx.churchLanguages.list(churchId).map((l) => l.code), ...entries.flatMap((e) => Object.keys(e.forms))].map(glossaryLanguage)),
+    ];
     const languages = codes.map((code) => ({ code, name: nativeName(code) }));
     const known = new Set(entries.flatMap((e) => Object.entries(e.forms).map(([lang, form]) => `${lang}:${normalise(form)}`)));
     const starterMissing = STARTER_GLOSSARY.filter((s) => !Object.entries(s.forms).some(([lang, form]) => known.has(`${lang}:${normalise(form)}`))).length;

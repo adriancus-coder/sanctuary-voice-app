@@ -346,6 +346,17 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   {
     version: 11,
+    name: 'speaker_languages',
+    up: (db) => {
+      db.exec(`
+        -- The languages the church's speakers use, the usual one first, comma
+        -- separated ("ro,nb"). NULL means the built-in default.
+        ALTER TABLE church_settings ADD COLUMN speaker_languages TEXT;
+      `);
+    },
+  },
+  {
+    version: 12,
     name: 'glossary',
     up: (db) => {
       db.exec(`

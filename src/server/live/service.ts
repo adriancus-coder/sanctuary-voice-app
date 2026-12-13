@@ -25,6 +25,7 @@ import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
+import { LevelStats, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
 import { channelKey } from '../../lib/voices.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
@@ -157,6 +158,8 @@ export interface LiveServiceOptions {
   readonly maxSessions?: number;
   /** Schedules retries and lingering stops; injected by tests. */
   readonly schedule?: Scheduler;
+  /** The silence filter (silence.ts): threshold and hold; `holdMs: 0` turns it off. */
+  readonly silence?: SilenceOptions;
   /**
    * The engine instructions for a target language (religious context and the
    * church's glossary). Read each time a language's engine session is opened,
@@ -214,6 +217,9 @@ interface LanguageSession {
   reconnectFailing: boolean;
   /** Over the cap: has consumers but is not started until another stream stops. */
   capped: boolean;
+  /** The silence filter's turns for this stream's translated audio and its text. */
+  audioTurns: OutputTurns;
+  textTurns: OutputTurns;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
@@ -223,9 +229,15 @@ interface LanguageSession {
 const ENTRIES_PER_FLOW = 1_000_000;
 
 export class LiveService {
-  readonly #o: Required<Omit<LiveServiceOptions, 'events'>> & { events: LiveServiceEvents };
+  readonly #o: Required<Omit<LiveServiceOptions, 'events' | 'silence' | 'sourceCandidates'>> & { events: LiveServiceEvents };
+  /** The languages the speaker is expected to use (the church's setting); changeable while running. */
+  #sourceCandidates: readonly string[];
+  #silence: SilenceGate;
+  readonly #silenceOptions: SilenceOptions;
+  #sourceTurns: OutputTurns;
+  readonly #levels = new LevelStats();
   readonly #sessions = new Map<string, LanguageSession>();
-  readonly #source = new SourceLanguageState();
+  readonly #source: SourceLanguageState;
   readonly #onsets = new SpeechOnsetDetector();
   /** The speaker's words arrive once per language session; one paragraph flow keeps a single copy. */
   readonly #sourceFlow = new ParagraphFlow();
@@ -243,7 +255,6 @@ export class LiveService {
       churchId: options.churchId,
       engine: options.engine,
       transport: options.transport,
-      sourceCandidates: options.sourceCandidates,
       frameMs: options.frameMs ?? DEFAULT_FRAME_MS,
       events: options.events ?? {},
       now: options.now ?? Date.now,
@@ -253,6 +264,24 @@ export class LiveService {
       schedule: options.schedule ?? timeoutScheduler,
       instructionsFor: options.instructionsFor ?? (() => undefined),
     };
+    this.#sourceCandidates = options.sourceCandidates;
+    this.#source = new SourceLanguageState({ expected: options.sourceCandidates });
+    this.#silenceOptions = options.silence ?? {};
+    this.#silence = new SilenceGate(this.#silenceOptions, this.#o.now());
+    this.#sourceTurns = this.#silence.turns();
+  }
+
+  /**
+   * The church changed the speaker's languages. Engines opened from now on get
+   * them, and the same-language mute follows them (see SourceLanguageState).
+   */
+  setSourceLanguages(codes: readonly string[]): void {
+    this.#sourceCandidates = codes;
+    if (this.#source.setExpected(codes)) this.#recomputeMutes();
+  }
+
+  get sourceLanguages(): readonly string[] {
+    return this.#sourceCandidates;
   }
 
   get running(): boolean {
@@ -267,6 +296,13 @@ export class LiveService {
     });
     this.#running = true;
     this.#startedAtMs = this.#o.now();
+    // Nothing is judged as silence in the first moments of a service.
+    this.#silence = new SilenceGate(this.#silenceOptions, this.#startedAtMs);
+    this.#sourceTurns = this.#silence.turns();
+    for (const session of this.#sessions.values()) {
+      session.audioTurns = this.#silence.turns();
+      session.textTurns = this.#silence.turns();
+    }
     // Start any languages that already have consumers waiting.
     for (const session of this.#sessions.values()) this.#beginStart(session);
     await Promise.all([...this.#sessions.values()].map((s) => s.starting).filter((p): p is Promise<void> => p !== null));
@@ -283,6 +319,8 @@ export class LiveService {
     const was = this.#songPause;
     this.#songPause = view;
     if (view.paused && !was.paused) this.#flushLeftMs = PAUSE_FLUSH_MS;
+    // Back from a song: the minutes of the song are not a silence to filter.
+    if (!view.paused && was.paused) this.#silence.markVoice(this.#o.now());
     if (view.song !== was.song || view.paused !== was.paused) this.#emitState();
   }
 
@@ -299,8 +337,17 @@ export class LiveService {
       for (const session of this.#sessions.values()) session.engine?.sendAudio(silence);
       return;
     }
-    // 16 kHz mono in: note when speech begins, for the translation-delay measurement.
-    this.#onsets.onFrame(levelOf(pcm), frameMs, this.#o.now());
+    // 16 kHz mono in: note when speech begins, for the translation-delay measurement,
+    // and when voice was last heard, for the silence filter.
+    const level = levelOf(pcm);
+    const now = this.#o.now();
+    this.#onsets.onFrame(level, frameMs, now);
+    this.#silence.onLevel(level, now);
+    const minute = this.#levels.onLevel(level, frameMs);
+    if (minute) {
+      // In the server log: what the threshold is set from on a real system.
+      this.#o.events.onNotice?.({ message: `microphone level over the last minute: quietest second ${String(minute.quietestDb)} dBFS, loudest ${String(minute.loudestDb)} dBFS`, level: 'info' });
+    }
     const buf = int16ToBuffer(pcm);
     for (const session of this.#sessions.values()) {
       session.engine?.sendAudio(buf);
@@ -321,7 +368,7 @@ export class LiveService {
       if (capped) {
         this.#o.events.onNotice?.({ language, message: `waiting: already ${String(this.#o.maxSessions)} translation streams running, the most allowed; starts when one stops`, level: 'warn' });
       }
-      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null };
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns() };
       this.#sessions.set(key, session);
     }
     session.consumers.add(consumerId);
@@ -504,7 +551,7 @@ export class LiveService {
     const instructions = this.#o.instructionsFor(session.language);
     return {
       target: session.language,
-      sourceCandidates: this.#o.sourceCandidates,
+      sourceCandidates: this.#sourceCandidates,
       ...(session.voice !== null ? { voice: session.voice } : {}),
       ...(instructions !== undefined && instructions !== '' ? { instructions } : {}),
     };
@@ -624,25 +671,36 @@ export class LiveService {
         session.reconnectFailing = false;
         this.#emitState();
         break;
-      case 'audio':
-        session.latency.onOutput(this.#o.now(), this.#onsets.onset);
+      case 'audio': {
+        const now = this.#o.now();
+        if (!this.#admit(session.audioTurns, now, session.language, 'audio')) break;
+        session.latency.onOutput(now, this.#onsets.onset);
         session.pacer?.push(bufferToInt16(event.pcm));
         break;
-      case 'text':
+      }
+      case 'text': {
         if (this.#textLead(session.language) !== session) break;
+        const pass = this.#admit(session.textTurns, this.#o.now(), session.language, 'text');
+        if (event.final) session.textTurns.end();
+        if (!pass) break;
         for (const p of event.final ? session.flow.onTurnEnd(event.text) : session.flow.onFragment(event.text)) {
           this.#o.events.onText?.({ language: session.language, ...p });
         }
         break;
-      case 'source_text':
+      }
+      case 'source_text': {
         // Every session transcribes the same speaker; only the first live one is listened to.
         if (this.#leadSession() !== session) break;
+        const pass = this.#admit(this.#sourceTurns, this.#o.now(), null, 'source text');
+        if (event.final) this.#sourceTurns.end();
+        if (!pass) break;
         for (const p of event.final ? this.#sourceFlow.onTurnEnd(event.text) : this.#sourceFlow.onFragment(event.text)) {
           this.#o.events.onSourceText?.(p);
         }
         break;
+      }
       case 'language':
-        if (this.#source.setSource(event.code)) this.#recomputeMutes();
+        if (this.#source.setSource(event.code, this.#o.now())) this.#recomputeMutes();
         break;
       case 'drop':
         session.connected = false;
@@ -672,6 +730,20 @@ export class LiveService {
       case 'usage':
         break;
     }
+  }
+
+  /** The silence filter's verdict on one piece of output; a dropped turn is logged once. */
+  #admit(turns: OutputTurns, now: number, language: string | null, what: string): boolean {
+    const { pass, droppedTurnStart } = turns.admit(now);
+    if (droppedTurnStart) {
+      const quietS = Math.round(this.#silence.quietForMs(now) / 1000);
+      this.#o.events.onNotice?.({
+        ...(language !== null ? { language } : {}),
+        message: `silence filter: dropped ${what} that started after ${String(quietS)} s of quiet microphone (likely invented by the engine)`,
+        level: 'info',
+      });
+    }
+    return pass;
   }
 
   #onPacing(session: LanguageSession, e: PacingEvent): void {

@@ -16,7 +16,12 @@ import { invitationEmail } from '../mail/templates.ts';
 import QRCode from 'qrcode';
 import { nativeName, listenLine } from '../../i18n/resolve.ts';
 import { listenerLanguages } from './listener.ts';
-import type { ChurchLanguage } from '../churches/languages.ts';
+import { MAX_SPEAKER_LANGUAGES, type ChurchLanguage, type ChurchSettings } from '../churches/languages.ts';
+
+/** The settings as stored, plus the speaker languages actually in use (the default when none are set). */
+function withSpeakerDefault(ctx: AppContext, churchId: string, settings: ChurchSettings): ChurchSettings & { speakerLanguagesInUse: readonly string[] } {
+  return { ...settings, speakerLanguagesInUse: ctx.live.speakerLanguages(churchId) };
+}
 
 /** Adds the name the team sees: the church's own name for it, else the language's name in itself. */
 function withDisplayName(l: ChurchLanguage): ChurchLanguage & { displayName: string } {
@@ -197,7 +202,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
   // ── Live settings (voice preset, listener limit) ─────────────────────────
   app.get('/api/team/settings', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    return reply.send({ settings: ctx.churchSettings.get(account.churchId) });
+    return reply.send({ settings: withSpeakerDefault(ctx, account.churchId, ctx.churchSettings.get(account.churchId)) });
   });
 
   app.patch('/api/team/settings', (request, reply) => {
@@ -207,10 +212,14 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
         voiceName: z.string().min(1).max(60).nullable().optional(),
         listenerLimit: z.number().int().positive().max(100_000).nullable().optional(),
         requireHeadphones: z.boolean().optional(),
+        /** The speaker's languages, the usual one first; [] goes back to the default. */
+        speakerLanguages: z.array(z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i)).max(MAX_SPEAKER_LANGUAGES).optional(),
       }),
       request.body,
     );
     const settings = ctx.churchSettings.update(account.churchId, body);
-    return reply.send({ settings });
+    // A running service follows the new speaker languages at once.
+    if (body.speakerLanguages !== undefined) ctx.live.refreshSpeakerLanguages(account.churchId);
+    return reply.send({ settings: withSpeakerDefault(ctx, account.churchId, settings) });
   });
 }

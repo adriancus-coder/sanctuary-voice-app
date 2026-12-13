@@ -122,6 +122,10 @@ export interface ChurchSettings {
   readonly voiceName: string | null;
   readonly listenerLimit: number | null;
   readonly requireHeadphones: boolean;
+  /** The speaker languages the church set, the usual one first; empty when it uses the default. */
+  readonly speakerLanguages: readonly string[];
+  /** The speaker languages in use: the church's own, or the default. */
+  readonly speakerLanguagesInUse: readonly string[];
 }
 /** The connection to the worship app, as the team sees it. Tokens never reach the browser. */
 export interface BridgeView {
@@ -223,6 +227,7 @@ export const api = {
   glossaryLiveInstruction: (language: string) => call<{ instruction: string }>('GET', `/api/team/glossary/live-instruction?language=${enc(language)}`),
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
   setRequireHeadphones: (requireHeadphones: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { requireHeadphones }),
+  setSpeakerLanguages: (speakerLanguages: readonly string[]) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { speakerLanguages }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
 
   signals: () => call<SignalsView>('GET', '/api/live/signals'),

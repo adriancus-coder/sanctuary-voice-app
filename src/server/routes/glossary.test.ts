@@ -71,6 +71,10 @@ describe('glossary routes', () => {
     assert.deepEqual(empty.entries, []);
     assert.deepEqual(empty.languages.map((l) => l.code), ['ro', 'en', 'nb'], 'the spoken language first, then the event languages');
     assert.equal(empty.starterMissing, STARTER_GLOSSARY.length);
+    // A church whose speakers use Norwegian and English gets those columns first.
+    t.ctx.churchSettings.update(t.ctx.churches.list()[0]?.id ?? '', { speakerLanguages: ['nb', 'en'] });
+    const spoken = (await inj(t.app, jar, 'GET', '/api/team/glossary')).json<{ languages: { code: string }[] }>();
+    assert.deepEqual(spoken.languages.map((l) => l.code), ['nb', 'en']);
 
     const made = await inj(t.app, jar, 'POST', '/api/team/glossary', SPIRIT);
     assert.equal(made.statusCode, 201);
