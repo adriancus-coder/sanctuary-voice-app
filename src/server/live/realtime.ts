@@ -40,6 +40,8 @@ export type ServerMessage =
   | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'source-text'; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
+  /** The voice of a banner already shown (a typed message is said a moment after it appears). */
+  | { readonly t: 'signal-audio'; readonly id: string; readonly audioUrl: string }
   | { readonly t: 'signal-cancel'; readonly id: string }
   /** A message from the team: typed text (already in the listener's language) or a built-in one the phone words itself. */
   | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }

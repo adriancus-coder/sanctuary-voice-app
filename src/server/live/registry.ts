@@ -18,6 +18,7 @@ import type { Logger } from '../logger.ts';
 import { LiveService, type ConsumerKind, type ServiceSnapshot } from './service.ts';
 import type { MediaTransport } from './transport.ts';
 import { createLiveKitTransport } from './transport-livekit.ts';
+import { wallClockScheduler } from './pump-clock.ts';
 import { requireLiveKit } from './livekit.ts';
 import { AppError } from '../errors.ts';
 import { RealtimeHub } from './realtime.ts';
@@ -31,15 +32,8 @@ export interface PumpScheduler {
   start(fn: () => void, ms: number): () => void;
 }
 
-const intervalScheduler: PumpScheduler = {
-  start(fn, ms) {
-    const timer = setInterval(fn, ms);
-    timer.unref();
-    return () => {
-      clearInterval(timer);
-    };
-  },
-};
+// A bare setInterval runs slower than real time; see pump-clock.ts.
+const intervalScheduler: PumpScheduler = wallClockScheduler();
 
 export type EngineFactory = (churchId: string) => Engine;
 export type TransportFactory = (churchId: string) => MediaTransport;

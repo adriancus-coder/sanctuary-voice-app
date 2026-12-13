@@ -46,6 +46,9 @@ function parseDevice(params: unknown): string {
   return parsed.data;
 }
 
+/** Cue fetches per minute from one address: a whole room behind one Wi-Fi, several cues. */
+const CUE_RATE_PER_MINUTE = 6000;
+
 export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/live/listeners', (request, reply) => {
     const { account } = requireAuth(ctx, request);
@@ -259,13 +262,26 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   // ── Public: a prepared voice cue, fetched by a listener's phone ─────────
-  app.get('/api/churches/:slug/cues/:signal/:lang', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, (request, reply) => {
+  // Every phone in the room fetches the cue at the same moment, and on the
+  // church's Wi-Fi they all share one address, so the limit is set for a full
+  // room, not for one phone.
+  app.get('/api/churches/:slug/cues/:signal/:lang', { config: { rateLimit: { max: CUE_RATE_PER_MINUTE, timeWindow: '1 minute' } } }, (request, reply) => {
     const params = request.params as { slug: string; signal: string; lang: string };
     const church = ctx.churches.getBySlug(params.slug);
     const wav = church ? ctx.signalCues.wav(church.id, params.signal, params.lang) : undefined;
     if (!wav) throw notFound('No such cue.');
     // The address carries a version of the text, so the file never changes under it.
     void reply.header('cache-control', 'public, max-age=31536000, immutable');
+    return reply.type('audio/wav').send(wav);
+  });
+
+  // ── Public: the spoken form of a typed message ("Alt mesaj"), for a few minutes ─
+  app.get('/api/churches/:slug/said/:id/:lang', { config: { rateLimit: { max: CUE_RATE_PER_MINUTE, timeWindow: '1 minute' } } }, (request, reply) => {
+    const params = request.params as { slug: string; id: string; lang: string };
+    const church = ctx.churches.getBySlug(params.slug);
+    const wav = church ? ctx.signalService.typedCues.get(church.id, params.id, params.lang) : undefined;
+    if (!wav) throw notFound('No such message.');
+    void reply.header('cache-control', 'private, max-age=300');
     return reply.type('audio/wav').send(wav);
   });
 }

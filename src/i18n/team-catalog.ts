@@ -82,6 +82,7 @@ const en: Strings = {
   'start.needLanguage': 'Add a language to be able to start.',
   'stop.action': 'Stop the translation',
   'stop.confirm': 'Stop the translation for everyone?',
+  'link.lost': 'Connection to the server lost. Reconnecting… What you see here may be out of date.',
   'stop.yes': 'Yes, stop',
   'stop.no': 'No, keep going',
 
@@ -483,6 +484,7 @@ const ro: Strings = {
   'start.needLanguage': 'Adaugă o limbă ca să poți porni.',
   'stop.action': 'Oprește traducerea',
   'stop.confirm': 'Oprești traducerea pentru toți?',
+  'link.lost': 'Conexiunea cu serverul s-a pierdut. Se reconectează… Ce vezi aici poate fi depășit.',
   'stop.yes': 'Da, oprește',
   'stop.no': 'Nu, continuă',
 
@@ -884,6 +886,7 @@ const nb: Strings = {
   'start.needLanguage': 'Legg til et språk for å kunne starte.',
   'stop.action': 'Stopp oversettelsen',
   'stop.confirm': 'Stoppe oversettelsen for alle?',
+  'link.lost': 'Forbindelsen til serveren er brutt. Kobler til igjen … Det du ser her, kan være utdatert.',
   'stop.yes': 'Ja, stopp',
   'stop.no': 'Nei, fortsett',
 

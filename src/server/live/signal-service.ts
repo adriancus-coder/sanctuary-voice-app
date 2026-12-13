@@ -15,7 +15,9 @@
  * still arrives, silently.
  *
  * "Alt mesaj" (a typed message to everyone) is the one thing translated on the
- * spot; it has no voice cue.
+ * spot. Its banner goes out as soon as the text is translated; the voice follows
+ * a moment later (synthesized then, kept in memory for a few minutes) as a
+ * `signal-audio` message the phone plays only while that banner is still up.
  */
 import { createHash } from 'node:crypto';
 import type { DB } from '../db/db.ts';
@@ -33,6 +35,9 @@ import type { SignalDef } from './signals.ts';
 export const SIGNAL_BANNER_MS = 6000;
 export const TYPED_BANNER_MS = 12_000;
 const PREPARE_CONCURRENCY = 4;
+/** How long the spoken form of a typed message can still be fetched. */
+export const TYPED_CUE_TTL_MS = 5 * 60_000;
+const TYPED_CUE_MAX = 200;
 
 function baseOf(lang: string): string {
   return lang.toLowerCase().split('-')[0] ?? lang;
@@ -114,6 +119,36 @@ export class SignalCueStore {
   }
 }
 
+/**
+ * The spoken form of typed messages, per language, held in memory only: a typed
+ * message is said once and then forgotten, so it never goes to the database.
+ */
+export class TypedCueCache {
+  readonly #entries = new Map<string, { churchId: string; wav: Buffer; expiresAt: number }>();
+  readonly #now: () => number;
+  constructor(now: () => number = Date.now) {
+    this.#now = now;
+  }
+  static #key(id: string, language: string): string {
+    return `${id}\u0000${language}`;
+  }
+  put(churchId: string, id: string, language: string, wav: Buffer): void {
+    const now = this.#now();
+    for (const [key, entry] of this.#entries) if (entry.expiresAt <= now) this.#entries.delete(key);
+    while (this.#entries.size >= TYPED_CUE_MAX) {
+      const oldest = this.#entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.#entries.delete(oldest);
+    }
+    this.#entries.set(TypedCueCache.#key(id, language), { churchId, wav, expiresAt: now + TYPED_CUE_TTL_MS });
+  }
+  get(churchId: string, id: string, language: string): Buffer | undefined {
+    const entry = this.#entries.get(TypedCueCache.#key(id, language));
+    if (entry?.churchId !== churchId || entry.expiresAt <= this.#now()) return undefined;
+    return entry.wav;
+  }
+}
+
 export interface SignalLanguageStatus {
   readonly code: string;
   readonly text: string;
@@ -130,6 +165,7 @@ export interface SignalStatus {
 export interface SignalServiceDeps {
   readonly signals: ChurchSignalStore;
   readonly cues: SignalCueStore;
+  readonly typedCues?: TypedCueCache;
   readonly languages: ChurchLanguageStore;
   readonly churches: ChurchStore;
   readonly hub: RealtimeHub;
@@ -152,9 +188,11 @@ async function pool<T>(items: readonly T[], limit: number, work: (item: T) => Pr
 export class SignalService {
   readonly #d: SignalServiceDeps;
   readonly #preparing = new Map<string, Promise<void>>();
+  readonly typedCues: TypedCueCache;
 
   constructor(deps: SignalServiceDeps) {
     this.#d = deps;
+    this.typedCues = deps.typedCues ?? new TypedCueCache();
   }
 
   get canTranslate(): boolean {
@@ -283,7 +321,33 @@ export class SignalService {
     for (const [lang, translated] of Object.entries(texts)) {
       this.#d.hub.toLanguage(churchId, lang, { t: 'signal', id, text: translated, audioUrl: null, leavesInMs: TYPED_BANNER_MS });
     }
+    // The voice follows the banner: the banner is never held back for it.
+    this.#voiceTyped(churchId, id, texts);
     return { id, texts };
+  }
+
+  /** Says a typed message in each language and tells that language's listeners where to fetch it. */
+  #voiceTyped(churchId: string, id: string, texts: Readonly<Record<string, string>>): void {
+    const voice = this.#d.voice;
+    if (!voice) return;
+    const slug = this.#d.churches.getById(churchId)?.slug ?? '';
+    const done = pool(Object.entries(texts), PREPARE_CONCURRENCY, async ([lang, text]) => {
+      try {
+        const phrase = await voice.speak(text);
+        this.typedCues.put(churchId, id, lang, phrase.wav);
+        const audioUrl = `/api/churches/${encodeURIComponent(slug)}/said/${encodeURIComponent(id)}/${encodeURIComponent(lang)}`;
+        this.#d.hub.toLanguage(churchId, lang, { t: 'signal-audio', id, audioUrl });
+      } catch (err) {
+        this.#d.log.warn('typed message voice failed', { churchId, language: lang, error: String(err) });
+      }
+    });
+    this.#lastTypedVoice = done;
+  }
+
+  #lastTypedVoice: Promise<void> = Promise.resolve();
+  /** For tests: resolves once the voice of the latest typed message is out. */
+  typedVoiceSettled(): Promise<void> {
+    return this.#lastTypedVoice;
   }
 
   /** Translates typed text into the given languages, failing loudly rather than sending the wrong language. */

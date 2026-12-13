@@ -9,9 +9,10 @@ import { effect } from '@preact/signals';
 import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
 import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
-import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
+import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, headphonesConfirmedHere, rememberHeadphones, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
-import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
+import { ListenerAudio, playTestTone } from './audio.ts';
+import { keepScreenOn } from './wake.ts';
 import { bundle as bundleSignal, t } from './i18n.ts';
 import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
 import { headphoneReport } from '../../../src/lib/headphones.ts';
@@ -34,15 +35,21 @@ function applyBundle(b: Bundle): void {
   document.documentElement.dir = b.dir;
 }
 
+/** Waits before asking for a fresh audio grant after LiveKit gave up: 1 s, 2 s, 4 s … at most 30 s. */
+function audioRetryDelay(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 30_000);
+}
+
 /** A sung section read aloud can take a while; past this the translation comes back up regardless. */
 const SONG_VOICE_MAX_MS = 60_000;
 
 export function ListenerApp(): JSX.Element {
   const realtime = useRef<RealtimeClient | null>(null);
   const audio = useRef<ListenerAudio | null>(null);
-  const releaseWakeLock = useRef<(() => void) | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Rejoining the audio room after LiveKit gave up on it (audit C7). */
+  const audioRetry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({ timer: null, attempt: 0 });
   const slug = useRef<string>(slugFromPath());
   /** Whether audio data was arriving at the last look (null = unknown). */
   const audioOk = useRef<boolean | null>(null);
@@ -61,7 +68,8 @@ export function ListenerApp(): JSX.Element {
     };
     document.addEventListener('visibilitychange', onVisibility);
     // The installed app only: follow the headphones, and keep the sound off
-    // while there are none. In a browser neither of these ever does anything.
+    // while there are none. In a browser neither of these ever does anything
+    // (there the "Am căștile puse" step in startAudio stands in for them).
     let stopFollowing: () => void = () => undefined;
     let gone = false;
     void watchHeadphones((connected) => {
@@ -73,6 +81,12 @@ export function ListenerApp(): JSX.Element {
     const stopHolding = effect(() => {
       holdForHeadphones(S.heldForHeadphones.value);
     });
+    // The screen stays on for as long as a language is being followed, with or
+    // without sound: people read the text too.
+    const stopScreen = effect(() => {
+      if (S.phase.value !== 'live') return;
+      return keepScreenOn();
+    });
     const timer = setInterval(() => {
       void audio.current?.playout().then((p) => {
         audioOk.current = p.audioOk;
@@ -83,6 +97,7 @@ export function ListenerApp(): JSX.Element {
       gone = true;
       stopFollowing();
       stopHolding();
+      stopScreen();
       stopWatching();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(timer);
@@ -145,6 +160,7 @@ export function ListenerApp(): JSX.Element {
       const info = await fetchChurch(s);
       S.church.value = info;
       rememberChurch(s);
+      S.headphonesConfirmed.value = headphonesConfirmedHere(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
       S.showText.value = prefs.text;
@@ -203,6 +219,7 @@ export function ListenerApp(): JSX.Element {
   function connect(grant: ListenGrant): void {
     realtime.current?.close();
     audio.current?.close();
+    stopAudioRetry();
 
     const rt = new RealtimeClient(grant.realtimePath, {
       onMessage: handleMessage,
@@ -227,9 +244,49 @@ export function ListenerApp(): JSX.Element {
       onError: () => {
         S.awaitingTap.value = true;
       },
+      onLink: (link) => {
+        if (audio.current !== a) return;
+        S.audioLink.value = link;
+        if (link === 'connected') {
+          // Back with a fresh grant: a tap that was waiting only because of the break is not needed.
+          if (audioRetry.current.attempt > 0 && a.wantsPlaying) S.awaitingTap.value = false;
+          audioRetry.current.attempt = 0;
+        }
+        // LiveKit retries a short break itself; "disconnected" means it gave up, so rejoin with a fresh grant.
+        if (link === 'disconnected') scheduleAudioRetry(a);
+      },
     });
     void a.connect(grant.livekit.url, grant.livekit.token, grant.livekit.track);
     audio.current = a;
+  }
+
+  function scheduleAudioRetry(a: ListenerAudio): void {
+    const retry = audioRetry.current;
+    if (retry.timer !== null) return;
+    retry.timer = setTimeout(() => {
+      retry.timer = null;
+      void rejoinAudio(a);
+    }, audioRetryDelay(retry.attempt));
+    retry.attempt += 1;
+  }
+
+  async function rejoinAudio(a: ListenerAudio): Promise<void> {
+    const code = S.language.value;
+    if (audio.current !== a || code === null) return;
+    try {
+      const grant = await requestListen(slug.current, code, S.deviceCode.value);
+      if (audio.current !== a) return; // the language changed or the page reconnected meanwhile
+      await a.connect(grant.livekit.url, grant.livekit.token, grant.livekit.track);
+    } catch {
+      // No grant (offline, server restarting): try again, a little later each time.
+      if (audio.current === a) scheduleAudioRetry(a);
+    }
+  }
+
+  function stopAudioRetry(): void {
+    if (audioRetry.current.timer !== null) clearTimeout(audioRetry.current.timer);
+    audioRetry.current = { timer: null, attempt: 0 };
+    S.audioLink.value = 'connected';
   }
 
   function handleMessage(message: ServerMessage): void {
@@ -270,8 +327,15 @@ export function ListenerApp(): JSX.Element {
         if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
         if (message.audioUrl !== null) void audio.current?.playCue(message.audioUrl);
         break;
+      case 'signal-audio':
+        // The voice of a typed message, a moment after its banner: said only while that banner is still up.
+        if (S.banner.value?.id === message.id) void audio.current?.playCue(message.audioUrl);
+        break;
       case 'signal-cancel':
-        if (S.banner.value?.id === message.id) S.banner.value = null;
+        if (S.banner.value?.id === message.id) {
+          S.banner.value = null;
+          audio.current?.stopCue();
+        }
         break;
       case 'message':
         // Stays until the person taps its button: nothing here disappears unread.
@@ -308,8 +372,9 @@ export function ListenerApp(): JSX.Element {
         break;
       }
       case 'test-tone':
-        // A tone from the speaker is still sound in the room: without headphones it is not played.
-        void (S.heldForHeadphones.value ? Promise.resolve(false) : playTestTone()).then((played) => {
+        // A tone from the speaker is still sound in the room: without headphones (or, in a browser, before
+        // the person confirmed them) it is not played.
+        void (S.heldForHeadphones.value || S.headphonesUnconfirmed() ? Promise.resolve(false) : playTestTone()).then((played) => {
           realtime.current?.send({ t: 'tone', played });
         });
         break;
@@ -339,6 +404,11 @@ export function ListenerApp(): JSX.Element {
   }
 
   async function startAudio(a: ListenerAudio): Promise<void> {
+    if (S.headphonesUnconfirmed()) {
+      // A browser cannot see the headphones: nothing plays until the person says they are on.
+      S.askingHeadphones.value = true;
+      return;
+    }
     S.wantSound.value = true;
     const church = S.church.value?.church.name ?? '';
     if (S.heldForHeadphones.value) {
@@ -350,12 +420,25 @@ export function ListenerApp(): JSX.Element {
     // In the Android app: asked on this tap, so the sound goes on with the screen locked.
     void keepSoundAlive(church, t('listen.heading.on'));
     await a.play();
-    releaseWakeLock.current ??= await requestWakeLock();
+  }
+
+  /** "Am căștile puse": remembered for this tab, then the sound starts on this same tap. */
+  function confirmHeadphones(): void {
+    S.headphonesConfirmed.value = true;
+    S.askingHeadphones.value = false;
+    rememberHeadphones(slug.current);
+    const a = audio.current;
+    if (a) void startAudio(a);
+  }
+
+  function cancelHeadphones(): void {
+    S.askingHeadphones.value = false;
   }
 
   function changeLanguage(): void {
     realtime.current?.close();
     audio.current?.close();
+    stopAudioRetry();
     void letSoundRest();
     realtime.current = null;
     audio.current = null;
@@ -406,7 +489,7 @@ export function ListenerApp(): JSX.Element {
     realtime.current?.close();
     audio.current?.close();
     void letSoundRest();
-    releaseWakeLock.current?.();
+    stopAudioRetry();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
     if (retryTimer.current !== null) clearTimeout(retryTimer.current);
   }
@@ -460,6 +543,8 @@ export function ListenerApp(): JSX.Element {
       onTextSize={changeTextSize}
       onProblem={reportProblem}
       onDismissMessage={dismissMessage}
+      onConfirmHeadphones={confirmHeadphones}
+      onCancelHeadphones={cancelHeadphones}
     />
   );
 }

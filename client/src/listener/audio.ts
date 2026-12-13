@@ -18,8 +18,24 @@ export interface ListenerAudioHandlers {
   onLink?(link: AudioLink): void;
 }
 
+/** Something playing a voice cue right now, which can be cut short. */
+interface PlayingCue {
+  stop(): void;
+}
+
+/** How many decoded cues a phone keeps, so a repeated signal starts at once. */
+const CUE_CACHE_MAX = 24;
+
 export class ListenerAudio {
-  #cue: HTMLAudioElement | null = null;
+  #cue: PlayingCue | null = null;
+  /**
+   * Plays the voice cues. Phones (iOS above all) refuse sound that does not start
+   * from a tap, and a cue arrives from the network, not from a tap. So this
+   * context is created and woken inside the person's tap on Play, and every cue
+   * after that plays through it.
+   */
+  #cueContext: AudioContext | null = null;
+  readonly #cueBuffers = new Map<string, Promise<AudioBuffer>>();
   readonly #audio: HTMLAudioElement;
   readonly #handlers: ListenerAudioHandlers;
   #room: Room | null = null;
@@ -42,8 +58,10 @@ export class ListenerAudio {
     this.#audio = el;
   }
 
+  /** Joins the room; called again with a fresh grant to rejoin, keeping the same player (and the person's tap). */
   async connect(url: string, token: string, trackName: string): Promise<void> {
     this.#trackName = trackName;
+    this.#dropRoom();
     const room = new Room({ adaptiveStream: true, dynacast: true });
     this.#room = room;
     room.on(RoomEvent.TrackPublished, (pub: RemoteTrackPublication) => {
@@ -121,6 +139,7 @@ export class ListenerAudio {
 
   async play(): Promise<void> {
     this.#wantPlaying = true;
+    this.#unlockCues();
     try {
       await this.#audio.play();
     } catch (err) {
@@ -180,6 +199,47 @@ export class ListenerAudio {
   }
 
   /**
+   * Must run inside the person's tap: makes (or wakes) the context cues play
+   * through, and plays a moment of silence in it, which is what iOS takes as
+   * permission for later sound.
+   */
+  #unlockCues(): void {
+    try {
+      if (typeof AudioContext !== 'function') return;
+      this.#cueContext ??= new AudioContext();
+      const context = this.#cueContext;
+      void context.resume().catch(() => undefined);
+      const silence = context.createBufferSource();
+      silence.buffer = context.createBuffer(1, 1, context.sampleRate);
+      silence.connect(context.destination);
+      silence.start(0);
+    } catch {
+      this.#cueContext = null;
+    }
+  }
+
+  #decoded(url: string, context: AudioContext): Promise<AudioBuffer> {
+    let buffer = this.#cueBuffers.get(url);
+    if (buffer === undefined) {
+      buffer = fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`cue ${String(res.status)}`);
+          return res.arrayBuffer();
+        })
+        .then((bytes) => context.decodeAudioData(bytes));
+      // A failed fetch is not kept, so the next tap tries again.
+      buffer.catch(() => this.#cueBuffers.delete(url));
+      this.#cueBuffers.set(url, buffer);
+      while (this.#cueBuffers.size > CUE_CACHE_MAX) {
+        const oldest = this.#cueBuffers.keys().next().value;
+        if (oldest === undefined) break;
+        this.#cueBuffers.delete(oldest);
+      }
+    }
+    return buffer;
+  }
+
+  /**
    * Plays a short prepared voice cue over the translation, lowered meanwhile.
    * Only when the person has sound on: a cue never starts audio they paused.
    * Resolves true when the cue played to its end.
@@ -188,34 +248,77 @@ export class ListenerAudio {
     if (!this.#wantPlaying) return Promise.resolve(false);
     this.stopCue();
     return new Promise((resolve) => {
-      const cue = new Audio(url);
-      this.#cue = cue;
       let settled = false;
+      let stopSound = (): void => undefined;
+      const playing: PlayingCue = {
+        stop: () => {
+          finish(false);
+        },
+      };
+      this.#cue = playing;
       const finish = (played: boolean): void => {
         if (settled) return;
         settled = true;
+        clearTimeout(limit);
         // A newer cue may already have taken over; only the current one restores the volume.
-        if (this.#cue === cue) {
+        if (this.#cue === playing) {
           this.#cue = null;
           this.setDucked(false);
         }
-        cue.pause();
+        stopSound();
         resolve(played);
       };
-      cue.addEventListener('ended', () => {
-        finish(true);
-      });
-      cue.addEventListener('error', () => {
-        finish(false);
-      });
-      // Never leave the translation lowered for longer than the cue can last.
-      setTimeout(() => {
+      // Never leave the translation lowered for longer than the cue can last
+      // (the time to fetch it included).
+      const limit = setTimeout(() => {
         finish(false);
       }, maxMs);
       this.setDucked(true);
-      cue.play().catch(() => {
-        finish(false);
-      });
+
+      const context = this.#cueContext;
+      if (context !== null && context.state !== 'closed') {
+        if (context.state !== 'running') void context.resume().catch(() => undefined);
+        this.#decoded(url, context)
+          .then((buffer) => {
+            if (settled) return;
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(context.destination);
+            source.onended = () => {
+              finish(true);
+            };
+            stopSound = () => {
+              try {
+                source.stop();
+              } catch {
+                // already stopped
+              }
+            };
+            source.start();
+          })
+          .catch(() => {
+            if (!settled) this.#playCueElement(url, finish, (stop) => (stopSound = stop));
+          });
+        return;
+      }
+      this.#playCueElement(url, finish, (stop) => (stopSound = stop));
+    });
+  }
+
+  /** The fallback: an <audio> element of its own (works where the browser lets a page play after a first tap). */
+  #playCueElement(url: string, finish: (played: boolean) => void, onStop: (stop: () => void) => void): void {
+    const cue = new Audio(url);
+    onStop(() => {
+      cue.pause();
+    });
+    cue.addEventListener('ended', () => {
+      finish(true);
+    });
+    cue.addEventListener('error', () => {
+      finish(false);
+    });
+    cue.play().catch(() => {
+      finish(false);
     });
   }
 
@@ -223,17 +326,32 @@ export class ListenerAudio {
   stopCue(): void {
     const cue = this.#cue;
     if (!cue) return;
+    cue.stop();
     this.#cue = null;
-    cue.pause();
     this.setDucked(false);
+  }
+
+  /**
+   * Leaves the current room without telling the handlers: a room that is being
+   * replaced (a fresh grant after LiveKit gave up) or closed is not news.
+   */
+  #dropRoom(): void {
+    const room = this.#room;
+    if (!room) return;
+    room.removeAllListeners();
+    void room.disconnect();
+    this.#room = null;
+    this.#track = null;
+    this.#lastStats = null;
   }
 
   close(): void {
     this.stopCue();
+    void this.#cueContext?.close().catch(() => undefined);
+    this.#cueContext = null;
+    this.#cueBuffers.clear();
     this.#audio.pause();
-    void this.#room?.disconnect();
-    this.#room = null;
-    this.#track = null;
+    this.#dropRoom();
     void this.#meter?.context.close().catch(() => undefined);
     this.#meter = null;
   }
