@@ -33,6 +33,12 @@ What this means in the app:
   the input side only, about **$0.32 per hour**.
 - Each language has its own session, and each session is billed for its own
   input.
+- A listener may choose a fixed voice instead of the speaker's own (the
+  default). Each voice in use for a language is one more session for that
+  language, billed like a language: up to **$2.21 per hour** for as long as at
+  least one listener hears it. With the four voices offered, a language heard
+  in every voice costs up to five times one language. Nobody choosing keeps the
+  cost as above.
 
 | Example (speaker in Romanian) | Engine cost |
 | --- | --- |
