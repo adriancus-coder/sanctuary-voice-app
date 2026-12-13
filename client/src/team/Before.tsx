@@ -81,6 +81,7 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
           {sending === 'failed' ? (
             <div class="tm-error tm-mic__failed" role="alert">
               <p>{has(`error.${mic.failure.value ?? ''}`) ? t(`error.${mic.failure.value ?? ''}`) : t('mic.failed')}</p>
+              {mic.retrying.value ? <p class="tm-muted">{t('mic.autoRetry')}</p> : null}
               <Button
                 variant="secondary"
                 icon="refresh"

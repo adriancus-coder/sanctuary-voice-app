@@ -62,6 +62,7 @@ const en: Strings = {
   'mic.connecting': 'Connecting the microphone…',
   'mic.failed': 'The microphone is not reaching the sound server. Check the internet connection, then try again.',
   'mic.retry': 'Try again',
+  'mic.autoRetry': 'Trying again by itself in a few seconds…',
 
   'langs.title': 'Translation languages',
   'langs.add': 'Add a language',
@@ -471,6 +472,7 @@ const ro: Strings = {
   'mic.connecting': 'Se conectează microfonul…',
   'mic.failed': 'Microfonul nu ajunge la serverul de sunet. Verifică internetul, apoi încearcă din nou.',
   'mic.retry': 'Încearcă din nou',
+  'mic.autoRetry': 'Reîncerc singur în câteva secunde…',
 
   'langs.title': 'Limbi de traducere',
   'langs.add': 'Adaugă o limbă',
@@ -880,6 +882,7 @@ const nb: Strings = {
   'mic.connecting': 'Kobler til mikrofonen…',
   'mic.failed': 'Mikrofonen når ikke lydserveren. Sjekk internettforbindelsen, og prøv igjen.',
   'mic.retry': 'Prøv igjen',
+  'mic.autoRetry': 'Prøver igjen av seg selv om noen sekunder…',
 
   'langs.title': 'Oversettelsesspråk',
   'langs.add': 'Legg til et språk',
