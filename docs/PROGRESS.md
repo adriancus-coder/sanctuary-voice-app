@@ -89,3 +89,10 @@ not block the app build (Gemini is the decided engine).
 - **Adding a listener language**: stored and checked for completeness with
   English as fallback; machine translation of the interface and the owner's
   review screen are not built.
+- **"Repară întârzierea"** (team page: a listener whose delay reads too high,
+  its details, and a language whose translation delay is high) — one tap that
+  jumps the language to the live edge, restarts its engine session, and/or
+  reconnects the phone, depending on which part of the delay is long
+  (`planDelayFix`). Unit-tested on the mock engine; not yet tried in a real
+  service. The same work fixed the automatic jump at 12 s, which lowered the
+  queue figure but kept playing the old buffered audio.

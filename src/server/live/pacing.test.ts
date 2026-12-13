@@ -63,3 +63,32 @@ describe('AudioPacer', () => {
     assert.ok(frame.every((s) => s === 0));
   });
 });
+
+describe('AudioPacer jump to live', () => {
+  // A ramp: sample i holds i % 30000, so what plays next tells where in the queue we are.
+  const ramp = (n: number, from: number): Int16Array => Int16Array.from({ length: n }, (_, i) => (from + i) % 30000 + 1);
+
+  it('on the team\'s request drops the old queue, so the next frame is from the live edge', () => {
+    const pacer = new AudioPacer({ sampleRate: 1000 });
+    pacer.push(ramp(8000, 0)); // 8 s queued, under the automatic jump
+    const dropped = pacer.jumpToLive();
+    assert.equal(Math.round(dropped), 6500);
+    assert.equal(Math.round(pacer.backlogMs), 1500);
+    const frame = pacer.pull(20);
+    assert.equal(frame[0], 6501); // the start of the kept 1.5 s tail, not the start of the queue
+  });
+
+  it('does nothing when already at the live edge', () => {
+    const pacer = new AudioPacer({ sampleRate: 1000 });
+    pacer.push(ramp(1000, 0));
+    assert.equal(pacer.jumpToLive(), 0);
+    assert.equal(pacer.pull(20)[0], 1);
+  });
+
+  it('the automatic jump also really drops the buffered audio', () => {
+    const pacer = new AudioPacer({ sampleRate: 1000 });
+    pacer.push(ramp(13000, 0));
+    assert.equal(Math.round(pacer.backlogMs), 1500);
+    assert.equal(pacer.pull(20)[0], 11501);
+  });
+});

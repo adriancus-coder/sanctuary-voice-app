@@ -91,6 +91,11 @@ export class FirstAudioLatency {
     this.#lastOutputAt = nowMs;
   }
 
+  /** Onsets up to `seq` are never paired (they happened before this measurer existed). */
+  skipOnsetsUpTo(seq: number): void {
+    this.#matchedSeq = Math.max(this.#matchedSeq, seq);
+  }
+
   /** Smoothed first-audio delay in ms; null until one clean measurement exists. */
   get valueMs(): number | null {
     return this.#valueMs === null ? null : Math.round(this.#valueMs);

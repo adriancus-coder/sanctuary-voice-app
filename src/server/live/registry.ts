@@ -207,6 +207,18 @@ export class LiveServiceRegistry {
     this.#entries.get(churchId)?.service.removeConsumer(language, consumerId);
   }
 
+  /** The team's "fix the delay": see `LiveService.jumpToLive`. Null when the service or language is not running. */
+  jumpToLive(churchId: string, language: string): number | null {
+    return this.#entries.get(churchId)?.service.jumpToLive(language) ?? null;
+  }
+
+  /** The team's "fix the delay": see `LiveService.restartLanguage`. */
+  async restartLanguage(churchId: string, language: string): Promise<boolean> {
+    const entry = this.#entries.get(churchId);
+    if (!entry) return false;
+    return entry.service.restartLanguage(language);
+  }
+
   async stopAll(): Promise<void> {
     await Promise.all([...this.#entries.keys()].map((id) => this.stop(id)));
   }

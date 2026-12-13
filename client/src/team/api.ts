@@ -130,6 +130,8 @@ export interface BridgeCode {
 }
 export type MessagePreset = 'start-audio' | 'volume' | 'headphones';
 export type RemoteCommand = 'reconnect' | 'test-tone' | 'switch-text' | 'change-language' | 'low-bandwidth' | 'reload';
+/** What "Repară întârzierea" did (see the server's planDelayFix). */
+export type DelayFix = 'jump' | 'restart' | 'reconnect';
 
 /** A failed call: the server's own code (for wording in the team's language) and message. */
 export class ApiError extends Error {
@@ -212,6 +214,7 @@ export const api = {
   messageText: (deviceCode: string, text: string) => call<{ ok: boolean }>('POST', '/api/live/message', { deviceCode, text }),
   command: (target: string, command: RemoteCommand, data?: Record<string, unknown>) => call<{ ok: boolean }>('POST', '/api/live/command', { target, command, ...(data ? { data } : {}) }),
   resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
+  fixDelay: (target: { language?: string; deviceCode?: string; connId?: string }) => call<{ ok: boolean; language: string; done: DelayFix[]; failed: DelayFix[] }>('POST', '/api/live/fix-delay', target),
   bridge: () => call<BridgeView>('GET', '/api/team/bridge'),
   setBridgeText: (sendText: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { sendText }),
   bridgePairCode: () => call<BridgeCode>('POST', '/api/bridge/pair-code'),
