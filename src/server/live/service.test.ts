@@ -150,27 +150,27 @@ describe('LiveService chosen voices', () => {
     };
     await service.start();
     await service.addConsumer('en', 'dev-1', 'listener');
-    await service.addConsumer('en', 'dev-2', 'listener', 'Kore');
-    await service.addConsumer('en', 'dev-3', 'listener', 'Kore');
+    await service.addConsumer('en', 'dev-2', 'listener', 'Charon');
+    await service.addConsumer('en', 'dev-3', 'listener', 'Charon');
 
     assert.deepEqual(opened, [
       { target: 'en', voice: undefined },
-      { target: 'en', voice: 'Kore' },
+      { target: 'en', voice: 'Charon' },
     ]);
     assert.ok(transport.tracks.has('en'));
-    assert.ok(transport.tracks.has('en_Kore'));
-    const kore = service.snapshot().languages.find((l) => l.voice === 'Kore');
-    assert.equal(kore?.language, 'en');
-    assert.equal(kore.consumers, 2);
+    assert.ok(transport.tracks.has('en_Charon'));
+    const man = service.snapshot().languages.find((l) => l.voice === 'Charon');
+    assert.equal(man?.language, 'en');
+    assert.equal(man.consumers, 2);
 
     transport.pushMic(micFrame(100));
     await clock.advance(200);
     assert.equal(texts.filter((t) => t.language === 'en').length, 1, 'both voices translate the same words; readers get them once');
 
     // The last listener of a voice leaving closes that voice only.
-    service.removeConsumer('en', 'dev-2', 'Kore');
-    service.removeConsumer('en', 'dev-3', 'Kore');
-    assert.equal(transport.tracks.get('en_Kore')?.closed, true);
+    service.removeConsumer('en', 'dev-2', 'Charon');
+    service.removeConsumer('en', 'dev-3', 'Charon');
+    assert.equal(transport.tracks.get('en_Charon')?.closed, true);
     assert.equal(transport.tracks.get('en')?.closed, false);
     await service.stop();
   });

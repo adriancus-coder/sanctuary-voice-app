@@ -11,6 +11,7 @@
  * pump; in production the defaults build the Gemini engine and the LiveKit worker
  * transport from config.
  */
+import { DEFAULT_VOICE } from '../../lib/voices.ts';
 import type { Engine } from '../../engine-test/types.ts';
 import { GeminiLiveTranslateEngine } from '../../engine-test/engines/gemini.ts';
 import type { Config } from '../config.ts';
@@ -79,7 +80,8 @@ function stoppedSnapshot(churchId: string): ServiceSnapshot {
  */
 function geminiEngine(config: Config): Engine {
   if (!config.features.engine) throw new AppError(503, 'engine_unavailable', 'The translation engine has no API key on this server.');
-  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false });
+  // A fixed voice, never a copy of the speaker's: listeners may pick the other one (src/lib/voices.ts).
+  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false, voiceName: DEFAULT_VOICE });
 }
 
 export class LiveServiceRegistry {

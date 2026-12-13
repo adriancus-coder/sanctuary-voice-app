@@ -7,7 +7,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { LISTENER_VOICES } from '../../../src/lib/voices.ts';
+import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
@@ -213,10 +213,7 @@ export function Listen(props: ListenProps): JSX.Element {
   );
 }
 
-/**
- * Which voice says the translation: the speaker's own (copied by the engine,
- * the default) or one of a few fixed voices. Remembered on this phone.
- */
+/** Which voice says the translation: a woman's (the default) or a man's. Remembered on this phone. */
 function VoicePicker({ onChange }: { onChange: (voice: string | null) => void }): JSX.Element {
   return (
     <label class="lv-voice">
@@ -228,9 +225,8 @@ function VoicePicker({ onChange }: { onChange: (voice: string | null) => void })
           onChange(value === '' ? null : value);
         }}
       >
-        <option value="">{t('voice.speaker')}</option>
         {LISTENER_VOICES.map((v) => (
-          <option key={v.id} value={v.id}>
+          <option key={v.id} value={normaliseVoice(v.id) ?? ''}>
             {t(v.labelKey)}
           </option>
         ))}

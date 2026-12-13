@@ -112,12 +112,19 @@ describe('live routes: listener token', () => {
     await owner(t);
     const slug = churchSlug(t);
 
-    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Kore' } });
+    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Charon' } });
     assert.equal(res.statusCode, 200);
     const body = res.json<{ voice: string | null; livekit: { track: string }; realtimePath: string }>();
-    assert.equal(body.voice, 'Kore');
-    assert.equal(body.livekit.track, 'tr_en_Kore');
-    assert.match(body.realtimePath, /voice=Kore/);
+    assert.equal(body.voice, 'Charon');
+    assert.equal(body.livekit.track, 'tr_en_Charon');
+    assert.match(body.realtimePath, /voice=Charon/);
+
+    // Asking for the default voice by name is the default stream.
+    const woman = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Kore' } });
+    const wb = woman.json<{ voice: string | null; livekit: { track: string }; realtimePath: string }>();
+    assert.equal(wb.voice, null);
+    assert.equal(wb.livekit.track, 'tr_en');
+    assert.doesNotMatch(wb.realtimePath, /voice=/);
 
     const bad = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Somebody' } });
     assert.equal(bad.statusCode, 400);
@@ -173,18 +180,18 @@ describe('live realtime channel: a chosen voice', () => {
 
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=VOIC&voice=Kore`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=VOIC&voice=Charon`);
     await once(ws, 'open');
-    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en' && l.voice === 'Kore'));
-    assert.ok(live.transport.tracks.has('en_Kore'));
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en' && l.voice === 'Charon'));
+    assert.ok(live.transport.tracks.has('en_Charon'));
 
-    // Back to the speaker's own voice: the Kore session closes, the default one opens.
+    // Back to the default voice: the Charon session closes, the default one opens.
     ws.send(JSON.stringify({ t: 'subscribe', language: 'en', voice: null }));
     await waitFor(() => {
       const langs = t.ctx.live.snapshot(churchId).languages;
       return langs.length === 1 && langs[0]?.voice === null;
     });
-    assert.equal(live.transport.tracks.get('en_Kore')?.closed, true);
+    assert.equal(live.transport.tracks.get('en_Charon')?.closed, true);
 
     ws.close();
     await once(ws, 'close');

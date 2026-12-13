@@ -29,7 +29,7 @@ export interface MediaTransport {
   openMic(): Promise<MicStream>;
   /**
    * Begin publishing one translated audio track. `language` is the stream's key:
-   * the language code, or language and voice ("ro_Kore") for a chosen voice.
+   * the language code, or language and voice ("ro_Charon") for a chosen voice.
    */
   openTrack(language: string, sampleRate: number): Promise<TrackSink>;
   close(): Promise<void>;

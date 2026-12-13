@@ -25,7 +25,7 @@ import { makeConn, type Conn, type ConnRole } from '../live/realtime.ts';
 import { parseClientMessage } from '../live/protocol.ts';
 import { toDelivery } from '../live/delay.ts';
 import { deriveHealth } from '../live/listener-health.ts';
-import { LISTENER_VOICES } from '../../lib/voices.ts';
+import { LISTENER_VOICES, normaliseVoice } from '../../lib/voices.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i, 'Not a valid language code.');
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
@@ -99,7 +99,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     ctx.deviceHistory.touch(church.id, deviceCode, { language: body.language, newService: body.deviceCode === undefined });
 
     const minted = await mintToken(livekit, { churchId: church.id, identity: deviceCode, role: 'listener' });
-    const voice = body.voice ?? null;
+    const voice = normaliseVoice(body.voice);
     const voiceParam = voice !== null ? `&voice=${encodeURIComponent(voice)}` : '';
     return reply.send({
       church: { slug: church.slug, name: church.name },
@@ -154,7 +154,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       deviceCode,
       language: query.language ?? null,
       // A chosen voice only makes sense for a phone; line-outs and worship screens use the default.
-      voice: query.role === 'listener' ? (query.voice ?? null) : null,
+      voice: query.role === 'listener' ? normaliseVoice(query.voice) : null,
       // The team's own label for this phone, if they gave it one at an earlier service.
       name: query.name ?? (kind ? (ctx.deviceHistory.get(church.id, deviceCode)?.name ?? null) : null),
       send: (message) => {
@@ -191,7 +191,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         case 'subscribe': {
           if (!kind) break;
           const next = message.language;
-          const nextVoice = conn.role === 'listener' && message.voice !== undefined ? message.voice : conn.voice;
+          const nextVoice = conn.role === 'listener' && message.voice !== undefined ? normaliseVoice(message.voice) : conn.voice;
           if (next === conn.language && nextVoice === conn.voice) break;
           if (conn.language) ctx.live.removeConsumer(church.id, conn.language, conn.id, conn.voice);
           conn.language = next;
