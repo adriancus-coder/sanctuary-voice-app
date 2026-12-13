@@ -162,14 +162,23 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // its remedy (see planDelayFix), then says what it did.
   app.post('/api/live/fix-delay', async (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    const body = parseBody(z.object({ language: LANGUAGE.optional(), deviceCode: DEVICE_CODE.optional() }).refine((b) => b.language !== undefined || b.deviceCode !== undefined, 'Name a language or a device.'), request.body);
-    const listener = body.deviceCode !== undefined ? (ctx.hub.listeners(account.churchId).find((l) => l.deviceCode === body.deviceCode) ?? null) : null;
+    const body = parseBody(
+      z
+        .object({ language: LANGUAGE.optional(), deviceCode: DEVICE_CODE.optional(), connId: z.string().min(1).max(64).optional() })
+        .refine((b) => b.language !== undefined || b.deviceCode !== undefined, 'Name a language or a device.'),
+      request.body,
+    );
+    // One phone can have two tabs open in different languages: the row the team
+    // tapped names its connection, so its own language and delivery are used.
+    const conns = body.deviceCode !== undefined ? ctx.hub.listeners(account.churchId).filter((l) => l.deviceCode === body.deviceCode) : [];
+    const listener = conns.find((l) => l.connId === body.connId) ?? conns[0] ?? null;
     if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
     const language = body.language ?? listener?.language ?? null;
     if (language === null) throw badRequest('That listener has not chosen a language yet.');
-    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language && l.active);
+    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language);
     if (!timing && listener === null) throw badRequest('That language is not being translated right now.');
     const planned = planDelayFix({
+      engineDown: timing !== undefined && !timing.active,
       queuedMs: timing?.lagMs ?? null,
       engineMs: timing?.latencyMs ?? null,
       deliveryMs: listener?.delivery?.totalMs ?? null,
@@ -180,7 +189,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
       if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language) !== null) done.push('jump');
       if (fix === 'restart' && (await ctx.live.restartLanguage(account.churchId, language))) done.push('restart');
       if (fix === 'reconnect' && listener !== null) {
-        ctx.hub.toDevice(account.churchId, listener.deviceCode, { t: 'command', command: 'reconnect' });
+        ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' });
         done.push('reconnect');
       }
     }

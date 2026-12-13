@@ -20,6 +20,31 @@ function make(detected = 'ro-RO') {
   });
   return { clock, engine, transport, service, states, texts };
 }
+/** A mock engine that counts its sessions and can be told to fail the next open. */
+class CountingEngine extends MockEngine {
+  opened = 0;
+  closed = 0;
+  failNext = false;
+  override async openSession(...args: Parameters<MockEngine['openSession']>): ReturnType<MockEngine['openSession']> {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('handshake failed');
+    }
+    this.opened += 1;
+    const session = await super.openSession(...args);
+    const close = session.close.bind(session);
+    return {
+      ...session,
+      outputSampleRate: session.outputSampleRate,
+      sendAudio: session.sendAudio.bind(session),
+      finish: session.finish.bind(session),
+      close: async () => {
+        this.closed += 1;
+        await close();
+      },
+    };
+  }
+}
 const micFrame = (ms = 100) => new Int16Array(Math.round((ms / 1000) * 16000));
 
 describe('LiveService consumer lifecycle', () => {
@@ -150,19 +175,62 @@ describe('LiveService fixing the delay', () => {
   });
 
   it('restarts a language\'s engine session, keeping its consumers and track', async () => {
-    const { service, transport } = make();
+    const clock = new FakeClock();
+    const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'], now: () => clock.now() });
     await service.start();
     await service.addConsumer('en', 'dev-1', 'listener');
+    await clock.advance(1000);
+    transport.pushMic(new Int16Array(1600).fill(8000));
+    await clock.advance(500);
+    assert.equal(service.snapshot().languages[0]?.latencyMs, 100);
     const track = transport.tracks.get('en');
+
     assert.equal(await service.restartLanguage('en'), true);
+    assert.equal(engine.opened, 2);
+    assert.equal(engine.closed, 1, 'the slow session is closed');
     const lang = service.snapshot().languages.find((l) => l.language === 'en');
     assert.ok(lang);
     assert.equal(lang.active, true);
     assert.equal(lang.consumers, 1);
-    assert.equal(lang.latencyMs, null); // measured afresh
+    assert.equal(lang.latencyMs, null, 'measured afresh');
     assert.equal(transport.tracks.get('en'), track);
     assert.equal(track?.closed, false);
     assert.equal(await service.restartLanguage('fr'), false);
     await service.stop();
   });
+
+  it('a listener joining during a restart waits for it instead of opening a second engine', async () => {
+    const { clock } = make();
+    const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'] });
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    const restart = service.restartLanguage('en');
+    const join = service.addConsumer('en', 'dev-2', 'listener');
+    assert.equal(await restart, true);
+    await join;
+    assert.equal(engine.opened, 2);
+    assert.equal(engine.closed, 1);
+    assert.equal(service.snapshot().languages[0]?.consumers, 2);
+    await service.stop();
+  });
+
+  it('after a failed restart the language can be restarted again', async () => {
+    const { clock } = make();
+    const engine = new CountingEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const transport = new MockTransport();
+    const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'] });
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    engine.failNext = true;
+    assert.equal(await service.restartLanguage('en'), false);
+    assert.equal(service.snapshot().languages[0]?.active, false);
+    assert.equal(await service.restartLanguage('en'), true);
+    assert.equal(service.snapshot().languages[0]?.active, true);
+    await service.stop();
+  });
+
 });

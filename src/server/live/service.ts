@@ -240,19 +240,35 @@ export class LiveService {
    * The team asked to restart this language's translation: a fresh engine
    * session (the slow one is closed), an empty queue, and a fresh delay
    * measurement. Listeners stay connected to the same track throughout and
-   * hear a moment of silence. Returns false when there is nothing to restart.
+   * hear a moment of silence. Also brings back a language whose engine failed
+   * to open. While it runs it is the session's one start in flight, so a
+   * listener joining meanwhile waits for it instead of opening a second engine.
+   * Returns false when there is nothing to restart or the new engine failed.
    */
   async restartLanguage(language: string): Promise<boolean> {
     const session = this.#sessions.get(language);
-    if (!session || !this.#running || session.starting || session.restarting || !session.engine) return false;
+    if (!session || !this.#running || session.starting) return false;
+    const work = this.#restart(session);
+    session.starting = work.then(
+      () => undefined,
+      () => undefined,
+    );
+    return work;
+  }
+
+  async #restart(session: LanguageSession): Promise<boolean> {
     session.restarting = true;
+    const wasLead = this.#leadSession() === session;
     const old = session.engine;
     session.engine = null;
     session.pacer?.jumpToLive(); // the old queue is part of the delay being fixed
     session.connected = false;
+    // Words the old engine had not closed stay as their own paragraph.
+    for (const p of session.flow.flush()) this.#o.events.onText?.({ language: session.language, ...p });
+    if (wasLead) for (const p of this.#sourceFlow.flush()) this.#o.events.onSourceText?.(p);
     this.#emitState();
     try {
-      await old.close();
+      await old?.close();
     } catch {
       /* ignore */
     }
@@ -261,7 +277,7 @@ export class LiveService {
         this.#onEngineEvent(session, event);
       });
       // The last consumer may have left while the new session was opening.
-      if (this.#sessions.get(language) !== session) {
+      if (this.#sessions.get(session.language) !== session) {
         await engineSession.close().catch(() => undefined);
         return false;
       }
@@ -272,10 +288,15 @@ export class LiveService {
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       session.latency = new FirstAudioLatency();
-      this.#o.events.onNotice?.({ language, message: 'translation restarted by the team', level: 'info' });
+      this.#o.events.onNotice?.({ language: session.language, message: 'translation restarted by the team', level: 'info' });
       return true;
+    } catch (err) {
+      // No engine now; the team can press again (restart also starts a missing engine).
+      this.#o.events.onNotice?.({ language: session.language, message: `translation restart failed: ${String(err)}`, level: 'warn' });
+      return false;
     } finally {
       session.restarting = false;
+      session.starting = null;
       this.#emitState();
     }
   }

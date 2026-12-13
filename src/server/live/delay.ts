@@ -112,10 +112,12 @@ export type DelayFix = 'jump' | 'restart' | 'reconnect';
 
 export const FIX_LIMITS = { queuedMs: 1500, engineMs: 5000, deliveryMs: 2500 } as const;
 
-export function planDelayFix(parts: { queuedMs: number | null; engineMs: number | null; deliveryMs: number | null; hasDevice: boolean }): DelayFix[] {
+export function planDelayFix(parts: { engineDown?: boolean; queuedMs: number | null; engineMs: number | null; deliveryMs: number | null; hasDevice: boolean }): DelayFix[] {
   const fixes: DelayFix[] = [];
+  // A language whose engine is not running (a failed restart): start it again.
+  if (parts.engineDown === true) fixes.push('restart');
   if (parts.queuedMs !== null && parts.queuedMs > FIX_LIMITS.queuedMs) fixes.push('jump');
-  if (parts.engineMs !== null && parts.engineMs > FIX_LIMITS.engineMs) fixes.push('restart');
+  if (parts.engineDown !== true && parts.engineMs !== null && parts.engineMs > FIX_LIMITS.engineMs) fixes.push('restart');
   if (parts.hasDevice && parts.deliveryMs !== null && parts.deliveryMs > FIX_LIMITS.deliveryMs) fixes.push('reconnect');
   if (fixes.length > 0) return fixes;
   return parts.hasDevice ? ['jump', 'reconnect'] : ['jump'];

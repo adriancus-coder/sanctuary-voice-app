@@ -55,6 +55,9 @@ describe('planDelayFix', () => {
     assert.deepEqual(planDelayFix({ queuedMs: 0, engineMs: 3000, deliveryMs: 6000, hasDevice: true }), ['reconnect']);
     assert.deepEqual(planDelayFix({ queuedMs: 0, engineMs: 3000, deliveryMs: 6000, hasDevice: false }), ['jump']);
   });
+  it('starts a language whose engine is down', () => {
+    assert.deepEqual(planDelayFix({ engineDown: true, queuedMs: 0, engineMs: null, deliveryMs: null, hasDevice: false }), ['restart']);
+  });
   it('combines remedies, and always does something', () => {
     assert.deepEqual(planDelayFix({ queuedMs: 9000, engineMs: 7000, deliveryMs: 3000, hasDevice: true }), ['jump', 'restart', 'reconnect']);
     assert.deepEqual(planDelayFix({ queuedMs: null, engineMs: null, deliveryMs: null, hasDevice: true }), ['jump', 'reconnect']);
