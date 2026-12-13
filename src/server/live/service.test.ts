@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
-import { LiveService, type ServiceSnapshot } from './service.ts';
+import { LiveService, type Scheduler, type ServiceSnapshot } from './service.ts';
 import { MockTransport } from './transport.ts';
 
 function make(detected = 'ro-RO') {
@@ -16,6 +16,7 @@ function make(detected = 'ro-RO') {
     engine,
     transport,
     sourceCandidates: ['ro', 'nb'],
+    lingerMs: 0,
     events: { onState: (s) => states.push(s), onText: (t) => texts.push({ language: t.language, text: t.text }) },
   });
   return { clock, engine, transport, service, states, texts };
@@ -164,6 +165,309 @@ describe('LiveService timing', () => {
   });
 });
 
+// ── Starting a language: consumers leaving mid-start, failures and retries ──
+
+/** Retries run only when the test fires them. */
+class ManualRetries {
+  readonly waiting: { ms: number; fn: () => void; cancelled: boolean }[] = [];
+  readonly schedule: Scheduler = (fn, ms) => {
+    const entry = { ms, fn, cancelled: false };
+    this.waiting.push(entry);
+    return () => {
+      entry.cancelled = true;
+    };
+  };
+  /** Fires the oldest pending retry; returns its wait, or null when none is pending. */
+  fireNext(): number | null {
+    const entry = this.waiting.find((e) => !e.cancelled);
+    if (!entry) return null;
+    this.waiting.splice(this.waiting.indexOf(entry), 1);
+    entry.fn();
+    return entry.ms;
+  }
+  get pending(): number {
+    return this.waiting.filter((e) => !e.cancelled).length;
+  }
+}
+
+/** Lets every pending promise continuation run. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+function makeGated(lingerMs = 0) {
+  const clock = new FakeClock();
+  const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0, detectedLanguage: 'ro-RO' });
+  const transport = new MockTransport();
+  const retries = new ManualRetries();
+  const notices: { language?: string; message: string; level: string }[] = [];
+  const service = new LiveService({
+    churchId: 'ch_1',
+    engine,
+    transport,
+    sourceCandidates: ['ro', 'nb'],
+    schedule: retries.schedule,
+    startRetryMs: [2000, 5000, 15000, 30000],
+    lingerMs,
+    events: { onNotice: (n) => notices.push(n) },
+  });
+  return { clock, engine, transport, retries, notices, service };
+}
+
+const lang = (service: LiveService, code: string) => service.snapshot().languages.find((l) => l.language === code);
+
+describe('LiveService: a consumer leaves while its language is starting (C4)', () => {
+  it('closes the engine session that finishes opening after the last consumer left', async () => {
+    const { engine, transport, service } = makeGated();
+    await service.start();
+    engine.holdOpens = true;
+    const joining = service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    service.removeConsumer('en', 'dev-1');
+    engine.releaseOpens();
+    await joining;
+    await settle();
+
+    assert.equal(engine.opens[0]?.closed, true, 'the late engine session is closed at once');
+    assert.equal(transport.opened.length, 0, 'no track is published for nobody');
+    assert.equal(service.snapshot().languages.length, 0);
+    await service.stop();
+  });
+
+  it('closes the engine session and the track when the consumer leaves while the track opens', async () => {
+    const { engine, transport, service } = makeGated();
+    await service.start();
+    transport.holdTracks = true;
+    const joining = service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    service.removeConsumer('en', 'dev-1');
+    transport.releaseTracks();
+    await joining;
+    await settle();
+
+    assert.equal(engine.opens[0]?.closed, true);
+    assert.equal(transport.opened[0]?.record.closed, true, 'the late track is closed at once');
+    await service.stop();
+  });
+
+  it('keeps the new session when someone joins again before the old start finished', async () => {
+    const { engine, transport, service } = makeGated();
+    await service.start();
+    engine.holdOpens = true;
+    const first = service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    service.removeConsumer('en', 'dev-1');
+    const second = service.addConsumer('en', 'dev-2', 'listener');
+    await settle();
+    engine.releaseOpens();
+    await Promise.all([first, second]);
+    await settle();
+
+    assert.equal(engine.opens.length, 2);
+    assert.equal(engine.opens[0]?.closed, true, 'the abandoned start is closed');
+    assert.equal(engine.opens[1]?.closed, false, 'the current one runs');
+    assert.equal(transport.opened.filter((t) => !t.record.closed).length, 1, 'one live track for the language, not two');
+    assert.equal(lang(service, 'en')?.active, true);
+    await service.stop();
+    assert.ok(engine.opens.every((o) => o.closed), 'Stop closes the running one');
+  });
+
+  it('closes a session still opening when the service is stopped', async () => {
+    const { engine, service } = makeGated();
+    await service.start();
+    engine.holdOpens = true;
+    const joining = service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    await service.stop();
+    engine.releaseOpens();
+    await joining;
+    await settle();
+    assert.equal(engine.opens[0]?.closed, true);
+  });
+});
+
+describe('LiveService: a language that fails to start (C2)', () => {
+  it('does not stay dead: it is retried with growing waits and starts once the engine answers', async () => {
+    const { engine, retries, notices, service } = makeGated();
+    await service.start();
+    engine.failOpens = 'connect timed out';
+    await service.addConsumer('en', 'dev-1', 'listener'); // resolves, does not throw
+
+    assert.equal(lang(service, 'en')?.active, false);
+    assert.equal(lang(service, 'en')?.startFailures, 1, 'the team sees the failure');
+    assert.ok(notices.some((n) => n.language === 'en' && n.level === 'warn' && n.message.includes('connect timed out')));
+
+    assert.equal(retries.fireNext(), 2000);
+    await settle();
+    assert.equal(lang(service, 'en')?.startFailures, 2);
+    assert.equal(retries.fireNext(), 5000, 'the wait grows');
+    await settle();
+
+    engine.failOpens = null;
+    assert.equal(retries.fireNext(), 15000);
+    await settle();
+    assert.equal(lang(service, 'en')?.active, true, 'running again without Stop/Start');
+    assert.equal(lang(service, 'en')?.startFailures, 0);
+    assert.equal(retries.pending, 0);
+    await service.stop();
+  });
+
+  it('recovers from a start that hangs and then times out', async () => {
+    const { engine, retries, service } = makeGated();
+    await service.start();
+    engine.holdOpens = true;
+    const joining = service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    engine.failHeldOpens('Gemini: WebSocket did not open within 30s');
+    await joining;
+    assert.equal(lang(service, 'en')?.startFailures, 1);
+    engine.holdOpens = false;
+    retries.fireNext();
+    await settle();
+    assert.equal(lang(service, 'en')?.active, true);
+    await service.stop();
+  });
+
+  it('keeps retrying at the longest wait', async () => {
+    const { engine, retries, service } = makeGated();
+    await service.start();
+    engine.failOpens = 'down';
+    await service.addConsumer('en', 'dev-1', 'listener');
+    const waits: (number | null)[] = [];
+    for (let i = 0; i < 6; i++) {
+      waits.push(retries.fireNext());
+      await settle();
+    }
+    assert.deepEqual(waits, [2000, 5000, 15000, 30000, 30000, 30000]);
+    await service.stop();
+  });
+
+  it('closes the engine session when the track fails to open', async () => {
+    const { engine, transport, retries, service } = makeGated();
+    await service.start();
+    transport.failTracks = 'publish refused';
+    await service.addConsumer('en', 'dev-1', 'listener');
+    await settle();
+    assert.equal(engine.opens[0]?.closed, true, 'no engine session is left running (and billed) without a track');
+    assert.equal(retries.pending, 1);
+
+    transport.failTracks = null;
+    retries.fireNext();
+    await settle();
+    assert.equal(lang(service, 'en')?.active, true);
+    await service.stop();
+  });
+
+  it('lets a new consumer join a failing language without a new attempt or an error', async () => {
+    const { engine, retries, service } = makeGated();
+    await service.start();
+    engine.failOpens = 'down';
+    await service.addConsumer('en', 'dev-1', 'listener');
+    await service.addConsumer('en', 'dev-2', 'listener');
+    assert.equal(engine.opens.length, 1, 'the second consumer waits for the scheduled retry');
+    assert.equal(retries.pending, 1);
+    await service.stop();
+  });
+
+  it('cancels the retry when the last consumer leaves, and when the service stops', async () => {
+    const { engine, retries, service } = makeGated();
+    await service.start();
+    engine.failOpens = 'down';
+    await service.addConsumer('en', 'dev-1', 'listener');
+    service.removeConsumer('en', 'dev-1');
+    assert.equal(retries.pending, 0);
+
+    await service.addConsumer('nb', 'dev-2', 'listener');
+    assert.equal(retries.pending, 1);
+    await service.stop();
+    assert.equal(retries.pending, 0);
+    assert.equal(engine.opens.length, 2, 'nothing is opened after Stop');
+  });
+});
+
+describe('LiveService: a language keeps running a while after its last consumer left (H1)', () => {
+  it('does not close the engine when the only listener drops off and comes back within the grace period', async () => {
+    const { engine, transport, retries, service } = makeGated(45_000);
+    await service.start();
+    await service.addConsumer('ru', 'dev-1', 'listener');
+    service.removeConsumer('ru', 'dev-1');
+    assert.equal(engine.opens[0]?.closed, false, 'still running during the grace period');
+    assert.equal(lang(service, 'ru')?.consumers, 0);
+    assert.equal(retries.pending, 1);
+
+    await service.addConsumer('ru', 'dev-1', 'listener'); // the phone is back
+    assert.equal(retries.pending, 0, 'the scheduled stop is cancelled');
+    assert.equal(engine.opens.length, 1, 'no new engine session was needed');
+    assert.equal(transport.opened.length, 1);
+    await service.stop();
+  });
+
+  it('stops the language once the grace period passes with nobody back', async () => {
+    const { engine, transport, retries, service } = makeGated(45_000);
+    await service.start();
+    await service.addConsumer('ru', 'dev-1', 'listener');
+    service.removeConsumer('ru', 'dev-1');
+    assert.equal(retries.fireNext(), 45_000);
+    await settle();
+    assert.equal(engine.opens[0]?.closed, true);
+    assert.equal(transport.opened[0]?.record.closed, true);
+    assert.equal(service.snapshot().languages.length, 0);
+    await service.stop();
+  });
+
+  it('a stop during the grace period closes everything and leaves no timer behind', async () => {
+    const { engine, retries, service } = makeGated(45_000);
+    await service.start();
+    await service.addConsumer('ru', 'dev-1', 'listener');
+    service.removeConsumer('ru', 'dev-1');
+    await service.stop();
+    assert.equal(engine.opens[0]?.closed, true);
+    assert.equal(retries.pending, 0);
+  });
+
+  it('a start that fails during the grace period is not retried once the grace period ends', async () => {
+    const { engine, retries, service } = makeGated(45_000);
+    await service.start();
+    engine.failOpens = 'down';
+    await service.addConsumer('ru', 'dev-1', 'listener'); // fails, retry scheduled
+    service.removeConsumer('ru', 'dev-1'); // grace period scheduled
+    assert.equal(retries.pending, 2);
+    // The retry fires first: with nobody consuming it does not open anything.
+    retries.fireNext();
+    await settle();
+    assert.equal(engine.opens.length, 1);
+    retries.fireNext(); // grace ends
+    await settle();
+    assert.equal(retries.pending, 0);
+    assert.equal(service.snapshot().languages.length, 0);
+    await service.stop();
+  });
+});
+
+describe('LiveService: a cap on languages running at once (C1)', () => {
+  it('starts no session past the cap, and starts one again once a language frees its place', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const notices: string[] = [];
+    const service = new LiveService({ churchId: 'ch_1', engine, transport: new MockTransport(), sourceCandidates: ['ro', 'nb'], lingerMs: 0, maxSessions: 2, events: { onNotice: (n) => notices.push(n.message) } });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    await service.addConsumer('ru', 'b', 'listener');
+    await service.addConsumer('uk', 'c', 'listener');
+    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'ru']);
+    assert.equal(engine.opens.length, 2);
+    assert.ok(notices.some((m) => m.includes('the most allowed')));
+
+    await service.addConsumer('en', 'd', 'listener'); // a running language still takes consumers
+    assert.equal(service.snapshot().languages.find((l) => l.language === 'en')?.consumers, 2);
+
+    service.removeConsumer('ru', 'b');
+    await service.addConsumer('uk', 'c', 'listener');
+    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'uk']);
+    await service.stop();
+  });
+});
+
 describe('LiveService song pause', () => {
   it('stops sending the microphone to the engine while paused (after a short silence) and resumes at once', async () => {
     const { engine, transport, service, states } = make();
@@ -263,12 +567,14 @@ describe('LiveService fixing the delay', () => {
     const service = new LiveService({ churchId: 'ch_1', engine, transport, sourceCandidates: ['ro', 'nb'] });
     await service.start();
     engine.failNext = true;
-    await assert.rejects(service.addConsumer('en', 'dev-1', 'listener'));
+    await service.addConsumer('en', 'dev-1', 'listener'); // fails; an automatic retry is scheduled
     assert.equal(service.snapshot().languages[0]?.active, false);
+    assert.equal(service.snapshot().languages[0]?.startFailures, 1);
     assert.equal(transport.tracks.has('en'), false);
     assert.equal(await service.restartLanguage('en'), true);
     assert.equal(service.snapshot().languages[0]?.active, true);
     assert.equal(transport.tracks.has('en'), true);
+    assert.equal(service.snapshot().languages[0]?.startFailures, 0, 'the restart also ends the failing state');
     await service.stop();
   });
 
@@ -286,7 +592,6 @@ describe('LiveService fixing the delay', () => {
     assert.equal(service.snapshot().languages[0]?.active, true);
     await service.stop();
   });
-
 });
 
 describe('LiveService chosen voices', () => {

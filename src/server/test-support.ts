@@ -14,6 +14,7 @@ import type {
 import { loadConfig, type Config } from './config.ts';
 import { openDatabase } from './db/db.ts';
 import { createLogger } from './logger.ts';
+import { issueListenerTicket } from './live/ticket.ts';
 import { createContext, type AppContext, type ContextOverrides } from './context.ts';
 import { buildApp } from './app.ts';
 import { MemoryMailer } from './mail/mailer.ts';
@@ -36,7 +37,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
 }
 
 /** Live-path seams a test can inject: a mock engine, an in-memory transport, a manual pump. */
-export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice' | 'songResumeAfterMs'>;
+export type LiveOverrides = Pick<ContextOverrides, 'engineFactory' | 'transportFactory' | 'pumpScheduler' | 'translator' | 'voice' | 'lingerMs' | 'songResumeAfterMs'>;
 
 /**
  * A fake WebAuthn verifier: it accepts whatever response the client sends and
@@ -75,7 +76,7 @@ export async function freshApp(overrides: Record<string, string> = {}, live: Liv
   const log = createLogger({ level: 'silent' });
   const mailer = new MemoryMailer();
   const webauthn = new FakeWebAuthn();
-  const ctx = createContext({ config, db, log }, { mailer, webauthn, ...live });
+  const ctx = createContext({ config, db, log }, { mailer, webauthn, lingerMs: 0, ...live });
   const app = await buildApp(ctx);
   await app.ready();
   return { app, ctx, mailer, webauthn };
@@ -85,5 +86,12 @@ export function freshContext(overrides: Record<string, string> = {}, live: LiveO
   const config = testConfig(overrides);
   const db = openDatabase(':memory:');
   const log = createLogger({ level: 'silent' });
-  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), ...live });
+  return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), lingerMs: 0, ...live });
+}
+
+/** The `&ticket=…` a listener gets from `POST /listen`, for tests that open the realtime channel directly. */
+export function listenerTicketParam(ctx: AppContext, slug: string, device: string): string {
+  const church = ctx.churches.getBySlug(slug);
+  if (!church) throw new Error(`no church ${slug}`);
+  return `&ticket=${encodeURIComponent(issueListenerTicket(ctx.config.cookieSecret, church.id, device))}`;
 }

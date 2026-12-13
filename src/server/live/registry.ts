@@ -48,6 +48,8 @@ export interface RegistryOptions {
   readonly scheduler?: PumpScheduler;
   readonly sourceCandidates?: readonly string[];
   readonly frameMs?: number;
+  /** How long a language keeps running after its last consumer left (see LiveService); tests pass 0. */
+  readonly lingerMs?: number;
 }
 
 /** What a follower of the live services is told. Every callback is optional. */
@@ -87,6 +89,7 @@ export class LiveServiceRegistry {
   readonly #scheduler: PumpScheduler;
   readonly #sourceCandidates: readonly string[];
   readonly #frameMs: number;
+  readonly #lingerMs: number | undefined;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
@@ -103,6 +106,7 @@ export class LiveServiceRegistry {
     this.#scheduler = options.scheduler ?? intervalScheduler;
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
+    this.#lingerMs = options.lingerMs;
   }
 
   /** Lets another part of the server (the worship bridge) follow every church's live service. */
@@ -157,6 +161,7 @@ export class LiveServiceRegistry {
       transport,
       sourceCandidates: this.#sourceCandidates,
       frameMs: this.#frameMs,
+      ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
       events: {
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);

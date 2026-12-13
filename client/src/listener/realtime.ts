@@ -23,6 +23,8 @@ export interface LanguageState {
   readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
+  /** Failed attempts to open the language since it last ran (it is retried by itself). */
+  readonly startFailures?: number;
 }
 /**
  * The state of the stream a device hears: its language in its voice. A language

@@ -32,6 +32,40 @@ const DEFAULT_FRAME_MS = 20;
 /** How often a language's listeners are sent a timing mark while its audio flows. */
 const MARK_EVERY_MS = 2000;
 /**
+ * When a language's engine session or track fails to open, it is tried again
+ * after these waits, the last one repeating for as long as the language has
+ * consumers. A hiccup towards Google at the moment the first listener arrives
+ * must not leave that language silent for the rest of the service.
+ */
+export const DEFAULT_START_RETRY_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
+
+/**
+ * How long a language keeps translating after its last consumer left. A phone
+ * on the church Wi-Fi that drops for a few seconds comes back to a language
+ * that is still running, instead of closing the engine session and opening a
+ * new one (up to 30 s, with the context lost).
+ */
+export const DEFAULT_LINGER_MS = 45_000;
+
+/**
+ * At most this many engine sessions run for one church at a time. Each one is
+ * billed by the hour and costs the server CPU; a church translates into a few
+ * languages, so a higher number only ever comes from a fault or from abuse.
+ */
+export const DEFAULT_MAX_SESSIONS = 8;
+
+/** Runs `fn` once after `ms`; returns a function that cancels it. */
+export type Scheduler = (fn: () => void, ms: number) => () => void;
+
+const timeoutScheduler: Scheduler = (fn, ms) => {
+  const timer = setTimeout(fn, ms);
+  timer.unref();
+  return () => {
+    clearTimeout(timer);
+  };
+};
+
+/**
  * When the speech is paused, this much silence still goes to the engine, so a
  * sentence cut off by the pause is closed and translated rather than left hanging.
  */
@@ -62,6 +96,12 @@ export interface LanguageSnapshot {
   readonly latencyMs: number | null;
   readonly speed: number;
   readonly droppedMs: number;
+  /**
+   * Failed attempts to open this language since it last ran; 0 while it runs or
+   * is starting for the first time. Above 0 with `active` false, the language
+   * is not translating and is being retried by itself.
+   */
+  readonly startFailures: number;
 }
 
 export interface ServiceSnapshot {
@@ -99,6 +139,14 @@ export interface LiveServiceOptions {
   readonly events?: LiveServiceEvents;
   /** Wall clock in ms; injected by tests. */
   readonly now?: () => number;
+  /** Waits between attempts to open a language that failed to start (the last one repeats). */
+  readonly startRetryMs?: readonly number[];
+  /** How long a language keeps running after its last consumer left; 0 stops it at once. */
+  readonly lingerMs?: number;
+  /** The most language sessions this service runs at once. */
+  readonly maxSessions?: number;
+  /** Schedules retries and lingering stops; injected by tests. */
+  readonly schedule?: Scheduler;
 }
 
 function bufferToInt16(buf: Buffer): Int16Array {
@@ -135,11 +183,22 @@ interface LanguageSession {
   /** A team-asked engine restart is in flight. */
   restarting: boolean;
   pacerRate: number | null;
-  /** Bumped whenever the engine is replaced; events from an older engine are ignored. */
-  generation: number;
   readonly flow: ParagraphFlow;
   markSeq: number;
   msSinceMark: number;
+  /**
+   * Bumped whenever the engine is replaced or the session is stopped or
+   * dropped. A start still in flight from an earlier generation closes what it
+   * opened instead of attaching it, and events from an engine of an earlier
+   * generation are ignored.
+   */
+  generation: number;
+  /** Failed attempts to open since the language last ran. */
+  startFailures: number;
+  /** Cancels the scheduled retry, if one is waiting. */
+  cancelRetry: (() => void) | null;
+  /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
+  cancelLinger: (() => void) | null;
 }
 
 const ENTRIES_PER_FLOW = 1_000_000;
@@ -169,6 +228,10 @@ export class LiveService {
       frameMs: options.frameMs ?? DEFAULT_FRAME_MS,
       events: options.events ?? {},
       now: options.now ?? Date.now,
+      startRetryMs: options.startRetryMs ?? DEFAULT_START_RETRY_MS,
+      lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
+      maxSessions: options.maxSessions ?? DEFAULT_MAX_SESSIONS,
+      schedule: options.schedule ?? timeoutScheduler,
     };
   }
 
@@ -185,9 +248,7 @@ export class LiveService {
     this.#running = true;
     this.#startedAtMs = this.#o.now();
     // Start any languages that already have consumers waiting.
-    for (const session of this.#sessions.values()) {
-      if (!session.engine && !session.starting) session.starting = this.#startSession(session);
-    }
+    for (const session of this.#sessions.values()) this.#beginStart(session);
     await Promise.all([...this.#sessions.values()].map((s) => s.starting).filter((p): p is Promise<void> => p !== null));
     this.#emitState();
   }
@@ -231,13 +292,19 @@ export class LiveService {
     const key = channelKey(language, voice);
     let session = this.#sessions.get(key);
     if (!session) {
-      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
+      if (this.#sessions.size >= this.#o.maxSessions) {
+        this.#o.events.onNotice?.({ language, message: `not started: already ${String(this.#sessions.size)} translation sessions running, the most allowed`, level: 'warn' });
+        return;
+      }
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, cancelRetry: null, cancelLinger: null };
       this.#sessions.set(key, session);
     }
     session.consumers.add(consumerId);
-    if (this.#running && !session.engine && !session.starting) {
-      session.starting = this.#startSession(session);
-    }
+    // Back within the grace period: the language never stopped.
+    session.cancelLinger?.();
+    session.cancelLinger = null;
+    this.#beginStart(session);
+    // Never rejects: a failed start is retried by itself and shown in the state.
     await session.starting;
     this.#emitState();
   }
@@ -247,8 +314,15 @@ export class LiveService {
     if (!session) return;
     session.consumers.delete(consumerId);
     if (session.consumers.size === 0) {
-      void this.#stopSession(session);
-      this.#sessions.delete(session.key);
+      if (this.#o.lingerMs > 0 && this.#running) {
+        // Keep it running a little while: the consumer may only have dropped off the Wi-Fi.
+        session.cancelLinger ??= this.#o.schedule(() => {
+          session.cancelLinger = null;
+          if (this.#sessions.get(session.key) === session && session.consumers.size === 0) this.#drop(session);
+        }, this.#o.lingerMs);
+      } else {
+        this.#drop(session);
+      }
     }
     this.#emitState();
   }
@@ -261,26 +335,92 @@ export class LiveService {
     };
   }
 
+  /** Stops a language nobody consumes any more and forgets it. */
+  #drop(session: LanguageSession): void {
+    // Dropped while its start may still be in flight: that start sees the new
+    // generation and closes whatever it opens.
+    this.#sessions.delete(session.key);
+    void this.#stopSession(session);
+    this.#emitState();
+  }
+
+  /** Starts the language's engine session and track, unless one is running, starting or waiting to retry. */
+  #beginStart(session: LanguageSession): void {
+    if (!this.#running || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
+    const run = this.#startSession(session);
+    session.starting = run;
+    // Cleared once settled (and only if no later start replaced it), so a failed start never looks in flight.
+    void run.finally(() => {
+      if (session.starting === run) session.starting = null;
+    });
+  }
+
+  /** Whether a start of this generation still belongs to a live session. */
+  #isCurrent(session: LanguageSession, generation: number): boolean {
+    return this.#running && session.generation === generation && this.#sessions.get(session.key) === session;
+  }
+
+  /**
+   * Opens the engine session and the track for a language. Never rejects:
+   *   - if the last consumer left (or the service stopped) while it was opening,
+   *     whatever was opened is closed at once and nothing is attached;
+   *   - if opening fails or times out, whatever was opened is closed, the team
+   *     is told, and another attempt is scheduled with a growing wait.
+   */
   async #startSession(session: LanguageSession): Promise<void> {
+    const generation = session.generation;
+    let engineSession: EngineSession | null = null;
+    let sink: TrackSink | null = null;
     try {
-      const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates, ...(session.voice !== null ? { voice: session.voice } : {}) }, this.#engineListener(session));
-      session.engine = engineSession;
-      // A track kept from a failed restart is reused when it fits; otherwise it
-      // is closed before a new one is opened, so no publication is left behind.
+      engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates, ...(session.voice !== null ? { voice: session.voice } : {}) }, this.#engineListener(session));
+      if (!this.#isCurrent(session, generation)) return;
+      // A track kept from a failed restart is reused when it fits; otherwise a
+      // new one is opened and the old one closed, so no publication is left behind.
       const keep = session.sink !== null && session.pacerRate === engineSession.outputSampleRate;
-      session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       if (!keep) {
+        sink = await this.#o.transport.openTrack(session.key, engineSession.outputSampleRate);
+        if (!this.#isCurrent(session, generation)) return;
         session.sink?.close();
-        session.sink = await this.#o.transport.openTrack(session.key, engineSession.outputSampleRate);
+        session.sink = sink;
+      }
+      session.engine = engineSession;
+      session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
+      session.startFailures = 0;
+      engineSession = null;
+      sink = null;
+    } catch (err) {
+      if (this.#isCurrent(session, generation)) {
+        session.startFailures += 1;
+        this.#o.events.onNotice?.({ language: session.language, message: `could not start (attempt ${String(session.startFailures)}): ${errorText(err)}`, level: 'warn' });
+        this.#scheduleRetry(session, generation);
       }
     } finally {
-      // Settled either way: a failed start must not look like one still in flight,
-      // or "Repară întârzierea" could never start the language again.
-      session.starting = null;
+      // Anything opened but not attached (cancelled or failed half-way) is closed here.
+      sink?.close();
+      if (engineSession) await closeQuietly(engineSession);
+      if (this.#isCurrent(session, generation)) this.#emitState();
     }
   }
 
+  #scheduleRetry(session: LanguageSession, generation: number): void {
+    const waits = this.#o.startRetryMs;
+    const wait = waits[Math.min(session.startFailures, waits.length) - 1] ?? 30_000;
+    session.cancelRetry = this.#o.schedule(() => {
+      session.cancelRetry = null;
+      if (!this.#isCurrent(session, generation)) return;
+      this.#beginStart(session);
+      this.#emitState();
+    }, wait);
+  }
+
   async #stopSession(session: LanguageSession): Promise<void> {
+    // A start in flight or a retry waiting must not bring this session back.
+    session.generation += 1;
+    session.cancelRetry?.();
+    session.cancelRetry = null;
+    session.cancelLinger?.();
+    session.cancelLinger = null;
+    session.starting = null;
     // Close the track first and synchronously, so a consumer leaving frees it at
     // once; the engine close is awaited last and may settle on a later tick.
     session.sink?.close();
@@ -288,11 +428,8 @@ export class LiveService {
     session.engine = null;
     session.pacer = null;
     session.sink = null;
-    try {
-      await engine?.close();
-    } catch {
-      /* ignore */
-    }
+    session.connected = false;
+    if (engine) await closeQuietly(engine);
   }
 
   /**
@@ -373,6 +510,9 @@ export class LiveService {
       }
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
+      session.startFailures = 0;
+      session.cancelRetry?.();
+      session.cancelRetry = null;
       // Measured afresh, from speech that starts after the new engine is in place:
       // an onset the old engine already heard would count the restart itself.
       session.latency = new FirstAudioLatency();
@@ -509,6 +649,7 @@ export class LiveService {
       latencyMs: s.latency.valueMs,
       speed: s.pacer?.speed ?? 1,
       droppedMs: Math.round(s.pacer?.totalDroppedMs ?? 0),
+      startFailures: s.startFailures,
     }));
     return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause };
   }
@@ -520,10 +661,23 @@ export class LiveService {
   async stop(): Promise<void> {
     this.#running = false;
     this.#startedAtMs = null;
-    for (const session of this.#sessions.values()) await this.#stopSession(session);
+    const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
+    for (const session of sessions) await this.#stopSession(session);
     this.#mic?.close();
     await this.#o.transport.close();
     this.#emitState();
   }
+}
+
+async function closeQuietly(engine: EngineSession): Promise<void> {
+  try {
+    await engine.close();
+  } catch {
+    /* already closed or never fully opened */
+  }
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

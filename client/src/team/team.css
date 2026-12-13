@@ -504,6 +504,10 @@ button.tm-link {
   font-size: var(--sv-text-sm);
   font-variant-numeric: tabular-nums;
 }
+.tm-langrow__note.is-problem {
+  color: var(--sv-problem);
+  font-weight: 600;
+}
 
 /* ---- Listeners ----------------------------------------------------------- */
 .tm-listeners {

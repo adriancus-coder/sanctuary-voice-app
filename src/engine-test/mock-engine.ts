@@ -28,6 +28,31 @@ export class MockEngine implements Engine {
   readonly label = 'Mock engine';
   readonly credentialEnvVars = [] as const;
   readonly pricing = { currency: 'USD', sourceUrl: 'n/a', asOf: '2026-01-01', items: [{ label: 'flat', unit: 'hour', unitPriceUsd: 1 }] } as const;
+  /**
+   * Test controls for the opening of a session. `failOpens` makes the next
+   * opens reject with that message; `holdOpens` makes them wait until
+   * `releaseOpens()` (or `failHeldOpens()`); `opens` records every session asked
+   * for and whether it was closed.
+   */
+  failOpens: string | null = null;
+  holdOpens = false;
+  readonly opens: { readonly target: string; closed: boolean }[] = [];
+  #held: { resolve: () => void; reject: (err: Error) => void }[] = [];
+
+  /** Lets every held open go ahead. */
+  releaseOpens(): void {
+    const held = this.#held;
+    this.#held = [];
+    for (const h of held) h.resolve();
+  }
+
+  /** Makes every held open fail (like a connect timeout). */
+  failHeldOpens(message: string): void {
+    const held = this.#held;
+    this.#held = [];
+    for (const h of held) h.reject(new Error(message));
+  }
+
   readonly #o: Required<Omit<MockEngineOptions, 'dropAtMs' | 'detectedLanguage'>> & { dropAtMs: readonly number[] | undefined; detectedLanguage: string | undefined };
 
   constructor(options: MockEngineOptions) {
@@ -66,7 +91,19 @@ export class MockEngine implements Engine {
     return { usdPerHour: usd, lines: [{ label: 'flat', usd, detail: `${usage.sourceAudioSeconds.toFixed(0)} s × ${String(this.#o.perSecondUsd)}` }] };
   }
 
-  openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
+  async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
+    const record = { target: options.target, closed: false };
+    this.opens.push(record);
+    if (this.holdOpens) {
+      await new Promise<void>((resolve, reject) => {
+        this.#held.push({ resolve, reject });
+      });
+    }
+    if (this.failOpens !== null) throw new Error(this.failOpens);
+    return this.#open(options, listener, record);
+  }
+
+  #open(options: SessionOptions, listener: SessionListener, record: { closed: boolean }): EngineSession {
     const o = this.#o;
     const pendingDrops = [...(o.dropAtMs ?? [])].sort((a, b) => a - b);
     let fedMs = 0;
@@ -116,11 +153,12 @@ export class MockEngine implements Engine {
       },
       close() {
         closed = true;
+        record.closed = true;
         listener({ type: 'closed' });
         return Promise.resolve();
       },
     };
     listener({ type: 'open' });
-    return Promise.resolve(session);
+    return session;
   }
 }
