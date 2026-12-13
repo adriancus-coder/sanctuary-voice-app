@@ -241,6 +241,22 @@ function AudioBreak(): JSX.Element | null {
   );
 }
 
+/**
+ * The one line that says how the sound is doing: live, or reconnecting. It
+ * replaces the separate "sound interrupted" banner so the state always sits in
+ * the same place, under the church's name.
+ */
+function LiveState({ running }: { running: boolean }): JSX.Element | null {
+  const broken = S.audioLink.value !== 'connected';
+  if (!running && !broken) return null;
+  return (
+    <p class={broken ? 'lv-state is-reconnecting' : 'lv-state'} role="status">
+      <span class="lv-live__dot" aria-hidden="true" />
+      {broken ? t('audio.reconnecting') : t('live')}
+    </p>
+  );
+}
+
 export function Listen(props: ListenProps): JSX.Element {
   const running = S.service.value?.running ?? false;
   const playing = S.playing.value;
@@ -254,39 +270,33 @@ export function Listen(props: ListenProps): JSX.Element {
     <main class="lv lv--listen">
       <header class="lv-top">
         <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
-        {running ? (
-          <span class="lv-live">
-            <span class="lv-live__dot" aria-hidden="true" />
-            {t('live')}
-          </span>
-        ) : null}
+        <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
+          {languageName()}
+        </Pill>
       </header>
 
-      <AudioBreak />
+      <div class="lv-hero">
+        <LiveState running={running} />
+        {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} capped={langState?.capped === true} />}
 
-      <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
-        {languageName()}
-      </Pill>
+        {S.heldForHeadphones.value ? (
+          <HeadphonesNotice />
+        ) : S.awaitingTap.value ? (
+          <Button variant="primary" size="lg" block class="lv-taphear" onClick={props.onTapToHear}>
+            {t('audio.tapToHear')}
+          </Button>
+        ) : (
+          <div class="lv-player">
+            <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? t('listen.pause') : t('listen.play')} onClick={props.onTogglePlay} />
+          </div>
+        )}
 
-      {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} capped={langState?.capped === true} />}
-
-      {S.heldForHeadphones.value ? (
-        <HeadphonesNotice />
-      ) : S.awaitingTap.value ? (
-        <Button variant="primary" size="lg" block class="lv-taphear" onClick={props.onTapToHear}>
-          {t('audio.tapToHear')}
-        </Button>
-      ) : (
-        <div class="lv-player">
-          <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? t('listen.pause') : t('listen.play')} onClick={props.onTogglePlay} />
-        </div>
-      )}
-
-      {S.weakConnection.value ? (
-        <p class="lv-weak" role="status">
-          {S.lowBandwidth.value ? t('lowBandwidth.on') : t('weak.note')}
-        </p>
-      ) : null}
+        {S.weakConnection.value ? (
+          <p class="lv-weak" role="status">
+            {S.lowBandwidth.value ? t('lowBandwidth.on') : t('weak.note')}
+          </p>
+        ) : null}
+      </div>
 
       <div class="lv-switches">
         <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
@@ -295,14 +305,15 @@ export function Listen(props: ListenProps): JSX.Element {
         <VoicePicker onChange={props.onChangeVoice} />
       </div>
 
-      <p class="lv-note">{t('listen.screenStaysOn')}</p>
-
-      <div class="lv-foot">
-        <DeviceChip />
-        <Button variant="outline" icon="alert" onClick={props.onProblem} disabled={S.problemSent.value}>
-          {S.problemSent.value ? t('problem.sent') : t('action.haveProblem')}
-        </Button>
-      </div>
+      <footer class="lv-foot">
+        <p class="lv-note">{t('listen.screenStaysOn')}</p>
+        <div class="lv-foot__row">
+          <DeviceChip />
+          <Button variant="outline" icon="alert" onClick={props.onProblem} disabled={S.problemSent.value}>
+            {S.problemSent.value ? t('problem.sent') : t('action.haveProblem')}
+          </Button>
+        </div>
+      </footer>
 
       <TeamMessage onDismiss={props.onDismissMessage} />
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
@@ -311,25 +322,37 @@ export function Listen(props: ListenProps): JSX.Element {
   );
 }
 
-/** Which voice says the translation: a woman's (the default) or a man's. Remembered on this phone. */
+/**
+ * Which voice says the translation: a woman's (the default) or a man's,
+ * remembered on this phone. Two options, so both are on screen as a pair of
+ * pills rather than hidden in a list.
+ */
 function VoicePicker({ onChange }: { onChange: (voice: string | null) => void }): JSX.Element {
+  const current = S.voice.value;
   return (
-    <label class="lv-voice">
-      <span class="lv-voice__label">{t('voice.label')}</span>
-      <select
-        value={S.voice.value ?? ''}
-        onChange={(e) => {
-          const value = e.currentTarget.value;
-          onChange(value === '' ? null : value);
-        }}
-      >
-        {LISTENER_VOICES.map((v) => (
-          <option key={v.id} value={normaliseVoice(v.id) ?? ''}>
-            {t(v.labelKey)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div class="lv-voice" role="group" aria-labelledby="lv-voice-label">
+      <span class="lv-voice__label" id="lv-voice-label">
+        {t('voice.label')}
+      </span>
+      <div class="lv-voice__options">
+        {LISTENER_VOICES.map((v) => {
+          const value = normaliseVoice(v.id);
+          const chosen = current === value;
+          return (
+            <Pill
+              key={v.id}
+              active={chosen}
+              aria-pressed={chosen}
+              onClick={() => {
+                if (!chosen) onChange(value);
+              }}
+            >
+              {t(v.labelKey)}
+            </Pill>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
