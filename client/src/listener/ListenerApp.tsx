@@ -6,7 +6,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type ListenGrant } from './api.ts';
+import { fetchChurch, fetchBundle, requestListen, HttpError, type Bundle, type EventLanguage, type ListenGrant } from './api.ts';
 import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
 import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
@@ -20,6 +20,9 @@ import { streamTrackName } from '../../../src/lib/voices.ts';
 import * as S from './state.ts';
 import { roomCommandWait } from './room-command.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
+
+/** How often the choose-language screen checks for a language added since it opened. */
+const CHOOSE_REFRESH_MS = 30_000;
 
 function slugFromPath(): string {
   const seg = location.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
@@ -50,6 +53,8 @@ export function ListenerApp(): JSX.Element {
   const audio = useRef<ListenerAudio | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** When the church's language list was last fetched, so the choose screen does not ask twice in a row. */
+  const languagesFetchedAt = useRef(0);
   /** Rejoining the audio room after LiveKit gave up on it (audit C7). */
   const audioRetry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({ timer: null, attempt: 0 });
   const slug = useRef<string>(slugFromPath());
@@ -89,6 +94,23 @@ export function ListenerApp(): JSX.Element {
       if (S.phase.value !== 'live') return;
       return keepScreenOn();
     });
+    // On the choose-language screen the list stays current: a language the team
+    // adds mid-service shows up here too (phones already listening hear of it on
+    // the realtime channel instead).
+    const stopChooseRefresh = effect(() => {
+      if (S.phase.value !== 'choose') return;
+      // Straight after the first load the list is fresh already; coming back from "change language" it may not be.
+      if (Date.now() - languagesFetchedAt.current > CHOOSE_REFRESH_MS / 3) void refreshLanguages();
+      const every = setInterval(() => void refreshLanguages(), CHOOSE_REFRESH_MS);
+      const onShow = (): void => {
+        if (document.visibilityState === 'visible') void refreshLanguages();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+        clearInterval(every);
+        document.removeEventListener('visibilitychange', onShow);
+      };
+    });
     const timer = setInterval(() => {
       void audio.current?.playout().then((p) => {
         audioOk.current = p.audioOk;
@@ -100,6 +122,7 @@ export function ListenerApp(): JSX.Element {
       stopFollowing();
       stopHolding();
       stopScreen();
+      stopChooseRefresh();
       stopWatching();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(timer);
@@ -160,6 +183,7 @@ export function ListenerApp(): JSX.Element {
     }
     try {
       const info = await fetchChurch(s);
+      languagesFetchedAt.current = Date.now();
       S.church.value = info;
       rememberChurch(s);
       const prefs = loadPrefs(s);
@@ -181,6 +205,22 @@ export function ListenerApp(): JSX.Element {
     } catch (err) {
       fail(err);
     }
+  }
+
+  /** Fetches the church's event languages again; a failure leaves the list as it was. */
+  async function refreshLanguages(): Promise<void> {
+    try {
+      const info = await fetchChurch(slug.current);
+      languagesFetchedAt.current = Date.now();
+      setLanguages(info.languages);
+    } catch {
+      /* keep what is on screen */
+    }
+  }
+
+  function setLanguages(languages: readonly EventLanguage[]): void {
+    const current = S.church.peek();
+    if (current !== null) S.church.value = { ...current, languages };
   }
 
   /** Shows why it did not work, in plain words, and tries again by itself when that can help. */
@@ -318,6 +358,10 @@ export function ListenerApp(): JSX.Element {
       case 'song-clear':
         S.song.value = null;
         audio.current?.stopCue();
+        break;
+      case 'languages':
+        // The team added a language mid-service: the picker offers it; what plays now is untouched.
+        setLanguages(message.languages);
         break;
       case 'signal':
         S.banner.value = { id: message.id, text: message.text };
