@@ -13,6 +13,8 @@ import { AddLanguage } from './AddLanguage.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
 import { MonitorCard } from './MonitorCard.tsx';
+import { ParticipantLinkCard } from './ParticipantLink.tsx';
+import { ListenerRules } from './ListenerRules.tsx';
 import { delayOf, levelOf } from './delay.ts';
 import { FixDelayButton } from './FixDelay.tsx';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
@@ -360,120 +362,6 @@ function ListenerRow({
   );
 }
 
-/** The listener limit (owner) and the blocked phones: rarely touched, so folded away. */
-export function ListenerRules({ account }: { account: Account }): JSX.Element {
-  const owner = account.role === 'owner';
-  const [limit, setLimit] = useState<number | null>(null);
-  const [draft, setDraft] = useState('');
-  const [blocked, setBlocked] = useState<readonly string[]>([]);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = (): void => {
-    void api
-      .settings()
-      .then((r) => {
-        setLimit(r.settings.listenerLimit);
-        // Keep what the owner has already started typing.
-        setDraft((typed) => (typed !== '' ? typed : r.settings.listenerLimit !== null ? String(r.settings.listenerLimit) : ''));
-      })
-      .catch(() => undefined);
-    void api
-      .blocked()
-      .then((r) => {
-        setBlocked(r.blocked);
-      })
-      .catch(() => undefined);
-  };
-
-  return (
-    <details
-      class="tm-rules"
-      onToggle={(e) => {
-        if (e.currentTarget.open) load();
-      }}
-    >
-      <summary>
-        {t('limit.title')}, {t('blocked.title').toLocaleLowerCase(teamLang.value)}
-      </summary>
-      <div class="tm-rules__body">
-        {owner ? (
-          <form
-            class="tm-inline"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const n = draft.trim() === '' ? null : Number.parseInt(draft, 10);
-              if (n !== null && (!Number.isFinite(n) || n < 1)) return;
-              setError(null);
-              void api
-                .setListenerLimit(n)
-                .then((r) => {
-                  setLimit(r.settings.listenerLimit);
-                  setSaved(true);
-                  setTimeout(() => {
-                    setSaved(false);
-                  }, 2500);
-                })
-                .catch((err: unknown) => {
-                  setError(errorText(err));
-                });
-            }}
-          >
-            <TextField
-              label={t('limit.label')}
-              hint={t('limit.note')}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              placeholder={t('limit.none')}
-              value={draft}
-              onInput={(e) => {
-                setDraft(e.currentTarget.value);
-              }}
-            />
-            <Button variant="secondary" type="submit">
-              {t('limit.save')}
-            </Button>
-          </form>
-        ) : (
-          <p class="tm-muted">{limit !== null ? t('limit.current', { n: limit }) : t('limit.none')}</p>
-        )}
-        <div aria-live="polite">
-          {saved ? <p class="tm-status is-ok">{limit !== null ? t('limit.current', { n: limit }) : t('limit.none')}</p> : null}
-          {error !== null ? <p class="tm-error">{error}</p> : null}
-        </div>
-        <h4 class="tm-detail__heading">{t('blocked.title')}</h4>
-        {blocked.length === 0 ? (
-          <p class="tm-muted">{t('blocked.none')}</p>
-        ) : (
-          <ul class="tm-blocked">
-            {blocked.map((code) => (
-              <li key={code}>
-                <span class="tm-code tm-code--plain">{code}</span>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    void api
-                      .block(code, false)
-                      .then((r) => {
-                        setBlocked(r.blocked);
-                      })
-                      .catch((err: unknown) => {
-                        setError(errorText(err));
-                      });
-                  }}
-                >
-                  {t('action.unblock')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </details>
-  );
-}
-
 /** Sound on: the phone says it plays (screen on or off). Mirrors the server's choice for a room reconnect. */
 function hasSoundOn(listener: ListenerInfo): boolean {
   return listener.language !== null && (listener.health.status === 'listening' || listener.health.status === 'listening-reading');
@@ -632,7 +520,7 @@ function ListenersCard({ account, service, languages, listeners }: { account: Ac
           </tbody>
         </table>
       )}
-      <ListenerRules account={account} />
+      <ListenerRules account={account} place="live" />
     </Card>
   );
 }
@@ -657,6 +545,7 @@ export function Live({ account, service, roster, languages, mic, busy, onAddLang
         <div class="tm-live__side">
           <MicCard mic={mic} live speaking={service.source} />
           <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
+          <ParticipantLinkCard />
           <MonitorCard service={service} />
           <SongsCard service={service} />
           <LineOutCard outputs={outputs} />

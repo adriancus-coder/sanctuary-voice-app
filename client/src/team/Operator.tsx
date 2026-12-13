@@ -10,7 +10,7 @@ import { Button } from '../ui/index.ts';
 import { RealtimeClient } from '../listener/realtime.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot } from './api.ts';
 import { Before } from './Before.tsx';
-import { Live, ListenerRules } from './Live.tsx';
+import { Live } from './Live.tsx';
 import { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
@@ -235,10 +235,7 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       ) : running ? (
         <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} onAddLanguage={addLanguage} />
       ) : (
-        <>
-          <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />
-          <ListenerRules account={account} />
-        </>
+        <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />
       )}
     </main>
   );
