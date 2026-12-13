@@ -588,32 +588,69 @@ a.tm-statusbar__alert:hover {
 }
 .tm-signals__row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--sv-space-3);
 }
+/* One tap, one sentence on every phone: warm tiles with a picture, so the
+   operator finds "Ne ridicăm" without reading. */
 .tm-signal {
-  min-height: 72px;
-  font-size: var(--sv-text-md);
-}
-.tm-signal--other {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sv-space-2);
-  padding: var(--sv-space-2) var(--sv-space-4);
-  border: 2px dashed var(--sv-border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sv-space-3);
+  min-height: 96px;
+  padding: var(--sv-space-3) var(--sv-space-4) var(--sv-space-4);
+  border: 1px solid color-mix(in srgb, var(--sv-accent) 45%, var(--sv-border));
   border-radius: var(--sv-radius);
-  background: transparent;
+  background: color-mix(in srgb, var(--sv-accent) 14%, var(--sv-surface));
   color: var(--sv-text);
   font: inherit;
   font-size: var(--sv-text-md);
   font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-snug);
+  text-align: start;
   cursor: pointer;
+  transition:
+    background var(--sv-dur-fast) var(--sv-ease),
+    transform var(--sv-dur-fast) var(--sv-ease);
+}
+.tm-signal:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sv-accent) 26%, var(--sv-surface));
+}
+.tm-signal:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.tm-signal:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tm-signal__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sv-radius-sm);
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+}
+.tm-signal--other {
+  border: 2px dashed var(--sv-border-strong);
+  background: transparent;
+}
+.tm-signal--other .tm-signal__icon {
+  background: var(--sv-surface-2);
+  color: var(--sv-text);
 }
 .tm-signal--other:hover,
 .tm-signal--other[aria-expanded='true'] {
   border-color: var(--sv-text-muted);
   background: var(--sv-surface);
+}
+@media (max-width: 30rem) {
+  .tm-signals__row {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 .tm-signals__other {
   padding: var(--sv-space-4);
@@ -661,34 +698,71 @@ a.tm-statusbar__alert:hover {
   }
 }
 
+/* Translation streams: one tile per language, listeners counted large. */
 .tm-langrows {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
+  gap: var(--sv-space-2);
 }
 .tm-langrow {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0 var(--sv-space-3);
-  padding: var(--sv-space-2) 0;
-  border-bottom: 1px solid var(--sv-border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sv-space-1);
+  min-width: 0;
+  padding: var(--sv-space-3);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-sm);
+  background: var(--sv-surface-2);
 }
-.tm-langrow:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+.tm-langrow.has-listeners {
+  background: color-mix(in srgb, var(--sv-ok) 8%, var(--sv-surface));
+  border-color: color-mix(in srgb, var(--sv-ok) 35%, var(--sv-border));
+}
+.tm-langrow.is-problem {
+  background: var(--sv-problem-tint);
+  border-color: color-mix(in srgb, var(--sv-problem) 45%, var(--sv-border));
+}
+.tm-langrow__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.tm-langrow__code {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--sv-surface);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-xs);
+  font-weight: var(--sv-weight-bold);
+  letter-spacing: 0.04em;
 }
 .tm-langrow__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--sv-weight-semibold);
 }
 .tm-langrow__count {
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-bold);
   font-variant-numeric: tabular-nums;
-  text-align: end;
+  line-height: var(--sv-leading-snug);
 }
 .tm-langrow__count.is-waiting {
+  font-size: var(--sv-text-base);
+  font-weight: var(--sv-weight-medium);
   color: var(--sv-text-muted);
 }
 .tm-langrow__note {
-  grid-column: 1 / -1;
   color: var(--sv-text-muted);
   font-size: var(--sv-text-sm);
   font-variant-numeric: tabular-nums;
