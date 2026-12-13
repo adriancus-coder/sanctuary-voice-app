@@ -94,6 +94,49 @@ describe('live routes: operator control', () => {
   });
 });
 
+describe('live routes: operator monitor', () => {
+  const grantOf = (token: string): { sub?: string; video: { canPublish?: boolean; canSubscribe?: boolean; hidden?: boolean } } =>
+    JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as { sub?: string; video: { canPublish?: boolean; canSubscribe?: boolean; hidden?: boolean } };
+
+  it('requires a signed-in team member', async () => {
+    const t = await freshApp({}, mockLive());
+    const res = await inj(t.app, makeJar(), 'GET', '/api/live/monitor-token');
+    assert.equal(res.statusCode, 401);
+    await t.app.close();
+  });
+
+  it('mints a hidden, subscribe-only token with its own identity per tab', async () => {
+    const t = await freshApp({}, mockLive());
+    const jar = await owner(t);
+    const a = await inj(t.app, jar, 'GET', '/api/live/monitor-token');
+    const b = await inj(t.app, jar, 'GET', '/api/live/monitor-token');
+    assert.equal(a.statusCode, 200);
+    const bodyA = a.json<{ livekit: { token: string; room: string }; identity: string }>();
+    const bodyB = b.json<{ identity: string }>();
+    const grant = grantOf(bodyA.livekit.token);
+    assert.equal(grant.video.canPublish, false, 'a monitor never publishes, so it can never feed the microphone');
+    assert.equal(grant.video.canSubscribe, true);
+    assert.equal(grant.video.hidden, true);
+    assert.match(bodyA.identity, /^monitor-/);
+    assert.notEqual(bodyA.identity, bodyB.identity);
+    assert.ok(bodyA.livekit.room.startsWith('church_'));
+    await t.app.close();
+  });
+
+  it('starts no stream and counts as no listener', async () => {
+    const t = await freshApp({}, mockLive());
+    const jar = await owner(t);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const church = t.ctx.churches.list()[0];
+    assert.ok(church);
+    await inj(t.app, jar, 'GET', '/api/live/monitor-token');
+    const state = (await inj(t.app, jar, 'GET', '/api/live/state')).json<{ state: ServiceSnapshot }>().state;
+    assert.equal(state.languages.filter((l) => l.active).length, 0, 'no paid stream opened for the monitor');
+    assert.equal(t.ctx.hub.countListeners(church.id), 0);
+    await t.app.close();
+  });
+});
+
 describe('live routes: listener token', () => {
   it('exchanges a language for a listener token and a realtime path', async () => {
     const t = await freshApp({}, mockLive());

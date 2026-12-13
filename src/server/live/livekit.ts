@@ -7,7 +7,10 @@
  *                 translated audio track per language;
  *   - listener  → subscribes only (to the one language track it chose), never
  *                 publishes. Listeners have no account; the identity is their
- *                 device code.
+ *                 device code;
+ *   - monitor   → a team member listening to a translation in their own
+ *                 browser: subscribes only, and is hidden, so it is no
+ *                 listener, no consumer and invisible to the worker.
  *
  * App state, text, commands and diagnostics do NOT go over LiveKit — they use
  * the app's own realtime channel (see realtime.ts). Verified against
@@ -17,7 +20,7 @@ import { AccessToken } from 'livekit-server-sdk';
 import { AppError } from '../errors.ts';
 import { streamTrackName } from '../../lib/voices.ts';
 
-export type LiveRole = 'operator' | 'worker' | 'listener';
+export type LiveRole = 'operator' | 'worker' | 'listener' | 'monitor';
 
 export interface LiveKitConfig {
   readonly url: string;
@@ -39,6 +42,7 @@ const TTL_SECONDS: Record<LiveRole, number> = {
   operator: 6 * 60 * 60,
   worker: 6 * 60 * 60,
   listener: 4 * 60 * 60,
+  monitor: 6 * 60 * 60,
 };
 
 export async function mintToken(
@@ -54,8 +58,10 @@ export async function mintToken(
   at.addGrant({
     roomJoin: true,
     room,
-    canPublish: input.role !== 'listener',
+    canPublish: input.role !== 'listener' && input.role !== 'monitor',
     canSubscribe: input.role !== 'operator',
+    // A monitor is not shown to the room: nobody counts or reads it.
+    ...(input.role === 'monitor' ? { hidden: true } : {}),
     // State/text/commands use the app's own channel, so no data channel here.
     canPublishData: false,
   });
