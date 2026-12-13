@@ -5,9 +5,9 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 ## 1. Where `next` stands
 
-- Written against `next` at **`fdf9537`** (Merge PR #34). Later commits are not
+- Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **310 tests passing**, 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing**, 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -29,6 +29,10 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 32 | Team alert when a language keeps failing to reconnect; stream cap made visible, self-admitting and configurable |
 | 33 | Headphones confirmation asked again after every page reload (also a team-sent reload); a plain audio reconnect does not re-ask |
 | 34 | Team page, Ascultători card: "reconnect everyone with sound on" and "reload everyone" (with confirmation); each phone waits a random moment up to 5 s; line-out outputs untouched |
+| 36 | Add a translation language while the service runs (`POST /api/team/languages`, owner or operator); open phones get the new list; removing a language is only possible before Start |
+| 37 | Phase 2: silence filter (H11) and speaker languages (H10) |
+| 38 | Phase 2: per-church religious glossary at `/team/glossary`, 50-term starter set, used in every translation prompt (H8) |
+| 39 | Listener app in the language the listener chose: 26 built in, others generated once by the text model and cached, RTL for Arabic and Persian |
 
 ## 2. Audit items: status
 
@@ -60,10 +64,22 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 
 ## 3. Still to do
 
-### Phase 2: audio and translation
-- Silence filter (H11) and speaker languages (H10): done; calibrate the threshold from the `microphone level over the last minute` log lines of a real service.
-- Measure CPU of the pump and DSP; move to `worker_threads` if tight (H5).
-- Real low-bandwidth mode (codec/bitrate), now only a flag.
+### Phase 2: audio and translation: done, with caveats
+The three Phase 2 items are merged (#37, #38). What is not proven yet:
+- **Glossary (H8):** sure on the text paths (signals, "Alt mesaj", songs).
+  On live speech it is sent as `systemInstruction`, but Google documents Live
+  Translate as taking no instructions, so its effect there is unconfirmed.
+- **Speaker language (H10):** the setting drives the "speaker speaks your
+  language" mutes; Gemini has no source-language field, so the model itself
+  still auto-detects.
+- **Silence filter (H11):** -50 dBFS / 15 s is untuned for a real room;
+  calibrate from the `microphone level over the last minute` log lines.
+- **Listener languages (#39):** the 22 new built-in catalogs and any
+  model-generated ones have not been read by native speakers.
+
+Left from the audit's Phase 2 list: measure CPU of the pump and DSP, move to
+`worker_threads` if tight (H5); a real low-bandwidth mode (codec/bitrate), now
+only a flag.
 
 ### Phase 3: UI/UX
 - Global status bar for the operator with alerts (mic without signal, language down, link lost).
@@ -89,7 +105,7 @@ that is already open: a modified client that ignores the reload stays
 connected (and keeps its LiveKit audio grant) until it disconnects. Fix: on
 block, close the device's open sockets in the hub.
 
-## 5. Listener app language (added after the handoff)
+## 5. Listener app language (#39)
 
 The whole listener app follows the language the person picked, and switches
 when they pick another.
@@ -115,10 +131,13 @@ when they pick another.
 - Not verified: the model-generated strings (no Gemini key here); the 22 new
   catalogs were written without a native speaker's review.
 
-## 6. Not verified
+## 6. Test server and what is not verified
 
-- Nothing above has run against real Gemini Live or LiveKit Cloud; there are
-  no credentials in the development environment. All of it is covered only by
-  unit tests with fakes.
-- The Render deploy of `next` could not be seen from here; whether the test
-  server runs `fdf9537` is not confirmed.
+- The test server is **dev.sanctuaryvoice.com**, and it deploys the `next`
+  branch (Render auto-deploys every commit; `render.yaml` still names the
+  service's domain `next.sanctuaryvoice.com`).
+- Nothing above has run against real Gemini Live or LiveKit Cloud yet; there
+  are no credentials in the development environment. All of it is covered
+  only by unit tests with fakes.
+- The Render deploy could not be seen from here; whether the test server runs
+  `d03bc12` is not confirmed.
