@@ -138,3 +138,50 @@ describe('LiveService timing', () => {
     await service.stop();
   });
 });
+
+describe('LiveService chosen voices', () => {
+  it('runs one engine session and track per voice a language is heard in, and passes the text on once', async () => {
+    const { clock, engine, service, transport, texts } = make();
+    const opened: { target: string; voice: string | undefined }[] = [];
+    const open = engine.openSession.bind(engine);
+    engine.openSession = (options, listener) => {
+      opened.push({ target: options.target, voice: options.voice });
+      return open(options, listener);
+    };
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener');
+    await service.addConsumer('en', 'dev-2', 'listener', 'Kore');
+    await service.addConsumer('en', 'dev-3', 'listener', 'Kore');
+
+    assert.deepEqual(opened, [
+      { target: 'en', voice: undefined },
+      { target: 'en', voice: 'Kore' },
+    ]);
+    assert.ok(transport.tracks.has('en'));
+    assert.ok(transport.tracks.has('en_Kore'));
+    const kore = service.snapshot().languages.find((l) => l.voice === 'Kore');
+    assert.equal(kore?.language, 'en');
+    assert.equal(kore.consumers, 2);
+
+    transport.pushMic(micFrame(100));
+    await clock.advance(200);
+    assert.equal(texts.filter((t) => t.language === 'en').length, 1, 'both voices translate the same words; readers get them once');
+
+    // The last listener of a voice leaving closes that voice only.
+    service.removeConsumer('en', 'dev-2', 'Kore');
+    service.removeConsumer('en', 'dev-3', 'Kore');
+    assert.equal(transport.tracks.get('en_Kore')?.closed, true);
+    assert.equal(transport.tracks.get('en')?.closed, false);
+    await service.stop();
+  });
+
+  it('keeps the text going from another voice when the default voice is not in use', async () => {
+    const { clock, service, transport, texts } = make();
+    await service.start();
+    await service.addConsumer('en', 'dev-1', 'listener', 'Charon');
+    transport.pushMic(micFrame(100));
+    await clock.advance(200);
+    assert.equal(texts.filter((t) => t.language === 'en').length, 1);
+    await service.stop();
+  });
+});

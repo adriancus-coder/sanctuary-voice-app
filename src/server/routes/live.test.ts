@@ -107,6 +107,23 @@ describe('live routes: listener token', () => {
     await t.app.close();
   });
 
+  it('gives the track and realtime path of a chosen voice, and refuses a voice it does not offer', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    const slug = churchSlug(t);
+
+    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Kore' } });
+    assert.equal(res.statusCode, 200);
+    const body = res.json<{ voice: string | null; livekit: { track: string }; realtimePath: string }>();
+    assert.equal(body.voice, 'Kore');
+    assert.equal(body.livekit.track, 'tr_en_Kore');
+    assert.match(body.realtimePath, /voice=Kore/);
+
+    const bad = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Somebody' } });
+    assert.equal(bad.statusCode, 400);
+    await t.app.close();
+  });
+
   it('returns 404 for an unknown church address', async () => {
     const t = await freshApp({}, mockLive());
     const res = await t.app.inject({ method: 'POST', url: '/api/churches/no-such-church/listen', payload: { language: 'en' } });
@@ -141,6 +158,37 @@ describe('live realtime channel (WebSocket)', () => {
     ws.close();
     await once(ws, 'close');
     await waitFor(() => t.ctx.live.snapshot(t.ctx.churches.list()[0]?.id ?? '').languages.length === 0);
+    await t.app.close();
+  });
+});
+
+describe('live realtime channel: a chosen voice', () => {
+  it('opens the voice a listener connects with, and moves them when they pick another', async () => {
+    const live = mockLive();
+    const t = await freshApp({}, live);
+    const jar = await owner(t);
+    const slug = churchSlug(t);
+    const churchId = t.ctx.churches.list()[0]?.id ?? '';
+    await inj(t.app, jar, 'POST', '/api/live/start');
+
+    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    const port = (t.app.server.address() as AddressInfo).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=VOIC&voice=Kore`);
+    await once(ws, 'open');
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en' && l.voice === 'Kore'));
+    assert.ok(live.transport.tracks.has('en_Kore'));
+
+    // Back to the speaker's own voice: the Kore session closes, the default one opens.
+    ws.send(JSON.stringify({ t: 'subscribe', language: 'en', voice: null }));
+    await waitFor(() => {
+      const langs = t.ctx.live.snapshot(churchId).languages;
+      return langs.length === 1 && langs[0]?.voice === null;
+    });
+    assert.equal(live.transport.tracks.get('en_Kore')?.closed, true);
+
+    ws.close();
+    await once(ws, 'close');
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages.length === 0);
     await t.app.close();
   });
 });

@@ -128,6 +128,8 @@ export class GeminiLiveTranslateEngine implements Engine {
     // The Live API needs v1beta; SDK >= 3 defaults to v1.
     const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
     const engineOptions = this.#options;
+    // A voice asked for by this session (a listener's choice) wins over the engine's own preset.
+    const voiceName = options.voice ?? engineOptions.voiceName;
 
     const state = {
       session: null as Session | null,
@@ -199,7 +201,7 @@ export class GeminiLiveTranslateEngine implements Engine {
           outputAudioTranscription: {},
           translationConfig: { targetLanguageCode: options.target, echoTargetLanguage: engineOptions.echoTargetLanguage ?? false },
           sessionResumption: state.resumptionHandle === undefined ? {} : { handle: state.resumptionHandle },
-          ...(engineOptions.voiceName !== undefined ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: engineOptions.voiceName } } } } : {}),
+          ...(voiceName !== undefined ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } } : {}),
           ...(engineOptions.systemInstruction !== undefined ? { systemInstruction: engineOptions.systemInstruction } : {}),
         },
         callbacks: {

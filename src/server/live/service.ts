@@ -2,7 +2,8 @@
  * The live translation service for one church.
  *
  * It ties together the engine (one session per target language, behind the
- * reused engine interface), the media transport (operator mic in, one translated
+ * reused engine interface, and one more for each preset voice a listener of
+ * that language chose), the media transport (operator mic in, one translated
  * track per language out) and the pacer (keeping each language's audio at the
  * live edge). Its defining rules:
  *
@@ -24,6 +25,7 @@ import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
+import { channelKey } from '../../lib/voices.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
@@ -32,6 +34,8 @@ const MARK_EVERY_MS = 2000;
 
 export interface LanguageSnapshot {
   readonly language: string;
+  /** The preset voice of this stream; null for the default (the speaker's own voice). */
+  readonly voice: string | null;
   readonly consumers: number;
   readonly active: boolean;
   readonly connected: boolean;
@@ -65,7 +69,7 @@ export interface LiveServiceEvents {
   onState?(snapshot: ServiceSnapshot): void;
   onNotice?(e: { language?: string; message: string; level: 'info' | 'warn' }): void;
   /** A timing mark: translated audio for this language was handed to the media path at `atMs`. */
-  onMark?(e: { language: string; seq: number; atMs: number }): void;
+  onMark?(e: { language: string; voice: string | null; seq: number; atMs: number }): void;
 }
 
 export interface LiveServiceOptions {
@@ -99,6 +103,9 @@ function int16ToBuffer(pcm: Int16Array): Buffer {
 
 interface LanguageSession {
   readonly language: string;
+  readonly voice: string | null;
+  /** language + voice: names the track and keys this session. */
+  readonly key: string;
   readonly consumers: Set<string>;
   engine: EngineSession | null;
   pacer: AudioPacer | null;
@@ -168,12 +175,13 @@ export class LiveService {
     }
   }
 
-  /** Registers a consumer for a language, starting its engine session if needed. */
-  async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
-    let session = this.#sessions.get(language);
+  /** Registers a consumer for a language (in a chosen voice, or the default), starting its engine session if needed. */
+  async addConsumer(language: string, consumerId: string, _kind: ConsumerKind, voice: string | null = null): Promise<void> {
+    const key = channelKey(language, voice);
+    let session = this.#sessions.get(key);
     if (!session) {
-      session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
-      this.#sessions.set(language, session);
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS };
+      this.#sessions.set(key, session);
     }
     session.consumers.add(consumerId);
     if (this.#running && !session.engine && !session.starting) {
@@ -183,13 +191,13 @@ export class LiveService {
     this.#emitState();
   }
 
-  removeConsumer(language: string, consumerId: string): void {
-    const session = this.#sessions.get(language);
+  removeConsumer(language: string, consumerId: string, voice: string | null = null): void {
+    const session = this.#sessions.get(channelKey(language, voice));
     if (!session) return;
     session.consumers.delete(consumerId);
     if (session.consumers.size === 0) {
       void this.#stopSession(session);
-      this.#sessions.delete(language);
+      this.#sessions.delete(session.key);
     }
     this.#emitState();
   }
@@ -198,7 +206,7 @@ export class LiveService {
     const listener = (event: SessionEvent): void => {
       this.#onEngineEvent(session, event);
     };
-    const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates }, listener);
+    const engineSession = await this.#o.engine.openSession({ target: session.language, sourceCandidates: this.#o.sourceCandidates, ...(session.voice !== null ? { voice: session.voice } : {}) }, listener);
     session.engine = engineSession;
     session.pacer = new AudioPacer({
       sampleRate: engineSession.outputSampleRate,
@@ -206,7 +214,7 @@ export class LiveService {
         this.#onPacing(session, e);
       },
     });
-    session.sink = await this.#o.transport.openTrack(session.language, engineSession.outputSampleRate);
+    session.sink = await this.#o.transport.openTrack(session.key, engineSession.outputSampleRate);
     session.starting = null;
   }
 
@@ -230,6 +238,21 @@ export class LiveService {
     return undefined;
   }
 
+  /**
+   * The session whose text a language's readers get. Every voice of a language
+   * translates the same speech, so only one is passed on: the default voice
+   * when it runs, otherwise the first live one.
+   */
+  #textLead(language: string): LanguageSession | undefined {
+    let first: LanguageSession | undefined;
+    for (const session of this.#sessions.values()) {
+      if (session.language !== language || session.engine === null) continue;
+      if (session.voice === null) return session;
+      first ??= session;
+    }
+    return first;
+  }
+
   #onEngineEvent(session: LanguageSession, event: SessionEvent): void {
     switch (event.type) {
       case 'open':
@@ -241,6 +264,7 @@ export class LiveService {
         session.pacer?.push(bufferToInt16(event.pcm));
         break;
       case 'text':
+        if (this.#textLead(session.language) !== session) break;
         for (const p of event.final ? session.flow.onTurnEnd(event.text) : session.flow.onFragment(event.text)) {
           this.#o.events.onText?.({ language: session.language, ...p });
         }
@@ -301,7 +325,7 @@ export class LiveService {
       if (session.msSinceMark >= MARK_EVERY_MS) {
         session.msSinceMark = 0;
         session.markSeq += 1;
-        this.#o.events.onMark?.({ language: session.language, seq: session.markSeq, atMs: this.#o.now() });
+        this.#o.events.onMark?.({ language: session.language, voice: session.voice, seq: session.markSeq, atMs: this.#o.now() });
       }
     }
   }
@@ -309,6 +333,7 @@ export class LiveService {
   snapshot(): ServiceSnapshot {
     const languages: LanguageSnapshot[] = [...this.#sessions.values()].map((s) => ({
       language: s.language,
+      voice: s.voice,
       consumers: s.consumers.size,
       active: s.engine !== null,
       connected: s.connected,
