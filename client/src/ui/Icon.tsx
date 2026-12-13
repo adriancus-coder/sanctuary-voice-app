@@ -27,7 +27,13 @@ export type IconName =
   | 'print'
   | 'refresh'
   | 'message'
-  | 'block';
+  | 'block'
+  | 'church'
+  | 'stand'
+  | 'sit'
+  | 'pray'
+  | 'book'
+  | 'phone';
 
 const PATHS: Record<IconName, JSX.Element> = {
   play: <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />,
@@ -104,6 +110,32 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M6 6l12 12" />
+    </>
+  ),
+  // A small church: cross, roof, door.
+  church: <path d="M12 2.5v4M10.25 4.25h3.5M12 6.5l-6.5 5.5V20.5h13V12zM10 20.5v-4a2 2 0 0 1 4 0v4" />,
+  // A standing person.
+  stand: (
+    <>
+      <circle cx="12" cy="4.5" r="1.75" />
+      <path d="M12 8v6.5M12 14.5l-2.5 6M12 14.5l2.5 6M8 10.5l4-2.5 4 2.5" />
+    </>
+  ),
+  // A person sitting on a chair.
+  sit: (
+    <>
+      <circle cx="9.5" cy="4.5" r="1.75" />
+      <path d="M9.5 8v5.5h5.5v6.5M7 10.5l2.5-2.5M6 12.5v8M6 16.5h7" />
+    </>
+  ),
+  // Hands together in prayer.
+  pray: <path d="M12 3.5c-1.5 2-2.5 4.5-2.5 7.5v4l-4 4.5M12 3.5c1.5 2 2.5 4.5 2.5 7.5v4l4 4.5M12 8v9.5" />,
+  // An open book.
+  book: <path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5M12 6.5c2-1.5 5-2 8.5-1.5v13c-3.5-.5-6.5 0-8.5 1.5M12 6.5v13" />,
+  phone: (
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      <path d="M11 18.5h2" />
     </>
   ),
 };

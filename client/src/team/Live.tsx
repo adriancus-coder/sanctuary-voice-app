@@ -5,10 +5,10 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, Icon, Pill, TextField } from '../ui/index.ts';
+import { Button, Card, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { streamOf } from '../listener/realtime.ts';
-import { MicCard } from './Before.tsx';
+import { MicCard, MoreHelp } from './Before.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
@@ -29,6 +29,9 @@ function labelOf(signal: SignalStatus): string {
   const own = signal.translations[teamLang.value] ?? signal.translations['en'];
   return own ?? Object.values(signal.translations)[0] ?? signal.id;
 }
+
+/** The picture on each built-in quick signal; a signal without one gets the speech bubble. */
+const SIGNAL_ICONS: Readonly<Record<string, IconName>> = { stand: 'stand', sit: 'sit', pray: 'pray', bible: 'book', break: 'pause' };
 
 /** A second tap this soon after a signal is a slip of the finger, not a new signal. */
 const DOUBLE_TAP_MS = 1500;
@@ -138,18 +141,20 @@ function Signals(): JSX.Element {
       </h2>
       <div class="tm-signals__row">
         {(view?.signals ?? []).map((s) => (
-          <Button
+          <button
             key={s.id}
-            variant="primary"
-            size="lg"
+            type="button"
             class="tm-signal"
             disabled={busy || (sent !== null && now - sent.atMs < DOUBLE_TAP_MS)}
             onClick={() => {
               fire(s);
             }}
           >
-            {labelOf(s)}
-          </Button>
+            <span class="tm-signal__icon" aria-hidden="true">
+              <Icon name={SIGNAL_ICONS[s.id] ?? 'message'} size={26} />
+            </span>
+            <span class="tm-signal__label">{labelOf(s)}</span>
+          </button>
         ))}
         <button
           type="button"
@@ -159,8 +164,10 @@ function Signals(): JSX.Element {
             setOther(!other);
           }}
         >
-          <Icon name="plus" size={22} />
-          <span>{t('signals.other')}</span>
+          <span class="tm-signal__icon" aria-hidden="true">
+            <Icon name="plus" size={22} />
+          </span>
+          <span class="tm-signal__label">{t('signals.other')}</span>
         </button>
       </div>
       {other ? (
@@ -239,9 +246,14 @@ function LanguagesCard({
           else if (state?.active === true && !state.connected) note = t('langs.reconnecting');
           else if (translationMs !== null) note = t('langs.translationDelay', { seconds: secondsText(translationMs) });
           return (
-            <li key={l.code} class="tm-langrow">
-              <span class="tm-langrow__name" lang={l.code}>
-                {l.displayName}
+            <li key={l.code} class={['tm-langrow', failing ? 'is-problem' : '', count > 0 ? 'has-listeners' : ''].filter(Boolean).join(' ')}>
+              <span class="tm-langrow__head">
+                <span class="tm-langrow__code" aria-hidden="true">
+                  {l.code.toUpperCase()}
+                </span>
+                <span class="tm-langrow__name" lang={l.code}>
+                  {l.displayName}
+                </span>
               </span>
               <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
               {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
@@ -252,7 +264,7 @@ function LanguagesCard({
       </ul>
       {/* Added mid-service: phones offer it at once, nobody already listening is interrupted. Removing waits until after the service. */}
       <AddLanguage languages={languages} busy={busy} onAdd={onAdd} />
-      <p class="tm-muted tm-gap-top">{t('langs.addLive')}</p>
+      <MoreHelp>{t('langs.addLive')}</MoreHelp>
     </Card>
   );
 }

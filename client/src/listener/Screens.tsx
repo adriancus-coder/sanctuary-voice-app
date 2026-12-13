@@ -78,7 +78,20 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
   const churchName = S.church.value?.church.name ?? '';
   return (
     <main class="lv lv--choose">
-      <h1 class="lv-church">{churchName}</h1>
+      <header class="lv-brand">
+        <span class="lv-brand__mark" aria-hidden="true">
+          <Icon name="church" />
+        </span>
+        <div class="lv-brand__text">
+          <h1 class="lv-church">{churchName}</h1>
+          {S.service.value?.running === true ? (
+            <span class="lv-livepill">
+              <span class="lv-live__dot" aria-hidden="true" />
+              {t('live')}
+            </span>
+          ) : null}
+        </div>
+      </header>
       <ChoosePrompt languages={languages} />
       <div class="lv-langs">
         {ordered.map((lang) => {
@@ -94,13 +107,20 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
                 onChoose(lang.code);
               }}
             >
+              {/* No flags: a language is not a country. The remembered one shows headphones. */}
+              <span class="lv-lang__mark" aria-hidden="true">
+                {highlighted ? <Icon name="headphones" size={22} /> : lang.code.split('-')[0]?.toUpperCase()}
+              </span>
               <span class="lv-lang__name">{lang.nativeName}</span>
               <span class="lv-lang__line">{lang.listenLine}</span>
             </button>
           );
         })}
       </div>
-      <p class="lv-note">{t('choose.headsetNote')}</p>
+      <div class="lv-hint">
+        <Icon name="headphones" />
+        <p class="lv-note">{t('choose.headsetNote')}</p>
+      </div>
       <DeviceChip />
       <AndroidAppLink />
     </main>
@@ -266,30 +286,41 @@ export function Listen(props: ListenProps): JSX.Element {
 
   if (S.showText.value) return <Read {...props} running={running} playing={playing} muted={muted} />;
 
+  const held = S.heldForHeadphones.value;
+  const awaiting = !held && S.awaitingTap.value;
+  const control = held ? null : (
+    <RoundButton
+      icon={playing && !awaiting ? 'pause' : 'play'}
+      label={awaiting ? t('audio.tapToHear') : playing ? t('listen.pause') : t('listen.play')}
+      onClick={awaiting ? props.onTapToHear : props.onTogglePlay}
+    />
+  );
+
   return (
     <main class="lv lv--listen">
-      <header class="lv-top">
-        <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
-        <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
-          {languageName()}
-        </Pill>
+      <header class="lv-brand">
+        <span class="lv-brand__mark" aria-hidden="true">
+          <Icon name="church" />
+        </span>
+        <div class="lv-brand__text">
+          <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+          <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
+            {languageName()}
+          </Pill>
+        </div>
       </header>
 
       <div class="lv-hero">
         <LiveState running={running} />
-        {S.song.value ? <Song onToggleSongVoice={props.onToggleSongVoice} /> : <SpeakingArea muted={muted} source={source} playing={playing} capped={langState?.capped === true} />}
-
-        {S.heldForHeadphones.value ? (
-          <HeadphonesNotice />
-        ) : S.awaitingTap.value ? (
-          <Button variant="primary" size="lg" block class="lv-taphear" onClick={props.onTapToHear}>
-            {t('audio.tapToHear')}
-          </Button>
+        {S.song.value ? (
+          <>
+            <Song onToggleSongVoice={props.onToggleSongVoice} />
+            {control !== null ? <div class="lv-player">{control}</div> : null}
+          </>
         ) : (
-          <div class="lv-player">
-            <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? t('listen.pause') : t('listen.play')} onClick={props.onTogglePlay} />
-          </div>
+          <SpeakingArea muted={muted} source={source} playing={playing && !awaiting} capped={langState?.capped === true} awaiting={awaiting} control={control} />
         )}
+        {held ? <HeadphonesNotice /> : null}
 
         {S.weakConnection.value ? (
           <p class="lv-weak" role="status">
@@ -297,6 +328,14 @@ export function Listen(props: ListenProps): JSX.Element {
           </p>
         ) : null}
       </div>
+
+      {S.song.value ? null : (
+        <LiveText
+          onOpen={() => {
+            props.onToggleText(true);
+          }}
+        />
+      )}
 
       <div class="lv-switches">
         <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
@@ -308,7 +347,12 @@ export function Listen(props: ListenProps): JSX.Element {
       <footer class="lv-foot">
         <p class="lv-note">{t('listen.screenStaysOn')}</p>
         <div class="lv-foot__row">
-          <DeviceChip />
+          {S.deviceCode.value !== null ? (
+            <span class="lv-phonechip">
+              <Icon name="phone" size={18} />
+              <DeviceChip />
+            </span>
+          ) : null}
           <Button variant="outline" icon="alert" onClick={props.onProblem} disabled={S.problemSent.value}>
             {S.problemSent.value ? t('problem.sent') : t('action.haveProblem')}
           </Button>
@@ -319,6 +363,37 @@ export function Listen(props: ListenProps): JSX.Element {
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/**
+ * The newest translated text, in a card under the player, for a glance without
+ * leaving the screen: the last finished sentence or two and, in amber, what is
+ * arriving now. Tapping it opens the reading screen. Nothing shows until text
+ * has arrived.
+ */
+function LiveText({ onOpen }: { onOpen: () => void }): JSX.Element | null {
+  const flow = S.transcript.value;
+  const recent = flow.paragraphs.slice(-2);
+  const now = flow.progress?.text ?? '';
+  if (recent.length === 0 && now === '') return null;
+  return (
+    <button type="button" class="lv-livetext" onClick={onOpen}>
+      <span class="lv-livetext__title">
+        <Icon name="text" size={18} />
+        {t('read.area')}
+      </span>
+      <span class="lv-livetext__body" lang={S.language.value ?? undefined}>
+        <span class="lv-livetext__flow">
+          {recent.map((p, i) => (
+            <span key={i} class="lv-livetext__done">
+              {p.text}{' '}
+            </span>
+          ))}
+          {now !== '' ? <span class="lv-livetext__now">{now}</span> : null}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -370,11 +445,34 @@ function HeadphonesNotice(): JSX.Element {
   );
 }
 
-function SpeakingArea({ muted, source, playing, capped }: { muted: boolean; source: string | null; playing: boolean; capped: boolean }): JSX.Element {
+function SpeakingArea({
+  muted,
+  source,
+  playing,
+  capped,
+  awaiting,
+  control,
+}: {
+  muted: boolean;
+  source: string | null;
+  playing: boolean;
+  capped: boolean;
+  awaiting: boolean;
+  control: JSX.Element | null;
+}): JSX.Element {
+  const moving = playing && !muted;
   return (
     <section class="lv-speaking">
-      <VoiceBars active={playing && !muted} size="lg" />
-      <h2 class="lv-heading">{playing && !muted ? t('listen.heading.on') : t('listen.heading.off')}</h2>
+      {/* The play control in the middle of the voice: bars on both sides move only while the translation plays. */}
+      <div class="lv-stage">
+        <VoiceBars active={moving} count={9} />
+        {control ?? <span class="lv-stage__gap" />}
+        <span class="lv-stage__mirror">
+          <VoiceBars active={moving} count={9} />
+        </span>
+      </div>
+      <h2 class="lv-heading">{moving ? t('listen.heading.on') : t('listen.heading.off')}</h2>
+      {awaiting ? <p class="lv-taphint">{t('audio.tapToHear')}</p> : null}
       {capped ? <p class="lv-speakingline">{t('listen.waitingPlace')}</p> : null}
       {muted ? (
         <>
@@ -383,7 +481,7 @@ function SpeakingArea({ muted, source, playing, capped }: { muted: boolean; sour
         </>
       ) : (
         // Until the engine has recognised the speaker's language there is nothing true to say.
-        source !== null && <p class="lv-speakingline">{t('listen.speakingNow', { language: sourceName(source) })}</p>
+        source !== null && <p class="lv-speakerpill">{t('listen.speakingNow', { language: sourceName(source) })}</p>
       )}
     </section>
   );
