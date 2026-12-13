@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { freshApp, type TestApp } from '../test-support.ts';
 import type { ChurchLanguage } from '../churches/languages.ts';
+import { MockEngine } from '../../engine-test/mock-engine.ts';
+import { FakeClock } from '../../engine-test/fake-clock.ts';
+import { MockTransport } from '../live/transport.ts';
 
 function makeJar() {
   const store = new Map<string, string>();
@@ -177,6 +180,42 @@ describe('church settings', () => {
 
     const bad = await inj(t.app, jar, 'PATCH', '/api/team/settings', { requireHeadphones: 'yes' });
     assert.equal(bad.statusCode, 400);
+    await t.app.close();
+  });
+
+  it('keeps the speaker languages the owner sets, and a running service follows them (H10)', async () => {
+    const transport = new MockTransport();
+    const engine = new MockEngine({ clock: new FakeClock(), speechThreshold: 2 });
+    const t = await freshApp({}, { engineFactory: () => engine, transportFactory: () => transport, pumpScheduler: { start: () => () => undefined } });
+    const jar = await owner(t);
+    const churchId = t.ctx.churches.list()[0]?.id ?? '';
+    interface Body {
+      settings: { speakerLanguages: string[]; speakerLanguagesInUse: string[] };
+    }
+
+    const first = (await inj(t.app, jar, 'GET', '/api/team/settings')).json<Body>();
+    assert.deepEqual(first.settings.speakerLanguages, []);
+    assert.deepEqual(first.settings.speakerLanguagesInUse, ['ro', 'nb'], 'the default until the church sets its own');
+
+    t.ctx.churchLanguages.set(churchId, [{ code: 'ro' }, { code: 'en' }]);
+    await t.ctx.live.start(churchId);
+    assert.equal(t.ctx.live.snapshot(churchId).source, 'ro');
+
+    const set = await inj(t.app, jar, 'PATCH', '/api/team/settings', { speakerLanguages: ['EN', 'ro', 'en'] });
+    assert.equal(set.statusCode, 200);
+    assert.deepEqual(set.json<Body>().settings.speakerLanguages, ['en', 'ro'], 'lower-cased, duplicates dropped');
+    assert.deepEqual(set.json<Body>().settings.speakerLanguagesInUse, ['en', 'ro']);
+    assert.equal(t.ctx.live.snapshot(churchId).source, 'en', 'the running service follows at once');
+
+    // Another setting leaves them; an empty list goes back to the default.
+    await inj(t.app, jar, 'PATCH', '/api/team/settings', { listenerLimit: 40 });
+    assert.deepEqual(t.ctx.churchSettings.get(churchId).speakerLanguages, ['en', 'ro']);
+    const reset = await inj(t.app, jar, 'PATCH', '/api/team/settings', { speakerLanguages: [] });
+    assert.deepEqual(reset.json<Body>().settings.speakerLanguagesInUse, ['ro', 'nb']);
+
+    assert.equal((await inj(t.app, jar, 'PATCH', '/api/team/settings', { speakerLanguages: ['ro', 'nb', 'en', 'ru', 'uk'] })).statusCode, 400);
+    assert.equal((await inj(t.app, jar, 'PATCH', '/api/team/settings', { speakerLanguages: ['romanian!'] })).statusCode, 400);
+    await t.ctx.live.stopAll();
     await t.app.close();
   });
 });

@@ -22,7 +22,7 @@ function ownName(code: string): string {
   return code;
 }
 
-export function AddLanguage({ languages, busy = false, onAdd }: { languages: readonly EventLanguage[]; busy?: boolean; onAdd: (code: string) => void }): JSX.Element | null {
+export function AddLanguage({ languages, busy = false, label, onAdd }: { languages: readonly Pick<EventLanguage, 'code'>[]; busy?: boolean; label?: string; onAdd: (code: string) => void }): JSX.Element | null {
   const [adding, setAdding] = useState(false);
   const available = CANDIDATES.filter((c) => !languages.some((l) => l.code === c));
   const [choice, setChoice] = useState(available[0] ?? '');
@@ -40,7 +40,7 @@ export function AddLanguage({ languages, busy = false, onAdd }: { languages: rea
           setAdding(true);
         }}
       >
-        {t('langs.add')}
+        {label ?? t('langs.add')}
       </Button>
     );
   }

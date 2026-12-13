@@ -736,3 +736,158 @@ describe('LiveService fixing the delay of a chosen voice', () => {
     await service.stop();
   });
 });
+
+describe('LiveService silence filter (H11)', () => {
+  function quietService(holdMs = 15_000) {
+    const clock = new FakeClock();
+    // A huge speech threshold: the mock engine itself says nothing; output is sent by hand.
+    const engine = new MockEngine({ clock, delayMs: 100, outputSampleRate: 24000, speechThreshold: 2 });
+    const transport = new MockTransport();
+    const texts: string[] = [];
+    const sources: string[] = [];
+    const notices: string[] = [];
+    const service = new LiveService({
+      churchId: 'ch_1',
+      engine,
+      transport,
+      sourceCandidates: ['ro', 'nb'],
+      lingerMs: 0,
+      now: () => clock.now(),
+      silence: { holdMs },
+      events: { onText: (t) => texts.push(t.text), onSourceText: (t) => sources.push(t.text), onNotice: (n) => notices.push(n.message) },
+    });
+    const say = (ms: number, level = 8000) => {
+      transport.pushMic(new Int16Array(Math.round((ms / 1000) * 16000)).fill(level));
+    };
+    const hush = (ms: number) => {
+      say(ms, 0);
+    };
+    const queued = () => service.snapshot().languages.find((l) => l.language === 'en')?.lagMs ?? 0;
+    return { clock, engine, transport, service, texts, sources, notices, say, hush, queued };
+  }
+  const audio = (ms: number) => ({ type: 'audio' as const, pcm: Buffer.alloc(Math.round((ms / 1000) * 24000) * 2), sampleRate: 24000 });
+
+  it('passes the translation of speech, including what arrives seconds after the speaker stopped', async () => {
+    const s = quietService();
+    await s.service.start();
+    await s.service.addConsumer('en', 'dev-1', 'listener');
+    const emit = s.engine.opens[0]?.emit;
+    assert.ok(emit);
+    await s.clock.advance(20_000);
+    s.say(2000);
+    await s.clock.advance(4000); // the engine's delay
+    emit(audio(500));
+    emit({ type: 'text', text: 'Blessed are the meek', final: true });
+    emit({ type: 'source_text', text: 'Fericiți cei blânzi', final: true });
+    assert.ok(s.queued() > 0);
+    assert.deepEqual(s.texts, ['Blessed are the meek']);
+    assert.deepEqual(s.sources, ['Fericiți cei blânzi']);
+    await s.service.stop();
+  });
+
+  it('drops audio and text the engine produces during a long quiet', async () => {
+    const s = quietService();
+    await s.service.start();
+    await s.service.addConsumer('en', 'dev-1', 'listener');
+    const emit = s.engine.opens[0]?.emit;
+    assert.ok(emit);
+    s.say(1000);
+    for (let i = 0; i < 40; i++) {
+      await s.clock.advance(1000);
+      s.hush(1000); // a silent prayer: the room only
+    }
+    emit(audio(800));
+    emit({ type: 'text', text: 'Thank you for watching', final: false });
+    emit({ type: 'text', text: 'Thank you for watching.', final: true });
+    emit({ type: 'source_text', text: 'Mulțumesc', final: true });
+    assert.equal(s.queued(), 0, 'no invented audio queued');
+    assert.deepEqual(s.texts, []);
+    assert.deepEqual(s.sources, []);
+    assert.ok(s.notices.some((n) => n.startsWith('silence filter: dropped audio')));
+
+    // The pastor speaks again: the next turn passes.
+    s.say(1000);
+    await s.clock.advance(3000);
+    emit(audio(500));
+    emit({ type: 'text', text: 'Amen.', final: true });
+    assert.ok(s.queued() > 0);
+    assert.deepEqual(s.texts, ['Amen.']);
+    await s.service.stop();
+  });
+
+  it('keeps a soft speaker with long pauses between sentences', async () => {
+    const s = quietService();
+    await s.service.start();
+    await s.service.addConsumer('en', 'dev-1', 'listener');
+    const emit = s.engine.opens[0]?.emit;
+    assert.ok(emit);
+    for (let sentence = 0; sentence < 5; sentence++) {
+      s.say(1500, 150); // about −47 dBFS: soft, but above the −50 dBFS default
+      for (let i = 0; i < 8; i++) {
+        await s.clock.advance(1000);
+        s.hush(1000);
+      }
+      emit({ type: 'text', text: `sentence ${String(sentence)}.`, final: true });
+    }
+    assert.equal(s.texts.length, 5);
+    await s.service.stop();
+  });
+
+  it('does not treat the minutes of a song as silence when the translation resumes', async () => {
+    const s = quietService();
+    await s.service.start();
+    await s.service.addConsumer('en', 'dev-1', 'listener');
+    const emit = s.engine.opens[0]?.emit;
+    assert.ok(emit);
+    s.service.setSongPause({ song: true, paused: true });
+    await s.clock.advance(180_000);
+    s.service.setSongPause({ song: false, paused: false });
+    await s.clock.advance(3000);
+    emit({ type: 'text', text: 'Let us pray.', final: true });
+    assert.deepEqual(s.texts, ['Let us pray.']);
+    await s.service.stop();
+  });
+
+  it('passes everything when turned off', async () => {
+    const s = quietService(0);
+    await s.service.start();
+    await s.service.addConsumer('en', 'dev-1', 'listener');
+    const emit = s.engine.opens[0]?.emit;
+    assert.ok(emit);
+    await s.clock.advance(600_000);
+    emit({ type: 'text', text: 'anything', final: true });
+    assert.deepEqual(s.texts, ['anything']);
+    await s.service.stop();
+  });
+
+  it('logs the microphone level once a minute', async () => {
+    const s = quietService();
+    await s.service.start();
+    for (let i = 0; i < 61; i++) s.say(1000, i < 30 ? 30 : 3000);
+    assert.ok(s.notices.some((n) => /^microphone level over the last minute: quietest second -61 dBFS, loudest -21 dBFS$/.test(n)), s.notices.join('\n'));
+    await s.service.stop();
+  });
+});
+
+describe('LiveService speaker languages (H10)', () => {
+  it('mutes the usual speaker language from the start, and follows a change while running', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, speechThreshold: 2 });
+    const service = new LiveService({ churchId: 'ch_1', engine, transport: new MockTransport(), sourceCandidates: ['ro'], lingerMs: 0 });
+    await service.start();
+    await service.addConsumer('ro', 'dev-ro', 'listener');
+    await service.addConsumer('nb', 'dev-nb', 'listener');
+    const muted = (l: string) => service.snapshot().languages.find((x) => x.language === l)?.muted;
+    assert.equal(service.snapshot().source, 'ro');
+    assert.equal(muted('ro'), true);
+    assert.equal(muted('nb'), false);
+
+    service.setSourceLanguages(['nb', 'ro']);
+    assert.equal(service.snapshot().source, 'nb');
+    assert.equal(muted('nb'), true);
+    assert.equal(muted('ro'), false);
+    await service.addConsumer('en', 'dev-en', 'listener');
+    assert.deepEqual(service.sourceLanguages, ['nb', 'ro']);
+    await service.stop();
+  });
+});
