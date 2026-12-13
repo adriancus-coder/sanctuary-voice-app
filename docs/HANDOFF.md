@@ -1,0 +1,103 @@
+# Handoff: `next`, 2026-12-13
+
+Status of the `next` branch at the end of 2026-12-13. The audit this refers to
+is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
+
+## 1. Where `next` stands
+
+- Written against `next` at **`25b4225`** (Merge PR #33). Later commits are not
+  covered here.
+- `npm run check`: **301 tests passing**, 0 failing (typecheck, lint, tests).
+  CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
+- `main` and `dev` were not touched. `next` shares no history with them.
+
+### PRs merged into `next` today
+
+| PR | What |
+|----|------|
+| 19 | Quick signals and "Alt mesaj" played as audio on listeners' phones, over the translation |
+| 20 | "Repară întârzierea": one-tap remote fix for a too-high delay; jump-to-live empties the queue (C3) |
+| 22 | Listeners choose the translation voice: two fixed voices, woman (Kore, default) and man (Charon) |
+| 24 | Listener screen stays on (wake lock, re-acquired; iOS < 16.4 fallback) |
+| 25 | Speech translation pauses while a song is on screen, resumes 3 s after it clears; song title translated (H9) |
+| 26 | Headphones: "Pune-ți căștile" / "Am căștile puse" confirmation before first sound (browser/iPhone) |
+| 27 | CodeRabbit config: no "Review skipped" comments |
+| 28 | Audit quick wins: `worship` role removed from the ws, event-language validation, `maxPayload` 16 KiB, security headers, source maps not served, client pong timeout, listener audio and operator auto-reconnect, CI, `npm audit fix` |
+| 29 | Live audio pumped by the wall clock, not by a drifting `setInterval` (H4) |
+| 30 | Live pipeline 1: start recovery with retries, cancellation, 45 s grace period, listener ws ticket (C1, C2, C4, H1, H13) |
+| 31 | Live pipeline 2: Gemini reconnect without limit + 3 s audio cap + context compression; LiveKit worker rejoin + standby mic; operator mic auto-recovery (C5, H7, C6) |
+| 32 | Team alert when a language keeps failing to reconnect; stream cap made visible, self-admitting and configurable |
+| 33 | Headphones confirmation asked again after every page reload (also a team-sent reload); a plain audio reconnect does not re-ask |
+
+### In progress when this was written (other threads, may land soon)
+
+- Global "reload all" / "reconnect all" buttons on the team page.
+
+## 2. Audit items: status
+
+Legend: **fixed**, **partly** (what is missing is said), **open**.
+
+| Id | Status | Notes |
+|----|--------|-------|
+| C1 | fixed | No `worship` role on the ws (#28); languages must be event languages (#28); listener ws needs a signed ticket from `/listen`, per device, 12 h (#30); stream cap per church, default 16, `LIVE_MAX_SESSIONS`, over-cap streams wait visibly and start when a place frees (#30, #32). Edge case: see section 4. |
+| C2 | fixed | A failed start cleans up, tells the team ("nu pornește, reîncerc singur") and retries after 2/5/15/30 s (#30). |
+| C3 | fixed | Jump-to-live drops the queued audio (#20). |
+| C4 | fixed | A start still in flight when the last listener leaves closes what it opened; no orphan Gemini session or LiveKit track (#30). |
+| C5 | fixed | Gemini reconnects forever with backoff and jitter; team row shows "traducerea e căzută" after 3 failures in a row; pending audio capped at 3 s, oldest dropped (#31, #32). |
+| C6 | fixed | Server worker rejoins the room and republishes tracks on `Disconnected`; a second operator mic is promoted when the first ends; the operator's browser retries by itself and recovers an unplugged input (#31). |
+| C7 | fixed | Listener rejoins LiveKit with a fresh grant on `disconnected`, with a banner (#28). |
+| H1 | fixed | 45 s grace period before a language with no listeners stops (#30). |
+| H2 | partly | Client side only: the client drops a socket with no `pong` in 10 s and reconnects (#28). The server still does not ping or terminate dead sockets. |
+| H3 | partly | `maxPayload` 16 KiB (#28). No per-connection message rate limit. |
+| H4 | fixed | Pump driven by elapsed wall-clock time (#29). |
+| H5 | open | Time-stretch still runs on the main thread; CPU not measured. |
+| H6 | fixed | Operator sees "link lost" when its realtime channel drops (#28). |
+| H7 | partly | Context compression is requested and dropped automatically if the server refuses it (#31). Whether `gemini-4-live-translate` accepts it is unconfirmed; a 2–3 h run has not been done. |
+| H8 | open | No glossary / religious context (Phase 2). |
+| H9 | fixed | Speech translation pauses during songs from the worship app (#25). |
+| H10 | open | Speaker language setting (Phase 2). |
+| H11 | open | Silence anti-hallucination filter (Phase 2). |
+| H12 | fixed | CI runs `npm ci && npm run check` on PRs to `next` (#28). |
+| H13 | partly | Server failure paths are tested (MockEngine/MockTransport failures, fake Gemini socket, fake LiveKit rtc module). Client tests are few: `RealtimeClient`, fix outcomes, mic backoff. The mic recovery itself, `addToFlow` and the headphones logic have no tests. |
+| H14 | open | 2–3 h endurance run with memory monitoring not done. |
+
+## 3. Still to do
+
+### Phase 2: audio and translation
+- Church religious glossary in SQLite (Settings screen), used in `systemInstruction` on the live path if the model accepts it, and in the text prompts (signals, songs) (H8).
+- Silence anti-hallucination filter: drop output turns when the mic stayed under the threshold for the whole turn (H11).
+- Speaker language setting per church, instead of the fixed ro/nb candidates (H10).
+- Measure CPU of the pump and DSP; move to `worker_threads` if tight (H5).
+- Real low-bandwidth mode (codec/bitrate), now only a flag.
+
+### Phase 3: UI/UX
+- Global status bar for the operator with alerts (mic without signal, language down, link lost).
+- Route-based code splitting: one 743 KB bundle today; listeners download team code and the design guide.
+- Optional projector / TV subtitle page.
+
+### Other open audit items
+- H2 server side (ping, terminate dead sockets) and H3 message rate limit.
+- H14 endurance run before the first real service; first real test from `docs/TEST-PLAN.md`.
+- Engine production code lives in `src/engine-test/`; should move to `src/server/engine/`.
+- `routeGlobalAgentThroughProxy()` changes the global Node agent per session.
+- `docs/samples/*.mp3` (3.7 MB of recordings) committed on `next`.
+- Realtime message types duplicated between server and client; a shared `src/lib/protocol.ts` would prevent drift.
+- ws `name` query lets a listener pick its own label; no `Origin` check on the ws; the operator ws does not recheck the session after opening.
+- `npm audit`: two dev-tool-only warnings left (`tar` under `@capacitor/cli`, `css-what` under `@preact/preset-vite`); fixing needs `--force` major bumps.
+- `render.yaml` auto-deploys `next` on every commit, and a deploy restarts the instance: a push during a service cuts it.
+
+## 4. Known edge case on C1
+
+Blocking a device sends that phone a `reload`, and every new ws connection
+checks the blocklist, ticket or not. But blocking does **not** close a socket
+that is already open: a modified client that ignores the reload stays
+connected (and keeps its LiveKit audio grant) until it disconnects. Fix: on
+block, close the device's open sockets in the hub.
+
+## 5. Not verified
+
+- Nothing above has run against real Gemini Live or LiveKit Cloud; there are
+  no credentials in the development environment. All of it is covered only by
+  unit tests with fakes.
+- The Render deploy of `next` could not be seen from here; whether the test
+  server runs `25b4225` is not confirmed.
