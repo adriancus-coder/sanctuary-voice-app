@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
+import { listenerTicketParam, freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { MockTransport } from '../live/transport.ts';
@@ -49,7 +49,7 @@ async function setup(t: TestApp, languages: string[]): Promise<{ jar: ReturnType
 async function listener(t: TestApp, slug: string, lang: string, device: string): Promise<{ ws: WebSocket; received: ServerMessage[] }> {
   if (!t.app.server.listening) await t.app.listen({ port: 0, host: '127.0.0.1' });
   const port = (t.app.server.address() as AddressInfo).port;
-  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=${lang}&device=${device}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=${lang}&device=${device}${listenerTicketParam(t.ctx, slug, device)}`);
   const received: ServerMessage[] = [];
   ws.on('message', (d) => received.push(JSON.parse((d as Buffer).toString('utf8')) as ServerMessage));
   await once(ws, 'open');

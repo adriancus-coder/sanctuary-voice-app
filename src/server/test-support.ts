@@ -14,6 +14,7 @@ import type {
 import { loadConfig, type Config } from './config.ts';
 import { openDatabase } from './db/db.ts';
 import { createLogger } from './logger.ts';
+import { issueListenerTicket } from './live/ticket.ts';
 import { createContext, type AppContext, type ContextOverrides } from './context.ts';
 import { buildApp } from './app.ts';
 import { MemoryMailer } from './mail/mailer.ts';
@@ -86,4 +87,11 @@ export function freshContext(overrides: Record<string, string> = {}, live: LiveO
   const db = openDatabase(':memory:');
   const log = createLogger({ level: 'silent' });
   return createContext({ config, db, log }, { mailer: new MemoryMailer(), webauthn: new FakeWebAuthn(), lingerMs: 0, ...live });
+}
+
+/** The `&ticket=…` a listener gets from `POST /listen`, for tests that open the realtime channel directly. */
+export function listenerTicketParam(ctx: AppContext, slug: string, device: string): string {
+  const church = ctx.churches.getBySlug(slug);
+  if (!church) throw new Error(`no church ${slug}`);
+  return `&ticket=${encodeURIComponent(issueListenerTicket(ctx.config.cookieSecret, church.id, device))}`;
 }

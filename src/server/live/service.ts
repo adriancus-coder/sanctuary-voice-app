@@ -45,6 +45,13 @@ export const DEFAULT_START_RETRY_MS: readonly number[] = [2_000, 5_000, 15_000, 
  */
 export const DEFAULT_LINGER_MS = 45_000;
 
+/**
+ * At most this many engine sessions run for one church at a time. Each one is
+ * billed by the hour and costs the server CPU; a church translates into a few
+ * languages, so a higher number only ever comes from a fault or from abuse.
+ */
+export const DEFAULT_MAX_SESSIONS = 8;
+
 /** Runs `fn` once after `ms`; returns a function that cancels it. */
 export type Scheduler = (fn: () => void, ms: number) => () => void;
 
@@ -113,6 +120,8 @@ export interface LiveServiceOptions {
   readonly startRetryMs?: readonly number[];
   /** How long a language keeps running after its last consumer left; 0 stops it at once. */
   readonly lingerMs?: number;
+  /** The most language sessions this service runs at once. */
+  readonly maxSessions?: number;
   /** Schedules retries and lingering stops; injected by tests. */
   readonly schedule?: Scheduler;
 }
@@ -188,6 +197,7 @@ export class LiveService {
       now: options.now ?? Date.now,
       startRetryMs: options.startRetryMs ?? DEFAULT_START_RETRY_MS,
       lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
+      maxSessions: options.maxSessions ?? DEFAULT_MAX_SESSIONS,
       schedule: options.schedule ?? timeoutScheduler,
     };
   }
@@ -223,6 +233,10 @@ export class LiveService {
   async addConsumer(language: string, consumerId: string, _kind: ConsumerKind): Promise<void> {
     let session = this.#sessions.get(language);
     if (!session) {
+      if (this.#sessions.size >= this.#o.maxSessions) {
+        this.#o.events.onNotice?.({ language, message: `not started: already ${String(this.#sessions.size)} languages running, the most allowed`, level: 'warn' });
+        return;
+      }
       session = { language, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, generation: 0, startFailures: 0, cancelRetry: null, cancelLinger: null };
       this.#sessions.set(language, session);
     }

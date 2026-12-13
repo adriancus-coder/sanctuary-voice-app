@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import type { LightMyRequestResponse } from 'fastify';
-import { freshApp } from '../test-support.ts';
+import { listenerTicketParam, freshApp } from '../test-support.ts';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { MockTransport } from '../live/transport.ts';
@@ -54,7 +54,7 @@ async function setup() {
   assert.ok(church);
   const port = (t.app.server.address() as AddressInfo).port;
   const connect = async (device: string) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${church.slug}&role=listener&language=nb&device=${device}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${church.slug}&role=listener&language=nb&device=${device}${listenerTicketParam(t.ctx, church.slug, device)}`);
     const received: ServerMessage[] = [];
     ws.on('message', (d) => received.push(JSON.parse((d as Buffer).toString('utf8')) as ServerMessage));
     await once(ws, 'open');
@@ -149,7 +149,7 @@ describe('per-listener delay, measured', () => {
     const { t, call, church } = await setup();
     await call('POST', '/api/live/block', { deviceCode: 'BAD1', blocked: true });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${church.slug}&role=listener&language=nb&device=BAD1`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${church.slug}&role=listener&language=nb&device=BAD1${listenerTicketParam(t.ctx, church.slug, 'BAD1')}`);
     const [code] = (await once(ws, 'close')) as [number];
     assert.equal(code, 1008);
     assert.equal(t.ctx.hub.countListeners(church.id), 0);

@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
+import { listenerTicketParam, freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { MockTransport } from '../live/transport.ts';
@@ -136,7 +136,7 @@ describe('live realtime channel (WebSocket)', () => {
 
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=ABCD`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=ABCD${listenerTicketParam(t.ctx, slug, 'ABCD')}`);
     const received: ServerMessage[] = [];
     ws.on('message', (data) => received.push(JSON.parse((data as Buffer).toString('utf8')) as ServerMessage));
     await once(ws, 'open');
@@ -158,7 +158,7 @@ describe('live realtime channel (WebSocket)', () => {
 
 describe('live realtime channel: what may connect', () => {
   async function closeReason(t: TestApp, query: string): Promise<string> {
-    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    if (!t.app.server.listening) await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
     const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?${query}`);
     const [, reason] = (await once(ws, 'close')) as [number, Buffer];
@@ -169,6 +169,16 @@ describe('live realtime channel: what may connect', () => {
     const t = await freshApp({}, mockLive());
     await owner(t);
     assert.equal(await closeReason(t, `church=${churchSlug(t)}&role=worship&language=en`), 'bad parameters');
+    await t.app.close();
+  });
+
+  it('refuses a listener without the ticket from /listen, or with another device’s ticket', async () => {
+    const t = await freshApp({}, mockLive());
+    await owner(t);
+    const slug = churchSlug(t);
+    assert.equal(await closeReason(t, `church=${slug}&role=listener&language=en&device=NOTIX1`), 'not authorised');
+    assert.equal(await closeReason(t, `church=${slug}&role=listener&language=en&device=NOTIX2${listenerTicketParam(t.ctx, slug, 'OTHER9')}`), 'not authorised');
+    assert.equal(await closeReason(t, `church=${slug}&role=listener&language=en${listenerTicketParam(t.ctx, slug, 'NODEV1')}`), 'not authorised');
     await t.app.close();
   });
 
@@ -184,7 +194,7 @@ describe('live realtime channel: what may connect', () => {
     await owner(t);
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${churchSlug(t)}&role=listener&language=en&device=BIG1`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${churchSlug(t)}&role=listener&language=en&device=BIG1${listenerTicketParam(t.ctx, churchSlug(t), 'BIG1')}`);
     await once(ws, 'open');
     ws.send('x'.repeat(32 * 1024));
     const [code] = (await once(ws, 'close')) as [number];
@@ -200,7 +210,7 @@ describe('live realtime channel: what may connect', () => {
     await inj(t.app, jar, 'POST', '/api/live/start');
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=SWAP1`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=SWAP1${listenerTicketParam(t.ctx, slug, 'SWAP1')}`);
     await once(ws, 'open');
     await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en'));
     ws.send(JSON.stringify({ t: 'subscribe', language: 'de' }));
@@ -222,7 +232,7 @@ describe('live realtime channel: people who arrive before the service starts', (
 
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=WAIT`);
+    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=WAIT${listenerTicketParam(t.ctx, slug, 'WAIT')}`);
     await once(ws, 'open');
     await waitFor(() => t.ctx.hub.countListeners(churchId) === 1);
     assert.equal(t.ctx.live.snapshot(churchId).languages.length, 0); // nothing translates before Start

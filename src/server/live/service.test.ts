@@ -418,3 +418,27 @@ describe('LiveService: a language keeps running a while after its last consumer 
     await service.stop();
   });
 });
+
+describe('LiveService: a cap on languages running at once (C1)', () => {
+  it('starts no session past the cap, and starts one again once a language frees its place', async () => {
+    const clock = new FakeClock();
+    const engine = new MockEngine({ clock, delayMs: 100, outputRatio: 1, outputSampleRate: 24000, speechThreshold: 0 });
+    const notices: string[] = [];
+    const service = new LiveService({ churchId: 'ch_1', engine, transport: new MockTransport(), sourceCandidates: ['ro', 'nb'], lingerMs: 0, maxSessions: 2, events: { onNotice: (n) => notices.push(n.message) } });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    await service.addConsumer('ru', 'b', 'listener');
+    await service.addConsumer('uk', 'c', 'listener');
+    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'ru']);
+    assert.equal(engine.opens.length, 2);
+    assert.ok(notices.some((m) => m.includes('the most allowed')));
+
+    await service.addConsumer('en', 'd', 'listener'); // a running language still takes consumers
+    assert.equal(service.snapshot().languages.find((l) => l.language === 'en')?.consumers, 2);
+
+    service.removeConsumer('ru', 'b');
+    await service.addConsumer('uk', 'c', 'listener');
+    assert.deepEqual(service.snapshot().languages.map((l) => l.language), ['en', 'uk']);
+    await service.stop();
+  });
+});

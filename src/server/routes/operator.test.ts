@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
+import { listenerTicketParam, freshApp, type LiveOverrides, type TestApp } from '../test-support.ts';
 import { MockEngine } from '../../engine-test/mock-engine.ts';
 import { FakeClock } from '../../engine-test/fake-clock.ts';
 import { MockTransport } from '../live/transport.ts';
@@ -44,8 +44,8 @@ async function setup(t: TestApp): Promise<{ jar: ReturnType<typeof makeJar>; slu
   const slug = t.ctx.churches.list()[0]?.slug ?? '';
   return { jar, slug, port: (t.app.server.address() as AddressInfo).port };
 }
-function connectListener(port: number, slug: string, lang: string, device: string): { ws: WebSocket; received: ServerMessage[] } {
-  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=${lang}&device=${device}`);
+function connectListener(t: TestApp, port: number, slug: string, lang: string, device: string): { ws: WebSocket; received: ServerMessage[] } {
+  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=${lang}&device=${device}${listenerTicketParam(t.ctx, slug, device)}`);
   const received: ServerMessage[] = [];
   ws.on('message', (d) => received.push(JSON.parse((d as Buffer).toString('utf8')) as ServerMessage));
   return { ws, received };
@@ -62,7 +62,7 @@ describe('operator: listeners panel', () => {
   it('sees a connected listener, its reported problem, and can mark it resolved', async () => {
     const t = await freshApp({}, mockLive());
     const { jar, slug, port } = await setup(t);
-    const { ws } = connectListener(port, slug, 'nb', 'AB12');
+    const { ws } = connectListener(t, port, slug, 'nb', 'AB12');
     await once(ws, 'open');
     await waitFor(() => t.ctx.hub.listeners(t.ctx.churches.list()[0]?.id ?? '').length === 1);
 
@@ -88,7 +88,7 @@ describe('operator: quick signals and commands', () => {
   it('sends a quick signal in the listener’s language and a reload command', async () => {
     const t = await freshApp({}, mockLive());
     const { jar, slug, port } = await setup(t);
-    const { ws, received } = connectListener(port, slug, 'nb', 'CD34');
+    const { ws, received } = connectListener(t, port, slug, 'nb', 'CD34');
     await once(ws, 'open');
     await waitFor(() => received.some((m) => m.t === 'hello'));
 
@@ -125,7 +125,7 @@ describe('operator: block and limit', () => {
     await inj(t.app, jar, 'PATCH', '/api/team/settings', { listenerLimit: 1 });
 
     // One listener fills the single seat.
-    const { ws } = connectListener(port, slug, 'nb', 'SEAT1');
+    const { ws } = connectListener(t, port, slug, 'nb', 'SEAT1');
     await once(ws, 'open');
     await waitFor(() => t.ctx.hub.countListeners(t.ctx.churches.list()[0]?.id ?? '') === 1);
 

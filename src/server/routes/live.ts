@@ -25,6 +25,7 @@ import { makeConn, type Conn, type ConnRole } from '../live/realtime.ts';
 import { parseClientMessage } from '../live/protocol.ts';
 import { toDelivery } from '../live/delay.ts';
 import { deriveHealth } from '../live/listener-health.ts';
+import { issueListenerTicket, verifyListenerTicket } from '../live/ticket.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i, 'Not a valid language code.');
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
@@ -44,6 +45,8 @@ const wsQuery = z.object({
   name: z.string().min(1).max(40).optional(),
   /** The key from a line-out link; required for the line-out role. */
   key: z.string().max(64).optional(),
+  /** The pass from `POST /listen`; required for the listener role. */
+  ticket: z.string().max(128).optional(),
 });
 
 function consumerKind(role: ConnRole): ConsumerKind | null {
@@ -109,7 +112,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       deviceCode,
       language: body.language,
       livekit: { url: minted.url, token: minted.token, room: minted.room, track: trackName(body.language) },
-      realtimePath: `/api/live/ws?church=${encodeURIComponent(church.slug)}&role=listener&language=${encodeURIComponent(body.language)}&device=${encodeURIComponent(deviceCode)}`,
+      realtimePath: `/api/live/ws?church=${encodeURIComponent(church.slug)}&role=listener&language=${encodeURIComponent(body.language)}&device=${encodeURIComponent(deviceCode)}&ticket=${encodeURIComponent(issueListenerTicket(ctx.config.cookieSecret, church.id, deviceCode))}`,
     });
   });
 
@@ -143,6 +146,13 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     // A line-out keeps a language translating with nobody listening, so it needs the team's link.
     if (query.role === 'line-out' && !ctx.churchSettings.isLineOutKey(church.id, query.key)) {
+      socket.close(1008, 'not authorised');
+      return;
+    }
+
+    // A listener comes through /listen (event language, blocked devices, the
+    // listener limit), which gives it a ticket for its own device code.
+    if (query.role === 'listener' && (query.device === undefined || !verifyListenerTicket(ctx.config.cookieSecret, church.id, query.device, query.ticket))) {
       socket.close(1008, 'not authorised');
       return;
     }
