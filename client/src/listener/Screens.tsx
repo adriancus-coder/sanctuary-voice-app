@@ -37,7 +37,7 @@ function ChoosePrompt({ languages }: { languages: readonly EventLanguage[] }): J
       {parts.map((l, i) => (
         <span key={l.code}>
           {i > 0 ? ' / ' : null}
-          <span lang={l.code} dir={l.dir}>
+          <span class="lv-multiprompt__part" lang={l.code} dir={l.dir}>
             {l.chooseLine}
           </span>
         </span>

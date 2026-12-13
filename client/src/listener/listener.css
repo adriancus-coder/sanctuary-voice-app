@@ -87,6 +87,10 @@
   text-align: center;
   margin: 0;
 }
+/* One language's words stay together; the line breaks between languages. */
+.lv-multiprompt__part {
+  display: inline-block;
+}
 .lv-langs {
   display: flex;
   flex-direction: column;
