@@ -11,6 +11,7 @@ import type { Logger } from './logger.ts';
 import { ChurchStore } from './churches/churches.ts';
 import { ChurchLanguageStore, ChurchSettingsStore } from './churches/languages.ts';
 import { InterfaceStringStore } from './i18n/store.ts';
+import { InterfaceStringGenerator } from './i18n/generate.ts';
 import { AccountStore } from './auth/accounts.ts';
 import { SessionStore } from './auth/sessions.ts';
 import { PasskeyStore } from './auth/passkeys.ts';
@@ -40,6 +41,8 @@ export interface AppContext {
   readonly churchLanguages: ChurchLanguageStore;
   readonly churchSettings: ChurchSettingsStore;
   readonly interfaceStrings: InterfaceStringStore;
+  /** Translates the listener interface once for a church language the app does not ship. */
+  readonly interfaceGenerator: InterfaceStringGenerator;
   readonly accounts: AccountStore;
   readonly sessions: SessionStore;
   readonly passkeys: PasskeyStore;
@@ -117,6 +120,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const churchSettings = new ChurchSettingsStore(db);
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
+  const interfaceStrings = new InterfaceStringStore(db);
   const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor });
   const songPause = new SongPause({
     apply: (churchId, view) => {
@@ -133,7 +137,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     churches,
     churchLanguages,
     churchSettings,
-    interfaceStrings: new InterfaceStringStore(db),
+    interfaceStrings,
+    interfaceGenerator: new InterfaceStringGenerator({ store: interfaceStrings, translator, log, languagesOf, glossaryFor }),
     accounts: new AccountStore(db),
     sessions: new SessionStore(db),
     passkeys: new PasskeyStore(db),
