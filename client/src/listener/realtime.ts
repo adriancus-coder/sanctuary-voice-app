@@ -65,6 +65,7 @@ export type ServerMessage =
   | { readonly t: 'text'; readonly language: string; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'source-text'; readonly text: string; readonly final: boolean; readonly entry: number }
   | { readonly t: 'signal'; readonly id: string; readonly text: string; readonly audioUrl: string | null; readonly leavesInMs: number }
+  | { readonly t: 'signal-audio'; readonly id: string; readonly audioUrl: string }
   | { readonly t: 'signal-cancel'; readonly id: string }
   | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }

@@ -270,8 +270,15 @@ export function ListenerApp(): JSX.Element {
         if (typeof navigator.vibrate === 'function') navigator.vibrate(200);
         if (message.audioUrl !== null) void audio.current?.playCue(message.audioUrl);
         break;
+      case 'signal-audio':
+        // The voice of a typed message, a moment after its banner: said only while that banner is still up.
+        if (S.banner.value?.id === message.id) void audio.current?.playCue(message.audioUrl);
+        break;
       case 'signal-cancel':
-        if (S.banner.value?.id === message.id) S.banner.value = null;
+        if (S.banner.value?.id === message.id) {
+          S.banner.value = null;
+          audio.current?.stopCue();
+        }
         break;
       case 'message':
         // Stays until the person taps its button: nothing here disappears unread.
