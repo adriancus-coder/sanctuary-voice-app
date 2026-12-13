@@ -55,4 +55,5 @@ export const el: Strings = {
   'error.retry': 'Δοκίμασε ξανά',
   'error.noAddress': 'Σάρωσε τον κωδικό QR της εκκλησίας ή άνοιξε τον σύνδεσμο που σου έδωσε η εκκλησία.',
   'app.android': 'Κατέβασε την εφαρμογή για Android',
+  'read.toNewText': 'Στο νέο κείμενο',
 };

@@ -55,4 +55,5 @@ export const cs: Strings = {
   'error.retry': 'Zkusit znovu',
   'error.noAddress': 'Naskenujte QR kód církve, nebo otevřete odkaz, který vám církev dala.',
   'app.android': 'Stáhnout aplikaci pro Android',
+  'read.toNewText': 'K novému textu',
 };

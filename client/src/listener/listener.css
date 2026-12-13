@@ -252,10 +252,32 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* The reading area and, over its bottom edge, the way back to the new text. */
+.lv-flowwrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lv-flow__jump {
+  position: absolute;
+  inset-block-end: var(--sv-space-3);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - var(--sv-space-6));
+}
 .lv-flow {
   display: flex;
   flex-direction: column;
   gap: 0.9em;
+  /* A long word or a URL wraps instead of scrolling the text sideways. */
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  /* The app decides where the text sits (following the new text); the browser's
+     own scroll anchoring would fight it when the text size changes. */
+  overflow-anchor: none;
   padding-block: var(--sv-space-2) var(--sv-space-5);
   font-family: var(--sv-font-read);
   font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
@@ -427,6 +449,7 @@
 }
 .lv-song__text {
   white-space: pre-line;
+  overflow-wrap: anywhere;
   font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
 }
 .lv-song__next {

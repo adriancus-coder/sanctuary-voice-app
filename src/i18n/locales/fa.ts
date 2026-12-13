@@ -55,4 +55,5 @@ export const fa: Strings = {
   'error.retry': 'دوباره تلاش کن',
   'error.noAddress': 'کد QR کلیسا را اسکن کن یا پیوندی را که کلیسا به تو داده باز کن.',
   'app.android': 'دریافت برنامهٔ اندروید',
+  'read.toNewText': 'به متن جدید',
 };

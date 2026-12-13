@@ -124,6 +124,7 @@ const ro: Strings = {
   'error.retry': 'Încearcă din nou',
   'error.noAddress': 'Scanează codul QR al bisericii sau deschide linkul primit de la biserică.',
   'app.android': 'Instalează aplicația pentru Android',
+  'read.toNewText': 'La textul nou',
 };
 
 const nb: Strings = {
@@ -181,6 +182,7 @@ const nb: Strings = {
   'error.retry': 'Prøv igjen',
   'error.noAddress': 'Skann menighetens QR-kode, eller åpne lenken du fikk fra menigheten.',
   'app.android': 'Hent Android-appen',
+  'read.toNewText': 'Til den nye teksten',
 };
 
 const ru: Strings = {
@@ -238,6 +240,7 @@ const ru: Strings = {
   'error.retry': 'Повторить',
   'error.noAddress': 'Отсканируйте QR-код церкви или откройте ссылку, которую дала церковь.',
   'app.android': 'Установить приложение для Android',
+  'read.toNewText': 'К новому тексту',
 };
 
 export const CATALOGS: Record<string, Strings> = { en, ro, nb, ru, es, pt, fr, de, it, nl, sv, da, fi, pl, uk, hu, cs, sk, bg, el, tr, ar, fa, zh, ko, ja };

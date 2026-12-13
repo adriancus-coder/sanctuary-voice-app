@@ -6,7 +6,7 @@
  * — the whole bundle is the chosen language.
  */
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
@@ -437,37 +437,84 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
   const box = useRef<HTMLDivElement>(null);
   /** Follow the newest text unless the person scrolled up to re-read something. */
   const follow = useRef(true);
+  /** The person is reading back: offer the way down to the new text. */
+  const [away, setAway] = useState(false);
+  /** Scroll events caused by the text re-flowing (a new text size), not by the person. */
+  const settling = useRef(false);
+  const size = S.textSize.value;
   const progress = flow.progress;
   const last = flow.paragraphs[flow.paragraphs.length - 1];
 
-  useEffect(() => {
+  function toEnd(): void {
     const el = box.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [flow, S.textSize.value]);
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+
+  // New text: stay with it while following.
+  useLayoutEffect(() => {
+    if (follow.current) toEnd();
+  }, [flow]);
+
+  // A new text size re-flows everything. The decision to follow was made before
+  // the change; the scroll events the re-flow fires must not overturn it.
+  useLayoutEffect(() => {
+    if (!follow.current) return;
+    settling.current = true;
+    toEnd();
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (follow.current) toEnd();
+        settling.current = false;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      settling.current = false;
+    };
+  }, [size]);
+
+  function jumpToNew(): void {
+    const el = box.current;
+    if (!el) return;
+    follow.current = true;
+    setAway(false);
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }
 
   return (
-    <div
-      class="lv-flow"
-      ref={box}
-      lang={S.language.value ?? undefined}
-      dir={bundle.value?.dir ?? 'ltr'}
-      tabIndex={0}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-    >
-      {note !== null ? <p class="lv-flow__note">{note}</p> : null}
-      {flow.paragraphs.map((p) => (
-        <p key={p.entry} class={progress === null && p === last ? 'lv-flow__p is-current' : 'lv-flow__p'}>
-          {p.text}
-        </p>
-      ))}
-      {progress !== null ? (
-        <p class="lv-flow__p is-current">
-          {progress.text.slice(0, progress.freshFrom)}
-          <span class="lv-flow__fresh">{progress.text.slice(progress.freshFrom)}</span>
-        </p>
+    <div class="lv-flowwrap">
+      <div
+        class="lv-flow"
+        ref={box}
+        lang={S.language.value ?? undefined}
+        dir={bundle.value?.dir ?? 'ltr'}
+        tabIndex={0}
+        onScroll={(e) => {
+          if (settling.current) return;
+          const el = e.currentTarget;
+          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          follow.current = atEnd;
+          setAway(!atEnd);
+        }}
+      >
+        {note !== null ? <p class="lv-flow__note">{note}</p> : null}
+        {flow.paragraphs.map((p) => (
+          <p key={p.entry} class={progress === null && p === last ? 'lv-flow__p is-current' : 'lv-flow__p'}>
+            {p.text}
+          </p>
+        ))}
+        {progress !== null ? (
+          <p class="lv-flow__p is-current">
+            {progress.text.slice(0, progress.freshFrom)}
+            <span class="lv-flow__fresh">{progress.text.slice(progress.freshFrom)}</span>
+          </p>
+        ) : null}
+      </div>
+      {away ? (
+        <Button variant="primary" class="lv-flow__jump" onClick={jumpToNew}>
+          {t('read.toNewText')}
+        </Button>
       ) : null}
     </div>
   );

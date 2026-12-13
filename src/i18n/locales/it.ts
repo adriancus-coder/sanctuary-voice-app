@@ -55,4 +55,5 @@ export const it: Strings = {
   'error.retry': 'Riprova',
   'error.noAddress': 'Scansiona il codice QR della chiesa oppure apri il link che ti ha dato la chiesa.',
   'app.android': 'Scarica l’app per Android',
+  'read.toNewText': 'Al testo nuovo',
 };

@@ -55,4 +55,5 @@ export const uk: Strings = {
   'error.retry': 'Спробувати ще раз',
   'error.noAddress': 'Відскануйте QR-код церкви або відкрийте посилання, яке дала церква.',
   'app.android': 'Встановити застосунок для Android',
+  'read.toNewText': 'До нового тексту',
 };

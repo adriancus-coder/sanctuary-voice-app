@@ -55,4 +55,5 @@ export const bg: Strings = {
   'error.retry': 'Опитай отново',
   'error.noAddress': 'Сканирай QR кода на църквата или отвори връзката, която ти даде църквата.',
   'app.android': 'Изтегли приложението за Android',
+  'read.toNewText': 'Към новия текст',
 };

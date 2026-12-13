@@ -67,4 +67,5 @@ export const en: Strings = {
   'error.retry': 'Try again',
   'error.noAddress': "Scan the church's QR code, or open the link the church gave you.",
   'app.android': 'Get the Android app',
+  'read.toNewText': 'To the new text',
 };

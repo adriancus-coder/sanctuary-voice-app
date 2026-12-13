@@ -55,4 +55,5 @@ export const de: Strings = {
   'error.retry': 'Noch einmal versuchen',
   'error.noAddress': 'Scanne den QR-Code der Gemeinde oder öffne den Link, den dir die Gemeinde gegeben hat.',
   'app.android': 'Android-App holen',
+  'read.toNewText': 'Zum neuen Text',
 };

@@ -55,4 +55,5 @@ export const sk: Strings = {
   'error.retry': 'Skúsiť znova',
   'error.noAddress': 'Naskenujte QR kód cirkvi alebo otvorte odkaz, ktorý vám cirkev dala.',
   'app.android': 'Stiahnuť aplikáciu pre Android',
+  'read.toNewText': 'K novému textu',
 };

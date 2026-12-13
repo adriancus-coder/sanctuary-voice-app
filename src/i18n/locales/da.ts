@@ -55,4 +55,5 @@ export const da: Strings = {
   'error.retry': 'Prøv igen',
   'error.noAddress': 'Scan kirkens QR-kode, eller åbn det link, du fik af kirken.',
   'app.android': 'Hent Android-appen',
+  'read.toNewText': 'Til den nye tekst',
 };

@@ -55,4 +55,5 @@ export const fi: Strings = {
   'error.retry': 'Yritä uudelleen',
   'error.noAddress': 'Skannaa seurakunnan QR-koodi tai avaa linkki, jonka sait seurakunnalta.',
   'app.android': 'Hanki Android-sovellus',
+  'read.toNewText': 'Uuteen tekstiin',
 };

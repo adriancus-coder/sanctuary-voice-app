@@ -55,4 +55,5 @@ export const ja: Strings = {
   'error.retry': 'もう一度試す',
   'error.noAddress': '教会のQRコードを読み取るか、教会からもらったリンクを開いてください。',
   'app.android': 'Android アプリを入手',
+  'read.toNewText': '新しいテキストへ',
 };

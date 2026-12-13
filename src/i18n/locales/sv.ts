@@ -55,4 +55,5 @@ export const sv: Strings = {
   'error.retry': 'Försök igen',
   'error.noAddress': 'Skanna kyrkans QR-kod, eller öppna länken du fick av kyrkan.',
   'app.android': 'Hämta Android-appen',
+  'read.toNewText': 'Till den nya texten',
 };
