@@ -11,7 +11,8 @@ import { Button } from '../ui/index.ts';
 import { startupLine } from './startup-lines.ts';
 import { loadPrefs, savePrefs, phoneLanguage, lastChurch, rememberChurch, type DevicePrefs } from './device.ts';
 import { RealtimeClient, type ServerMessage } from './realtime.ts';
-import { ListenerAudio, playTestTone, requestWakeLock } from './audio.ts';
+import { ListenerAudio, playTestTone } from './audio.ts';
+import { keepScreenOn } from './wake.ts';
 import { bundle as bundleSignal, t } from './i18n.ts';
 import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
 import { headphoneReport } from '../../../src/lib/headphones.ts';
@@ -40,7 +41,6 @@ const SONG_VOICE_MAX_MS = 60_000;
 export function ListenerApp(): JSX.Element {
   const realtime = useRef<RealtimeClient | null>(null);
   const audio = useRef<ListenerAudio | null>(null);
-  const releaseWakeLock = useRef<(() => void) | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slug = useRef<string>(slugFromPath());
@@ -73,6 +73,12 @@ export function ListenerApp(): JSX.Element {
     const stopHolding = effect(() => {
       holdForHeadphones(S.heldForHeadphones.value);
     });
+    // The screen stays on for as long as a language is being followed, with or
+    // without sound: people read the text too.
+    const stopScreen = effect(() => {
+      if (S.phase.value !== 'live') return;
+      return keepScreenOn();
+    });
     const timer = setInterval(() => {
       void audio.current?.playout().then((p) => {
         audioOk.current = p.audioOk;
@@ -83,6 +89,7 @@ export function ListenerApp(): JSX.Element {
       gone = true;
       stopFollowing();
       stopHolding();
+      stopScreen();
       stopWatching();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(timer);
@@ -357,7 +364,6 @@ export function ListenerApp(): JSX.Element {
     // In the Android app: asked on this tap, so the sound goes on with the screen locked.
     void keepSoundAlive(church, t('listen.heading.on'));
     await a.play();
-    releaseWakeLock.current ??= await requestWakeLock();
   }
 
   function changeLanguage(): void {
@@ -413,7 +419,6 @@ export function ListenerApp(): JSX.Element {
     realtime.current?.close();
     audio.current?.close();
     void letSoundRest();
-    releaseWakeLock.current?.();
     if (bannerTimer.current !== null) clearTimeout(bannerTimer.current);
     if (retryTimer.current !== null) clearTimeout(retryTimer.current);
   }
