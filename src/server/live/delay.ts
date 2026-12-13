@@ -97,3 +97,28 @@ export class DelayTracker {
     for (const key of [...this.#series.keys()]) if (key.startsWith(prefix)) this.#series.delete(key);
   }
 }
+
+/**
+ * "Repară întârzierea": what to do about a delay the team says is too high,
+ * from the three parts it is made of. Each part has its own remedy:
+ *   - `jump` — translated audio is queued: drop it and play from the live edge;
+ *   - `restart` — the engine itself has become slow: a fresh session;
+ *   - `reconnect` — the trip to this phone or its buffer is long: the phone
+ *     reconnects, which empties its playout buffer.
+ * When no part stands out, the cheap remedies are applied together, so one tap
+ * always does something.
+ */
+export type DelayFix = 'jump' | 'restart' | 'reconnect';
+
+export const FIX_LIMITS = { queuedMs: 1500, engineMs: 5000, deliveryMs: 2500 } as const;
+
+export function planDelayFix(parts: { engineDown?: boolean; queuedMs: number | null; engineMs: number | null; deliveryMs: number | null; hasDevice: boolean }): DelayFix[] {
+  const fixes: DelayFix[] = [];
+  // A language whose engine is not running (a failed restart): start it again.
+  if (parts.engineDown === true) fixes.push('restart');
+  if (parts.queuedMs !== null && parts.queuedMs > FIX_LIMITS.queuedMs) fixes.push('jump');
+  if (parts.engineDown !== true && parts.engineMs !== null && parts.engineMs > FIX_LIMITS.engineMs) fixes.push('restart');
+  if (parts.hasDevice && parts.deliveryMs !== null && parts.deliveryMs > FIX_LIMITS.deliveryMs) fixes.push('reconnect');
+  if (fixes.length > 0) return fixes;
+  return parts.hasDevice ? ['jump', 'reconnect'] : ['jump'];
+}

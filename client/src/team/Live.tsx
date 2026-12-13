@@ -10,7 +10,8 @@ import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceS
 import { MicCard } from './Before.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
-import { delayOf } from './delay.ts';
+import { delayOf, levelOf } from './delay.ts';
+import { FixDelayButton } from './FixDelay.tsx';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
 import { errorText } from './TeamApp.tsx';
@@ -222,6 +223,7 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
               </span>
               <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
               {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
+              {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0)} variant="outline" /> : null}
             </li>
           );
         })}
@@ -307,6 +309,7 @@ function ListenerRow({
           ) : (
             <span class="tm-muted">{t('delay.unknown')}</span>
           )}
+          <FixDelayButton deviceCode={listener.deviceCode} connId={listener.connId} {...(listener.language !== null ? { language: listener.language } : {})} eligible={delay.level === 'bad'} variant="outline" />
         </td>
       </tr>
       {open ? (
