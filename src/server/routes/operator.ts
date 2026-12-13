@@ -11,6 +11,7 @@ import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner } from '../auth/guard.ts';
 import type { ServerMessage } from '../live/realtime.ts';
 import { planDelayFix, type DelayFix } from '../live/delay.ts';
+import { ROOM_COMMANDS, planRoomCommand } from '../live/room-command.ts';
 
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
@@ -158,6 +159,25 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     if (body.target === 'all') ctx.hub.toChurch(account.churchId, message);
     else ctx.hub.toDevice(account.churchId, body.target, message);
     return reply.send({ ok: true });
+  });
+
+  // "Reîncarcă la toți" / "Reconectează pe toți cu sunet": one tap for the whole
+  // room. Each phone is told how long to wait first (see planRoomCommand), and
+  // the team is told how many phones were reached.
+  app.post('/api/live/command-all', (request, reply) => {
+    const { account } = requireAuth(ctx, request);
+    const body = parseBody(z.object({ command: z.enum(ROOM_COMMANDS) }), request.body);
+    const plan = planRoomCommand(ctx.hub.listeners(account.churchId), body.command);
+    let sent = 0;
+    const reached = new Set<string>();
+    for (const s of plan.sends) {
+      if (ctx.hub.toConn(account.churchId, s.connId, { t: 'command', command: body.command, data: { delayMs: s.delayMs } })) {
+        sent++;
+        reached.add(s.deviceCode);
+      }
+    }
+    request.log.info({ churchId: account.churchId, command: body.command, devices: reached.size, conns: sent, spreadMs: plan.spreadMs }, 'command-all');
+    return reply.send({ ok: true, command: body.command, devices: reached.size, spreadMs: plan.spreadMs });
   });
 
   // "Repară întârzierea": one tap from the team, for a language or for one

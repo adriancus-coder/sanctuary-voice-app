@@ -444,6 +444,100 @@ export function ListenerRules({ account }: { account: Account }): JSX.Element {
   );
 }
 
+/** Sound on: the phone says it plays (screen on or off). Mirrors the server's choice for a room reconnect. */
+function hasSoundOn(listener: ListenerInfo): boolean {
+  return listener.language !== null && (listener.health.status === 'listening' || listener.health.status === 'listening-reading');
+}
+
+/** "Reconectează pe toți cu sunetul pornit" and "Reîncarcă la toți" (after a confirmation), for the whole room. */
+function RoomActions({ listeners }: { listeners: readonly ListenerInfo[] }): JSX.Element | null {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => {
+      setNotice(null);
+    }, 5000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [notice]);
+  if (listeners.length === 0) return null;
+  const withSound = listeners.filter(hasSoundOn).length;
+
+  const send = (command: 'reload' | 'reconnect'): void => {
+    setConfirming(false);
+    setBusy(true);
+    setError(null);
+    void api
+      .commandAll(command)
+      .then((r) => {
+        setNotice(r.devices > 0 ? t('room.sent', { phones: tCount('phones', r.devices) }) : t('room.none'));
+      })
+      .catch((err: unknown) => {
+        setError(errorText(err));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  return (
+    <div class="tm-room" role="group" aria-label={t('room.title')}>
+      {confirming ? (
+        <div class="tm-set__confirm">
+          <p>{t('room.reloadConfirm', { n: listeners.length })}</p>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              send('reload');
+            }}
+          >
+            {t('room.reloadYes')}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setConfirming(false);
+            }}
+          >
+            {t('room.cancel')}
+          </Button>
+        </div>
+      ) : (
+        <div class="tm-row">
+          <Button
+            variant="outline"
+            icon="refresh"
+            disabled={busy || withSound === 0}
+            onClick={() => {
+              send('reconnect');
+            }}
+          >
+            {t('room.reconnect', { n: withSound })}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            {t('room.reload', { n: listeners.length })}
+          </Button>
+        </div>
+      )}
+      <div aria-live="polite">
+        {notice !== null ? <p class="tm-status is-ok">{notice}</p> : null}
+        {error !== null ? <p class="tm-error">{error}</p> : null}
+      </div>
+    </div>
+  );
+}
+
 function ListenersCard({ account, service, languages, listeners }: { account: Account; service: ServiceSnapshot; languages: readonly EventLanguage[]; listeners: readonly ListenerInfo[] }): JSX.Element {
   const [filter, setFilter] = useState<'all' | 'problems'>('all');
   // Rows the operator opened or closed by hand; a listener with a problem opens by itself.
@@ -474,6 +568,7 @@ function ListenersCard({ account, service, languages, listeners }: { account: Ac
           {`${t('filter.problems')} ${String(troubled.length)}`}
         </Pill>
       </div>
+      <RoomActions listeners={listeners} />
       {shown.length === 0 ? (
         <p class="tm-empty">{filter === 'problems' ? t('listeners.noProblems') : t('listeners.empty')}</p>
       ) : (

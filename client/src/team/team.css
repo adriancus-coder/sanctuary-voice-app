@@ -519,6 +519,13 @@ button.tm-link {
   gap: var(--sv-space-2);
   margin-bottom: var(--sv-space-3);
 }
+.tm-room {
+  margin-bottom: var(--sv-space-3);
+}
+.tm-room .tm-status,
+.tm-room .tm-error {
+  margin: var(--sv-space-2) 0 0;
+}
 .tm-filters .sv-pill {
   min-height: var(--sv-touch);
   font-variant-numeric: tabular-nums;
