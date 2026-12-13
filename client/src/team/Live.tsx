@@ -10,7 +10,8 @@ import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceS
 import { MicCard } from './Before.tsx';
 import { SongsCard } from './Worship.tsx';
 import { LineOutCard } from './LineOutLinks.tsx';
-import { delayOf } from './delay.ts';
+import { delayOf, levelOf } from './delay.ts';
+import { FixDelayButton } from './FixDelay.tsx';
 import { ListenerDetail, causeOf, hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
 import { errorText } from './TeamApp.tsx';
@@ -220,6 +221,7 @@ function LanguagesCard({ service, languages, listeners }: { service: ServiceSnap
               </span>
               <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
               {note !== null ? <span class="tm-langrow__note">{note}</span> : null}
+              {state?.active === true && translationMs !== null && levelOf(translationMs) !== 'ok' ? <FixDelayButton language={l.code} variant="outline" /> : null}
             </li>
           );
         })}
@@ -297,11 +299,14 @@ function ListenerRow({
         </td>
         <td data-label={t('col.delay')} class="tm-delay">
           {delay.totalMs !== null && delay.level !== null ? (
-            <span class={`tm-delay__value is-${delay.level}`}>
-              <span class="tm-delay__dot" aria-hidden="true" />
-              {t('delay.seconds', { seconds: secondsText(delay.totalMs) })}
-              <span class="tm-state__note">{t(`delay.level.${delay.level}`)}</span>
-            </span>
+            <>
+              <span class={`tm-delay__value is-${delay.level}`}>
+                <span class="tm-delay__dot" aria-hidden="true" />
+                {t('delay.seconds', { seconds: secondsText(delay.totalMs) })}
+                <span class="tm-state__note">{t(`delay.level.${delay.level}`)}</span>
+              </span>
+              {delay.level === 'bad' ? <FixDelayButton deviceCode={listener.deviceCode} variant="outline" /> : null}
+            </>
           ) : (
             <span class="tm-muted">{t('delay.unknown')}</span>
           )}
