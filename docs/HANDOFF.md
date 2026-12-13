@@ -52,8 +52,8 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 | H7 | partly | Context compression is requested and dropped automatically if the server refuses it (#31). Whether `gemini-4-live-translate` accepts it is unconfirmed; a 2–3 h run has not been done. |
 | H8 | open | No glossary / religious context (Phase 2). |
 | H9 | fixed | Speech translation pauses during songs from the worship app (#25). |
-| H10 | open | Speaker language setting (Phase 2). |
-| H11 | open | Silence anti-hallucination filter (Phase 2). |
+| H10 | fixed | Per-church speaker languages, usual one first ("Limba vorbitorului" card before Start, owner; default ro, nb). The first mutes its own target from the start; a listed language is followed at once, an unlisted one after 3 s of steady detection. Applies to a running service at once. Gemini has no source-language field, so the engine itself still auto-detects. |
+| H11 | partly | Output turns (audio, text, source text) starting after 15 s of mic under -50 dBFS are dropped and logged (`silence filter: dropped ...`); `LIVE_SILENCE_THRESHOLD_DB`, `LIVE_SILENCE_HOLD_MS` (0 = off); mic level logged every minute. Tested with fakes only; threshold not yet calibrated on a real church mic. Invented output in the first 15 s of a pause, and loud non-speech (organ), still pass. |
 | H12 | fixed | CI runs `npm ci && npm run check` on PRs to `next` (#28). |
 | H13 | partly | Server failure paths are tested (MockEngine/MockTransport failures, fake Gemini socket, fake LiveKit rtc module). Client tests are few: `RealtimeClient`, fix outcomes, mic backoff. The mic recovery itself, `addToFlow` and the headphones logic have no tests. |
 | H14 | open | 2–3 h endurance run with memory monitoring not done. |
@@ -62,8 +62,7 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 
 ### Phase 2: audio and translation
 - Church religious glossary in SQLite (Settings screen), used in `systemInstruction` on the live path if the model accepts it, and in the text prompts (signals, songs) (H8).
-- Silence anti-hallucination filter: drop output turns when the mic stayed under the threshold for the whole turn (H11).
-- Speaker language setting per church, instead of the fixed ro/nb candidates (H10).
+- Silence filter (H11) and speaker languages (H10): done; calibrate the threshold from the `microphone level over the last minute` log lines of a real service.
 - Measure CPU of the pump and DSP; move to `worker_threads` if tight (H5).
 - Real low-bandwidth mode (codec/bitrate), now only a flag.
 
