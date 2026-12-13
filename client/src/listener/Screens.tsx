@@ -5,8 +5,8 @@
  * chosen nothing here renders Romanian or English to someone who chose otherwise
  * — the whole bundle is the chosen language.
  */
-import type { JSX } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
@@ -115,7 +115,7 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
   const text = message.text ?? (key !== undefined ? t(key) : '');
   if (text === '') return null;
   return (
-    <div class="lv-teammsg" role="alertdialog" aria-labelledby="lv-teammsg-label" aria-describedby="lv-teammsg-text">
+    <Sheet class="lv-teammsg" labelledBy="lv-teammsg-label" describedBy="lv-teammsg-text" focusKey={text}>
       <p class="lv-teammsg__label" id="lv-teammsg-label">
         <Icon name="alert" size={18} /> {t('msg.fromTeam')}
       </p>
@@ -125,6 +125,32 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
       <Button variant="primary" size="lg" block onClick={onDismiss}>
         {message.preset === 'start-audio' ? t('audio.tapToHear') : t('msg.ok')}
       </Button>
+    </Sheet>
+  );
+}
+
+/**
+ * The raised sheet a team message or the headphones question stands in. While
+ * it is open the keyboard / screen-reader focus is on its first button (a new
+ * message moves it there again), and when it closes focus goes back to where
+ * the person was, instead of being lost at the top of the page.
+ */
+function Sheet({ class: className, labelledBy, describedBy, focusKey, children }: { class: string; labelledBy: string; describedBy: string; focusKey: string; children: ComponentChildren }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<Element | null>(null);
+  useEffect(() => {
+    returnTo.current = document.activeElement;
+    return () => {
+      const back = returnTo.current;
+      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [focusKey]);
+  return (
+    <div class={className} ref={box} role="alertdialog" aria-labelledby={labelledBy} aria-describedby={describedBy}>
+      {children}
     </div>
   );
 }
@@ -137,7 +163,7 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
 function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }): JSX.Element | null {
   if (!S.askingHeadphones.value) return null;
   return (
-    <div class="lv-teammsg lv-hpconfirm" role="alertdialog" aria-labelledby="lv-hp-title" aria-describedby="lv-hp-text">
+    <Sheet class="lv-teammsg lv-hpconfirm" labelledBy="lv-hp-title" describedBy="lv-hp-text" focusKey="headphones">
       <p class="lv-teammsg__label" id="lv-hp-title">
         <Icon name="headphones" size={18} /> {t('headphones.confirmTitle')}
       </p>
@@ -150,7 +176,7 @@ function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onC
       <Button variant="ghost" block onClick={onCancel}>
         {t('problem.cancel')}
       </Button>
-    </div>
+    </Sheet>
   );
 }
 

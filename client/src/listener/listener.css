@@ -557,7 +557,13 @@
   border: 2px solid var(--sv-accent);
   border-radius: var(--sv-radius-lg);
   box-shadow: var(--sv-shadow);
+  /* Never taller than the screen: a long message scrolls inside the sheet and
+     the button stays in reach on a small phone. */
+  max-height: calc(100dvh - 2 * var(--sv-space-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   animation: lv-teammsg-in var(--sv-dur) var(--sv-ease);
+}
+.lv-teammsg > * {
+  flex: none;
 }
 .lv-teammsg__label {
   display: flex;
@@ -567,6 +573,12 @@
   color: var(--sv-accent);
   font-size: var(--sv-text-sm);
   font-weight: var(--sv-weight-semibold);
+}
+.lv-teammsg .lv-teammsg__text {
+  flex: 0 1 auto;
+  min-height: 3em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .lv-teammsg__text {
   margin: 0;
