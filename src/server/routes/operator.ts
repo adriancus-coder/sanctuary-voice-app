@@ -186,16 +186,21 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
       hasDevice: listener !== null,
     });
     const done: DelayFix[] = [];
+    const failed: DelayFix[] = [];
     for (const fix of planned) {
       if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language) !== null) done.push('jump');
-      if (fix === 'restart' && (await ctx.live.restartLanguage(account.churchId, language))) done.push('restart');
+      if (fix === 'restart') {
+        // A failed restart is reported, not hidden: the language may now be without translation.
+        if (await ctx.live.restartLanguage(account.churchId, language)) done.push('restart');
+        else failed.push('restart');
+      }
       if (fix === 'reconnect' && listener !== null) {
         ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' });
         done.push('reconnect');
       }
     }
-    request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done }, 'fix-delay');
-    return reply.send({ ok: true, language, done });
+    request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done, failed }, 'fix-delay');
+    return reply.send({ ok: failed.length === 0, language, done, failed });
   });
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {
