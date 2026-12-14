@@ -16,8 +16,13 @@
  */
 import type { SongPauseView } from './service.ts';
 
-/** How long after a song is cleared the speech translation resumes. */
-export const RESUME_AFTER_SONG_MS = 3000;
+/**
+ * How long after a song is cleared the speech translation resumes: long enough
+ * that moving straight to the next song does not wake the engine in between,
+ * short enough that the first words after the song are not lost (Adrian asked
+ * for 1.5 s on 2026-12-14; it was 3 s).
+ */
+export const RESUME_AFTER_SONG_MS = 1500;
 
 export interface SongPauseTimers {
   set(fn: () => void, ms: number): unknown;

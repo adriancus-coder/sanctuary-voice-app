@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SongPause, type SongPauseTimers } from './song-pause.ts';
+import { RESUME_AFTER_SONG_MS, SongPause, type SongPauseTimers } from './song-pause.ts';
 import type { SongPauseView } from './service.ts';
 
-function make(enabled = true) {
+function make(enabled = true, resumeAfterMs: number | null = 3000) {
   const applied: SongPauseView[] = [];
   const pending: { fn: () => void; ms: number; cleared: boolean }[] = [];
   const timers: SongPauseTimers = {
@@ -17,7 +17,7 @@ function make(enabled = true) {
     },
   };
   const setting = { enabled };
-  const pause = new SongPause({ apply: (_church, view) => applied.push(view), enabled: () => setting.enabled, timers, resumeAfterMs: 3000 });
+  const pause = new SongPause({ apply: (_church, view) => applied.push(view), enabled: () => setting.enabled, timers, ...(resumeAfterMs !== null ? { resumeAfterMs } : {}) });
   const fire = () => {
     for (const t of pending.splice(0)) if (!t.cleared) t.fn();
   };
@@ -25,6 +25,14 @@ function make(enabled = true) {
 }
 
 describe('SongPause', () => {
+  it('resumes 1.5 s after the song is cleared by default', () => {
+    assert.equal(RESUME_AFTER_SONG_MS, 1500);
+    const { pause, pending } = make(true, null);
+    pause.songOn('ch');
+    pause.songOff('ch');
+    assert.equal(pending[0]?.ms, 1500);
+  });
+
   it('pauses when a song comes on and resumes only after the wait once it is cleared', () => {
     const { pause, applied, pending, fire } = make();
     pause.songOn('ch');

@@ -62,6 +62,8 @@ export interface SongServiceDeps {
   readonly glossaryFor?: (churchId: string, text: string, targets: readonly string[]) => GlossaryHint[];
   /** Total memory the prepared voices may take. */
   readonly voiceBudgetBytes?: number;
+  /** Waits before asking again for a section being sung that came back untranslated. */
+  readonly retryDelaysMs?: readonly number[];
 }
 
 export interface SongStatus {
@@ -74,6 +76,8 @@ export interface SongStatus {
 const CONCURRENCY = 3;
 const DEFAULT_VOICE_BUDGET = 48 * 1024 * 1024;
 const MAX_SECTIONS = 600;
+/** A section is sung for half a minute or so: try again quickly, then once more a little later. */
+const RETRY_DELAYS_MS = [1000, 3000, 8000];
 
 /** "nb-NO", "no" and "nn" are all Norwegian for the purpose of "is this the song's language". */
 export function sameLanguage(a: string, b: string): boolean {
@@ -95,6 +99,7 @@ export class SongService {
   readonly #voices = new Map<string, Voice>();
   #voiceBytes = 0;
   readonly #voiceBudget: number;
+  readonly #retryDelays: readonly number[];
   /**
    * The language the church's songs are sung in, as last told by `song.current`
    * (the setlist itself does not say). Remembered past a disconnect so the next
@@ -107,6 +112,7 @@ export class SongService {
   constructor(deps: SongServiceDeps) {
     this.#d = deps;
     this.#voiceBudget = deps.voiceBudgetBytes ?? DEFAULT_VOICE_BUDGET;
+    this.#retryDelays = deps.retryDelaysMs ?? RETRY_DELAYS_MS;
   }
 
   get canTranslate(): boolean {
@@ -158,10 +164,10 @@ export class SongService {
   }
 
   // ── Text ────────────────────────────────────────────────────────────────
-  async #translateSection(churchId: string, section: Section, songLang: string | null): Promise<void> {
+  async #translateSection(churchId: string, section: Section, songLang: string | null, only?: readonly string[]): Promise<void> {
     const translator = this.#d.translator;
     if (!translator) return;
-    const missing = this.#targets(churchId, songLang).filter((l) => !section.translations.has(l));
+    const missing = (only ?? this.#targets(churchId, songLang)).filter((l) => !section.translations.has(l));
     if (missing.length === 0) return;
     await this.#once(`text|${churchId}|${section.hash}|${missing.join(',')}`, async () => {
       try {
@@ -296,7 +302,9 @@ export class SongService {
       const message = this.#message(churchId, church, song, lang, withVoice ? slug : undefined);
       if (message) this.#d.hub.toLanguage(churchId, lang, message);
     };
-    for (const lang of this.#targets(churchId, song.lang)) send(lang, true);
+    const targets = this.#targets(churchId, song.lang);
+    for (const lang of targets) send(lang, true);
+    void this.#retryMissing(churchId, church, song, section, targets, send);
 
     // Voices that were not ready: make them, and let the phones read the section as soon as it is.
     const late = this.#heard(churchId, song.lang).filter((lang) => this.wav(churchId, section.hash, lang) === undefined && section.translations.has(lang));
@@ -311,6 +319,40 @@ export class SongService {
     const next = song.nextHash !== undefined ? church.sections.get(song.nextHash) : undefined;
     if (next) {
       void this.#translateSection(churchId, next, song.lang).then(() => Promise.all(this.#heard(churchId, song.lang).map((lang) => this.#prepareVoice(churchId, next, lang))));
+    }
+  }
+
+  /**
+   * The section being sung did not come back translated for some languages (the
+   * translator failed, was rate limited, or left a language out of its answer).
+   * Without this the listeners of those languages saw nothing for the whole
+   * section: one failed request was final. Each missing language is asked for
+   * again on its own (so one language the model keeps leaving out does not hold
+   * back the others), a few times, and sent as soon as it arrives, for as long
+   * as the section is still being sung.
+   */
+  async #retryMissing(churchId: string, church: ChurchSongs, song: CurrentSong, section: Section, targets: readonly string[], send: (lang: string, withVoice: boolean) => void): Promise<void> {
+    if (!this.#d.translator) return;
+    for (const delayMs of this.#retryDelays) {
+      const missing = targets.filter((l) => !section.translations.has(l));
+      if (missing.length === 0 || church.current !== song) return;
+      this.#d.log.warn('song section not translated yet, trying again', { churchId, hash: section.hash.slice(0, 12), missing, inMs: delayMs });
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (church.current !== song) return;
+      await Promise.all(missing.map((lang) => this.#translateSection(churchId, section, song.lang, [lang])));
+      if (church.current !== song) return;
+      const arrived = missing.filter((l) => section.translations.has(l));
+      for (const lang of arrived) send(lang, true);
+      // Their voice too, for the phones listening now (sent again once it is ready, as for late voices).
+      const heard = new Set(this.#heard(churchId, song.lang));
+      void Promise.all(
+        arrived
+          .filter((lang) => heard.has(lang))
+          .map(async (lang) => {
+            await this.#prepareVoice(churchId, section, lang);
+            if (church.current === song && this.wav(churchId, section.hash, lang) !== undefined) send(lang, true);
+          }),
+      );
     }
   }
 
