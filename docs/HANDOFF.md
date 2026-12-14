@@ -7,7 +7,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 429 after #47, 439 after the mic sound processing), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -19,7 +19,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 20 | "Repară întârzierea": one-tap remote fix for a too-high delay; jump-to-live empties the queue (C3) |
 | 22 | Listeners choose the translation voice: two fixed voices, woman (Kore, default) and man (Charon) |
 | 24 | Listener screen stays on (wake lock, re-acquired; iOS < 16.4 fallback) |
-| 25 | Speech translation pauses while a song is on screen, resumes 3 s after it clears; song title translated (H9) |
+| 25 | Speech translation pauses while a song is on screen, resumes 3 s after it clears (1.5 s since #49); song title translated (H9) |
 | 26 | Headphones: "Pune-ți căștile" / "Am căștile puse" confirmation before first sound (browser/iPhone) |
 | 27 | CodeRabbit config: no "Review skipped" comments |
 | 28 | Audit quick wins: `worship` role removed from the ws, event-language validation, `maxPayload` 16 KiB, security headers, source maps not served, client pong timeout, listener audio and operator auto-reconnect, CI, `npm audit fix` |
@@ -40,7 +40,8 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 45 | Screens from Adrian's mockup: listener choose-language (church mark, language cards in a 2-column grid with code badges, headphones hint) and live screen (round play/pause between mirrored voice bars, live-text card with the newest lines, device chip); operator live (quick signals as warm tiles with icons, translation languages as tiles with listener counts); operator before-start screen needs ~20 % less scrolling (long notes folded under "Mai multe detalii", chips share rows, compact actions, chip x keeps a 44 px tap area). New key `help.more` (team en/ro/nb); `speaker.add` shortened. No new listener strings |
 | 46 | Listener link + QR on the operator's live screen ("Link pentru participanți": address, copy, QR in place, print sheet in a new tab so the live page stays open); same compact card before Start. Operator page lighter: listener limit + blocked phones in Settings (live keeps only the folded blocked list, to undo a mistaken block), speaker's language editor in Settings (before Start shows one line + "Schimbă în Setări"), song switches (send text / pause at songs) only in Settings → worship app (they were shown twice). New team keys `qr.liveTitle`, `speaker.summary`, `speaker.change` (en/ro/nb) |
 | 47 | Listener guided help + translated chat with the team (section 8). "Am o problemă" opens a guide: tap the issue or describe it (AI sorts it), one real fix at a time from the phone's own state, then "Scrie echipei": a chat in the listener's language, read by the team translated, answers translated back. Team side: list note + issue, fixes tried and conversation in the opened listener; "Mark resolved" closes it. 43 new listener strings (all 26 locales), 24 team keys (en/ro/nb) |
-| (this PR) | Operator microphone sound processing: folded "Procesare sunet" on the Microphone card (before Start and live): gain −12…+24 dB, noise reduction (browser / voice isolation where supported), low-cut filter, noise gate, compressor, limiter, echo cancellation, auto gain, input + sent meters, recommended preset and reset. Defaults change nothing. See section 9 |
+| 49 | Songs (2026-12-14): the section being sung is asked for again (each missing language alone, after 1/3/8 s) when its lyrics translation failed, instead of listeners seeing nothing while the speech is paused; log line `song section not translated yet`. Speech resumes 1.5 s after a song is cleared (was 3 s) |
+| 48 | Operator microphone sound processing: folded "Procesare sunet" on the Microphone card (before Start and live): gain −12…+24 dB, noise reduction (browser / voice isolation where supported), low-cut filter, noise gate, compressor, limiter, echo cancellation, auto gain, input + sent meters, recommended preset and reset. Defaults change nothing. See section 9 |
 
 ## 2. Audit items: status
 
