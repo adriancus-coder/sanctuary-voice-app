@@ -10,7 +10,7 @@
 import './lineout.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, LevelMeter } from '../ui/index.ts';
+import { BrandMark, Button, Flag, LevelMeter } from '../ui/index.ts';
 import { fetchChurch, type ChurchInfo, type ListenGrant } from '../listener/api.ts';
 import { ListenerAudio, requestWakeLock, type AudioLink } from '../listener/audio.ts';
 import { RealtimeClient, streamOf, type ServiceSnapshot } from '../listener/realtime.ts';
@@ -96,6 +96,7 @@ export function LineOut(): JSX.Element {
       key={language}
       place={place}
       language={language}
+      showFlags={church.showFlags !== false}
       onProblem={setProblem}
       onChangeLanguage={() => {
         choose(null);
@@ -108,7 +109,10 @@ function Stopped({ problem }: { problem: Problem }): JSX.Element {
   const line = problem === 'bad-link' ? t('out.badLink') : problem === 'no-audio' ? t('out.noAudio') : t('out.noChurch');
   return (
     <main class="lo lo--center">
-      <p class="lo__label">{t('out.title')}</p>
+      <p class="lo__label">
+        <BrandMark size={28} />
+        {t('out.title')}
+      </p>
       <p class="lo__problem" role="alert">
         {line}
       </p>
@@ -120,22 +124,25 @@ function Choose({ church, onChoose }: { church: ChurchInfo; onChoose: (code: str
   return (
     <main class="lo">
       <header>
-        <p class="lo__label">{t('out.title')}</p>
+        <p class="lo__label">
+          <BrandMark size={28} />
+          {t('out.title')}
+        </p>
         <h1 class="lo__question">{t('out.choose')}</h1>
       </header>
       <ul class="lo__languages">
         {church.languages.map((l) => (
           <li key={l.code}>
-            <Button
-              variant="secondary"
-              size="lg"
-              block
+            <button
+              type="button"
+              class="lo__lang"
               onClick={() => {
                 onChoose(l.code);
               }}
             >
-              {languageInTeamLang(l.code)}
-            </Button>
+              <Flag code={l.code} show={church.showFlags !== false} />
+              <span>{languageInTeamLang(l.code)}</span>
+            </button>
           </li>
         ))}
       </ul>
@@ -146,11 +153,13 @@ function Choose({ church, onChoose }: { church: ChurchInfo; onChoose: (code: str
 interface OutputProps {
   readonly place: Place;
   readonly language: string;
+  /** The church's "Arată steaguri la limbi". */
+  readonly showFlags: boolean;
   readonly onProblem: (problem: Problem) => void;
   readonly onChangeLanguage: () => void;
 }
 
-function Output({ place, language, onProblem, onChangeLanguage }: OutputProps): JSX.Element {
+function Output({ place, language, showFlags, onProblem, onChangeLanguage }: OutputProps): JSX.Element {
   const [on, setOn] = useState(false);
   const [link, setLink] = useState<AudioLink | 'connecting'>('connecting');
   const [channel, setChannel] = useState(false);
@@ -297,8 +306,14 @@ function Output({ place, language, onProblem, onChangeLanguage }: OutputProps): 
   return (
     <main class="lo">
       <header>
-        <p class="lo__label">{t('out.title')}</p>
-        <h1 class="lo__language">{languageInTeamLang(language)}</h1>
+        <p class="lo__label">
+          <BrandMark size={28} />
+          {t('out.title')}
+        </p>
+        <h1 class="lo__language">
+          <span>{languageInTeamLang(language)}</span>
+          <Flag code={language} show={showFlags} />
+        </h1>
       </header>
 
       <section class="lo__signal" aria-live="polite">
