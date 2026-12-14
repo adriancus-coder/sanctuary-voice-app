@@ -104,6 +104,12 @@
   transform: scale(0.95);
 }
 
+/* ---- Brand mark ---------------------------------------------------------- */
+.sv-mark {
+  flex: none;
+  display: block;
+}
+
 /* ---- Card --------------------------------------------------------------- */
 .sv-card {
   background: var(--sv-surface);

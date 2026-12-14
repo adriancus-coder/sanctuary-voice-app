@@ -7,4 +7,5 @@ export { Switch } from './Switch.tsx';
 export { TextField } from './TextField.tsx';
 export { LevelMeter } from './LevelMeter.tsx';
 export { VoiceBars } from './VoiceBars.tsx';
+export { BrandMark } from './BrandMark.tsx';
 export { Banner, type BannerTone } from './Banner.tsx';

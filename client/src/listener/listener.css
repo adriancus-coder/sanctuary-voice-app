@@ -83,18 +83,7 @@
   align-items: center;
   gap: var(--sv-space-3);
   padding-bottom: var(--sv-space-4);
-  border-bottom: 1px solid var(--sv-border);
-}
-.lv-brand__mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--sv-radius-sm);
-  border: 1px solid var(--sv-border);
-  background: var(--sv-surface);
-  color: var(--sv-text-muted);
+  border-bottom: 1px solid var(--sv-hairline);
 }
 .lv-brand__text {
   display: flex;

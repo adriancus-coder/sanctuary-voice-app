@@ -8,7 +8,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
-import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
+import { Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
@@ -79,9 +79,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
   return (
     <main class="lv lv--choose">
       <header class="lv-brand">
-        <span class="lv-brand__mark" aria-hidden="true">
-          <Icon name="church" />
-        </span>
+        <BrandMark size={44} />
         <div class="lv-brand__text">
           <h1 class="lv-church">{churchName}</h1>
           {S.service.value?.running === true ? (
@@ -299,9 +297,7 @@ export function Listen(props: ListenProps): JSX.Element {
   return (
     <main class="lv lv--listen">
       <header class="lv-brand">
-        <span class="lv-brand__mark" aria-hidden="true">
-          <Icon name="church" />
-        </span>
+        <BrandMark size={44} />
         <div class="lv-brand__text">
           <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
           <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>

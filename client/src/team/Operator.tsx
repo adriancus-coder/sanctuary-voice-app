@@ -6,7 +6,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Button } from '../ui/index.ts';
+import { BrandMark, Button } from '../ui/index.ts';
 import { RealtimeClient } from '../listener/realtime.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot } from './api.ts';
 import { Before } from './Before.tsx';
@@ -159,7 +159,10 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
   return (
     <main class={running ? 'tm tm--wide' : 'tm tm--narrow'}>
       <div class="tm-top">
-        <span class="tm-top__app">{t('app.name')}</span>
+        <span class="tm-top__app">
+          <BrandMark size={28} />
+          {t('app.name')}
+        </span>
         <LanguageSwitch />
         <a class="tm-link" href="/team/settings">
           {t('app.settings')}

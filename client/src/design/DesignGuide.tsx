@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import './design-guide.css';
 import { useState } from 'preact/hooks';
-import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon } from '../ui/index.ts';
+import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark } from '../ui/index.ts';
 
 function Swatch({ name, varName, on }: { name: string; varName: string; on?: string }): JSX.Element {
   return (
@@ -42,6 +42,15 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
           <Swatch name="OK" varName="--sv-ok" />
           <Swatch name="Problem" varName="--sv-problem" />
           <Swatch name="Warning" varName="--sv-warning" />
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Brand</h4>
+        <div class="dg-row dg-row--mid">
+          <BrandMark size={44} />
+          <BrandMark size={28} />
+          <strong>Sanctuary Voice</strong>
         </div>
       </section>
 

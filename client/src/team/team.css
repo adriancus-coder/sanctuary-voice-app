@@ -76,6 +76,9 @@ button.tm-link {
   gap: var(--sv-space-2) var(--sv-space-3);
 }
 .tm-top__app {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
   flex: 1 0 auto;
   margin-inline-end: auto;
   color: var(--sv-text-muted);
