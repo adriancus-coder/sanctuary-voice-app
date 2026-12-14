@@ -41,7 +41,7 @@ export function ParticipantLinkCard({ children }: { children?: ComponentChildren
   };
 
   return (
-    <Card title={t('qr.liveTitle')} class="tm-plink">
+    <Card title={t('qr.liveTitle')} icon="qr" class="tm-plink">
       {qr ? (
         <>
           <p class="tm-address tm-plink__address">{qr.address}</p>

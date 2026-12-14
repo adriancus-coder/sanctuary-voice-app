@@ -229,7 +229,7 @@ function LanguagesCard({
   onAdd: (code: string) => void;
 }): JSX.Element {
   return (
-    <Card title={t('langs.title')} id={CARD_IDS.languages}>
+    <Card title={t('langs.title')} icon="language" id={CARD_IDS.languages}>
       <ul class="tm-langrows">
         {languages.map((l) => {
           const state = streamOf(service, l.code);
@@ -466,7 +466,7 @@ function ListenersCard({ account, service, languages, listeners }: { account: Ac
   const shown = filter === 'problems' ? troubled : listeners;
 
   return (
-    <Card title={t('listeners.title')} class="tm-listeners" id={CARD_IDS.listeners}>
+    <Card title={t('listeners.title')} icon="users" class="tm-listeners" id={CARD_IDS.listeners}>
       <div class="tm-filters" role="group" aria-label={t('listeners.title')}>
         <Pill
           active={filter === 'all'}

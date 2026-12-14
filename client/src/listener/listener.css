@@ -207,7 +207,7 @@
   height: 40px;
   border-radius: var(--sv-radius-sm);
   background: var(--sv-accent-tint);
-  color: var(--sv-accent);
+  color: var(--sv-on-accent-tint);
 }
 
 .lv-note {

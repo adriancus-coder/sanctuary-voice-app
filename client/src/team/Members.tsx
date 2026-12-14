@@ -78,7 +78,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
         </div>
       </header>
 
-      <Card title={t('team.people')}>
+      <Card title={t('team.people')} icon="users">
         {error !== null ? (
           <p class="tm-error" role="alert">
             {error}
@@ -238,7 +238,7 @@ function Invite({ pending, onChange }: { pending: PendingInvitation[]; onChange:
   }
 
   return (
-    <Card title={t('team.invite')}>
+    <Card title={t('team.invite')} icon="mail">
       <p class="tm-muted">{t('team.inviteNote')}</p>
       <form
         class="tm-invite tm-gap-top"

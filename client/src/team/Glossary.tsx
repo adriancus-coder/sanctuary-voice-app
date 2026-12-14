@@ -93,12 +93,12 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </header>
 
-      <Card title={t('glossary.how')}>
+      <Card title={t('glossary.how')} icon="info">
         <p class="tm-muted">{t('glossary.intro')}</p>
         <p class="tm-muted tm-gap-top">{t('glossary.when')}</p>
       </Card>
 
-      <Card title={view ? tCount('terms', view.entries.length) : t('glossary.terms')}>
+      <Card title={view ? tCount('terms', view.entries.length) : t('glossary.terms')} icon="book">
         {error !== null ? (
           <p class="tm-error" role="alert">
             {error}
@@ -226,7 +226,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         </ul>
       </Card>
 
-      <Card title={t('glossary.liveTitle')}>
+      <Card title={t('glossary.liveTitle')} icon="signal">
         <p class="tm-muted">{t('glossary.liveNote')}</p>
         <div class="tm-row tm-gap-top">
           {languages

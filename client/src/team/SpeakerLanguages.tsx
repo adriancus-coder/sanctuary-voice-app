@@ -51,7 +51,7 @@ export function SpeakerLanguages({ owner }: { owner: boolean }): JSX.Element {
   const list = codes ?? [];
 
   return (
-    <Card title={t('speaker.title')} id="speaker">
+    <Card title={t('speaker.title')} icon="voice" id="speaker">
       {codes === null ? <p class="tm-muted">{t('app.loading')}</p> : null}
       <ul class="tm-chips">
         {list.map((code, i) => (

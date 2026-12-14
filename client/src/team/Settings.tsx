@@ -38,7 +38,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
       <SpeakerLanguages owner={account.role === 'owner'} />
       <ListeningSettings account={account} />
       <ListenerRules account={account} place="settings" />
-      <Card title={t('settings.glossary')} id="glossary">
+      <Card title={t('settings.glossary')} icon="book" id="glossary">
         <p class="tm-muted">{t('settings.glossaryNote')}</p>
         <div class="tm-gap-top">
           <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
@@ -49,7 +49,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
       <LineOutLinks account={account} />
       <WorshipSettings account={account} />
       <YourSignIn />
-      <Card title={t('settings.team')} id="team">
+      <Card title={t('settings.team')} icon="users" id="team">
         <p class="tm-muted">{t('settings.teamNote')}</p>
         <div class="tm-gap-top">
           <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
@@ -115,7 +115,7 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
   }
 
   return (
-    <Card title={t('settings.listening')} id="listening">
+    <Card title={t('settings.listening')} icon="headphones" id="listening">
       <Switch
         label={t('settings.requireHeadphones')}
         hint={t('settings.requireHeadphonesHint')}

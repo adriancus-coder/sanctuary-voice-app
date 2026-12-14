@@ -1655,8 +1655,10 @@ a.sv-btn {
   margin: var(--sv-space-3) 0 0;
 }
 
-/* The phone's help guide and its conversation with the team, inside an opened listener. */
-.tm-help {
+/* The phone's help guide and its conversation with the team, inside an opened
+   listener. (Scoped to the block: a card's folded "Mai multe detalii" is a
+   <details> with the same class and must not get this line under it.) */
+div.tm-help {
   display: flex;
   flex-direction: column;
   gap: var(--sv-space-2);

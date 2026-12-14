@@ -19,7 +19,7 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
   const permission = mic.permission.value;
   const sending = mic.sending.value;
   return (
-    <Card title={t('mic.title')} class="tm-mic" id={CARD_IDS.mic}>
+    <Card title={t('mic.title')} icon="mic" class="tm-mic" id={CARD_IDS.mic}>
       {permission === 'unknown' ? (
         <>
           <Button
@@ -151,7 +151,7 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
 
       <SpeakerSummary />
 
-      <Card title={t('langs.title')}>
+      <Card title={t('langs.title')} icon="language">
         {languages.length === 0 ? <p class="tm-muted">{t('langs.none')}</p> : null}
         <ul class="tm-chips">
           {languages.map((l) => (

@@ -127,7 +127,7 @@ export function ListenerRules({ account, place }: { account: Account; place: 'li
 
   if (!live) {
     return (
-      <Card title={t('limit.title')} id="listeners">
+      <Card title={t('limit.title')} icon="users" id="listeners">
         {content}
       </Card>
     );

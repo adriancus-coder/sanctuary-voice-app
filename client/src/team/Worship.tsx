@@ -93,11 +93,11 @@ function SongPauseNotice({ service }: { service: ServiceSnapshot }): JSX.Element
 /** Screen 6, left column: "Cântări". */
 export function SongsCard({ service }: { service: ServiceSnapshot }): JSX.Element {
   const { view } = useBridge();
-  if (!view) return <Card title={t('songs.title')} />;
+  if (!view) return <Card title={t('songs.title')} icon="note" />;
   const paired = view.pairings[0];
   const { songs } = view;
   return (
-    <Card title={t('songs.title')}>
+    <Card title={t('songs.title')} icon="note">
       {view.online ? (
         <>
           <p class="tm-status is-ok">{t('songs.connected')}</p>
@@ -168,9 +168,9 @@ export function WorshipSettings({ account }: { account: Account }): JSX.Element 
       .then(reload);
   };
 
-  if (!view) return <Card title={t('worship.title')} id="worship" />;
+  if (!view) return <Card title={t('worship.title')} icon="link" id="worship" />;
   return (
-    <Card title={t('worship.title')} id="worship">
+    <Card title={t('worship.title')} icon="link" id="worship">
       <p class="tm-muted">{t('worship.intro')}</p>
       {!view.canTranslate ? <p class="tm-warning tm-gap-top">{t('songs.noTranslator')}</p> : !view.canVoice ? <p class="tm-warning tm-gap-top">{t('songs.noVoice')}</p> : null}
       {error !== null ? (

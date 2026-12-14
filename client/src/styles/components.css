@@ -147,18 +147,43 @@
 }
 
 /* ---- Card --------------------------------------------------------------- */
+/* A hairline carries the edge and the surface reads as slightly raised. */
 .sv-card {
-  background: var(--sv-surface);
-  border: 1px solid var(--sv-border);
+  background: var(--sv-surface-raised);
+  border: 1px solid var(--sv-hairline);
   border-radius: var(--sv-radius-lg);
   padding: var(--sv-space-5);
-  box-shadow: var(--sv-shadow-sm);
+  box-shadow: var(--sv-raise);
 }
 .sv-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
   font-size: var(--sv-text-md);
   font-weight: var(--sv-weight-semibold);
   margin-bottom: var(--sv-space-4);
   color: var(--sv-text);
+}
+.sv-card__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Two switches in one card: a hairline and room between them. */
+.sv-card > .sv-switch + .sv-switch {
+  margin-top: var(--sv-space-4);
+  padding-top: var(--sv-space-4);
+  border-top: 1px solid var(--sv-hairline);
+}
+/* The icon tile in a card's header: what the card is about, at a glance. */
+.sv-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--sv-accent-tint);
+  color: var(--sv-on-accent-tint);
 }
 
 /* ---- Pill --------------------------------------------------------------- */

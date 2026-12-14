@@ -175,11 +175,11 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
       <section class="dg-section">
         <h4 class="dg-label">Cards &amp; notices</h4>
         <div class="dg-cards">
-          <Card title="Microfon">
+          <Card title="Microfon" icon="mic">
             <p class="dg-muted">Se aude semnal. Vorbitorul vorbește acum în română.</p>
             <LevelMeter level={0.55} />
           </Card>
-          <Card title="Română">
+          <Card title="Română" icon="language">
             <p class="dg-muted">12 ascultători</p>
             <VoiceBars active={playing} size="sm" />
           </Card>
