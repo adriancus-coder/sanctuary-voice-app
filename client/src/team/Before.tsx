@@ -15,6 +15,7 @@ import { CARD_IDS } from './status-alerts.ts';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
 import { MicProcessing } from './MicProcessing.tsx';
 import { loadShowFlags, showFlags } from './flags.ts';
+import { Hero, type HeroFact } from './Hero.tsx';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -194,53 +195,27 @@ function LanguagesCard({ owner, languages, onLanguages, children }: { owner: boo
   );
 }
 
-/** Heights of the faint voice bars behind the hero, as a share of its height. Still: decoration, not a meter. */
-const HERO_BARS: readonly number[] = [18, 34, 52, 30, 64, 82, 46, 28, 58, 90, 70, 38, 22, 48, 76, 96, 60, 32, 44, 72, 88, 54, 26, 40, 66, 84, 50, 30, 20, 36];
-
 /**
  * Desktop, before Start: the state, the church, what is ready and what is not
  * (each from the page's real state), and the one action.
  */
-function Hero({ churchName, languages, mic, speaker, starting, onStart }: { churchName: string; languages: readonly EventLanguage[]; mic: OperatorMic; speaker: readonly string[] | null; starting: boolean; onStart: () => void }): JSX.Element {
+function StartHero({ churchName, languages, mic, speaker, starting, onStart }: { churchName: string; languages: readonly EventLanguage[]; mic: OperatorMic; speaker: readonly string[] | null; starting: boolean; onStart: () => void }): JSX.Element {
   const micOn = mic.permission.value === 'granted';
   const micReady = micOn && mic.hasSignal.value;
-  const facts: readonly { ready: boolean | null; text: string }[] = [
-    { ready: micReady, text: micReady ? t('ready.mic.ok') : micOn ? t('ready.mic.silent') : t('ready.mic.off') },
-    { ready: languages.length > 0, text: languages.length > 0 ? tCount('languages', languages.length) : t('ready.languages.none') },
+  const ready = (ok: boolean, text: string): HeroFact => ({ text, icon: ok ? 'check' : 'alert', tone: ok ? 'ok' : 'warning' });
+  const facts: readonly HeroFact[] = [
+    ready(micReady, micReady ? t('ready.mic.ok') : micOn ? t('ready.mic.silent') : t('ready.mic.off')),
+    ready(languages.length > 0, languages.length > 0 ? tCount('languages', languages.length) : t('ready.languages.none')),
     // Not known until the settings answer; the server always names at least the default.
-    speaker !== null && speaker.length > 0 ? { ready: true, text: t('speaker.summary', { languages: speakerNames(speaker) }) } : { ready: null, text: t('app.loading') },
+    speaker !== null && speaker.length > 0 ? ready(true, t('speaker.summary', { languages: speakerNames(speaker) })) : { text: t('app.loading'), tone: 'unknown' },
   ];
   return (
-    <section class="tm-hero" data-theme="dark" aria-labelledby="tm-hero-title">
-      <div class="tm-hero__bars" aria-hidden="true">
-        {HERO_BARS.map((height, i) => (
-          <span key={i} style={{ height: `${String(height)}%` }} />
-        ))}
-      </div>
-      <div class="tm-hero__main">
-        <p class="tm-hero__state">
-          <span class="tm-hero__dot" aria-hidden="true" />
-          {t('state.stopped')}
-        </p>
-        <h1 class="tm-hero__title" id="tm-hero-title">
-          {churchName}
-        </h1>
-        <ul class="tm-hero__facts">
-          {facts.map((fact) => (
-            <li key={fact.text} class={fact.ready === false ? 'tm-hero__fact is-warning' : fact.ready === null ? 'tm-hero__fact is-unknown' : 'tm-hero__fact'}>
-              {fact.ready !== null ? <Icon name={fact.ready ? 'check' : 'alert'} size={18} /> : null}
-              <span>{fact.text}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div class="tm-hero__action">
-        <Button variant="primary" size="lg" icon="play" onClick={onStart} disabled={languages.length === 0 || starting}>
-          {t('start.action')}
-        </Button>
-        <p class="tm-hero__hint">{languages.length === 0 ? t('start.needLanguage') : t('start.hint')}</p>
-      </div>
-    </section>
+    <Hero size="stage" state={t('state.stopped')} title={churchName} facts={facts}>
+      <Button variant="primary" size="lg" icon="play" onClick={onStart} disabled={languages.length === 0 || starting}>
+        {t('start.action')}
+      </Button>
+      <p class="tm-hero__hint">{languages.length === 0 ? t('start.needLanguage') : t('start.hint')}</p>
+    </Hero>
   );
 }
 
@@ -252,7 +227,7 @@ export function Before({ account, languages, mic, starting, churchName, wide, on
   if (wide) {
     return (
       <section class="tm-before tm-before--wide">
-        <Hero churchName={churchName} languages={languages} mic={mic} speaker={speaker} starting={starting} onStart={onStart} />
+        <StartHero churchName={churchName} languages={languages} mic={mic} speaker={speaker} starting={starting} onStart={onStart} />
         <div class="tm-before__cards">
           <MicCard mic={mic} live={false} />
           <LanguagesCard owner={owner} languages={languages} onLanguages={onLanguages}>
