@@ -219,9 +219,10 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
         void ctx.live.addConsumer(church.id, conn.language, conn.id, kind, conn.voice).catch((err: unknown) => {
           ctx.log.warn('live addConsumer failed', { churchId: church.id, language: conn.language, error: String(err) });
         });
-        // Joining in the middle of a song: show the section being sung.
+        // Joining in the middle of a song: show the section being sung, and translate it if nobody was hearing this language.
         const song = ctx.songs.currentFor(church.id, conn.language);
         if (song) conn.send(song);
+        if (conn.role === 'listener') void ctx.songs.languageHeard(church.id, conn.language);
       }
     } else {
       // An operator wants the current roster right away.
@@ -251,6 +252,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
           });
           conn.send({ t: 'state', service: ctx.live.snapshot(church.id) });
           conn.send(ctx.songs.currentFor(church.id, next) ?? { t: 'song-clear' });
+          if (conn.role === 'listener') void ctx.songs.languageHeard(church.id, next);
           ctx.hub.broadcastListeners(church.id);
           break;
         }

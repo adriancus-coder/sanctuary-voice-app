@@ -180,8 +180,9 @@ describe('the glossary reaches every translation path', () => {
     await t.app.close();
   });
 
-  it('songs: lyrics and titles carry their terms; section labels do not', async () => {
+  it('songs: the terms in the lyrics and the title go with the song; section labels are not searched', async () => {
     const translator = new MockTextTranslator();
+    const searched: string[] = [];
     const songs = new SongService({
       translator,
       voice: null,
@@ -189,14 +190,18 @@ describe('the glossary reaches every translation path', () => {
       log: createLogger({ level: 'silent' }),
       languagesOf: () => ['en'],
       slugOf: () => 'betania',
-      glossaryFor: (_church, text) => (text.includes('Duh') ? [{ forms: SPIRIT.forms }] : []),
+      likelySongLang: () => 'ro',
+      glossaryFor: (_church, text) => {
+        searched.push(text);
+        return text.includes('Duh') ? [{ forms: SPIRIT.forms }] : [];
+      },
     });
+    await songs.setScreenLanguage('ch_1', 'en');
     await songs.learn('ch_1', [{ hash: 'h1', text: 'Vino, Duhule Sfânt', title: 'Duhul Sfânt', label: 'Refren' }]);
     await songs.setCurrent('ch_1', { hash: 'h1', text: 'Vino, Duhule Sfânt', title: 'Duhul Sfânt', label: 'Refren', lang: 'ro' });
-    const song = translator.calls.find((c) => c.kind === 'song');
-    const title = translator.calls.find((c) => c.kind === 'title');
-    assert.deepEqual(song?.glossary, [{ forms: SPIRIT.forms }]);
-    assert.deepEqual(title?.glossary, [{ forms: SPIRIT.forms }]);
-    for (const c of translator.calls.filter((x) => x.kind === 'interface')) assert.equal(c.glossary, undefined);
+    // One request for the whole song, with the term.
+    assert.equal(translator.itemCalls.length, 1);
+    assert.deepEqual(translator.itemCalls[0]?.glossary, [{ forms: SPIRIT.forms }]);
+    assert.equal(searched.some((text) => text === 'Refren'), false);
   });
 });

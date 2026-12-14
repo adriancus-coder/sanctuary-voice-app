@@ -12,6 +12,7 @@ import { MockTransport } from '../live/transport.ts';
 import { MockTextTranslator } from '../ai/text.ts';
 import { MockVoiceSynth } from '../ai/voice.ts';
 import type { ServerMessage } from '../live/realtime.ts';
+import { SongTranslationStore } from '../bridge/song-store.ts';
 
 function makeJar() {
   const store = new Map<string, string>();
@@ -235,9 +236,11 @@ describe('worship bridge: the /bridge socket', () => {
     const chorus = { hash: SHA(2), title: 'Ce mare ești Tu', label: 'Refren', text: 'Atunci Îți cânt\nMântuitorul meu' };
     worship.socket.emit('setlist.sections', [verse, chorus]);
     await waitFor(() => t.ctx.songs.status(churchId).translated === 2);
-    // Each section is translated as text once per language (labels aside).
-    const songCalls = () => s.translator.calls.filter((c) => c.kind === 'song');
-    assert.equal(songCalls().length, 2);
+    // The whole song is one request, into the one language someone listens to (nb has nobody yet).
+    const songCalls = () => s.translator.itemCalls;
+    assert.equal(songCalls().length, 1);
+    assert.deepEqual(songCalls()[0]?.targets, ['en']);
+    assert.equal(s.translator.calls.length, 0);
 
     worship.socket.emit('song.current', { ...verse, lang: 'ro', nextLabel: 'Refren', nextHash: chorus.hash });
     await waitFor(() => en.received.some((m) => m.t === 'song' && m.audioUrl !== null));
@@ -249,6 +252,7 @@ describe('worship bridge: the /bridge socket', () => {
     assert.equal(song.nextLabel, '[en] Refren');
     assert.equal(song.nextLine, '[en] Atunci Îți cânt');
     assert.equal(song.audioUrl, `/api/churches/${slug}/songs/${verse.hash}/en`);
+    assert.equal(song.translated, true);
 
     // The voice was prepared and can be fetched by the phone.
     const wav = await t.app.inject({ method: 'GET', url: song.audioUrl });
@@ -261,30 +265,35 @@ describe('worship bridge: the /bridge socket', () => {
     assert.equal(ro.received.some((m) => m.t === 'song'), false);
     assert.equal(t.ctx.songs.wav(churchId, verse.hash, 'ro'), undefined);
 
-    // The worship app's translation screens get the translated section, once, for every other language.
+    // The worship app's translation screens get the translated section, once, in the languages it was translated into.
     await waitFor(() => worship.got.some((g) => g.event === 'translation.final'));
     const finals = () => worship.got.filter((g) => g.event === 'translation.final').map((g) => g.payload as { id: string; translations: Record<string, string> });
-    assert.deepEqual(finals()[0]?.translations, { nb: `[nb] ${verse.text}`, en: `[en] ${verse.text}` });
+    assert.deepEqual(finals()[0]?.translations, { en: `[en] ${verse.text}` });
     worship.socket.emit('song.current', { ...verse, lang: 'ro', nextLabel: 'Refren', nextHash: chorus.hash });
 
     // The next section: cached, so no new translation call.
     worship.socket.emit('song.current', { ...chorus, lang: 'ro' });
     await waitFor(() => finals().length === 2);
     assert.equal(finals()[1]?.translations['en'], `[en] ${chorus.text}`);
-    assert.equal(songCalls().length, 2);
+    assert.equal(songCalls().length, 1);
 
-    // Someone who opens the page in the middle of the song sees it too.
+    // Someone who opens the page in Norwegian in the middle of the song: the section as sung at once,
+    // then in Norwegian (one small request), then the rest of the song.
     const late = await listener(t, slug, 'nb', 'CCCC');
-    await waitFor(() => late.received.some((m) => m.t === 'song'));
+    await waitFor(() => late.received.some((m) => m.t === 'song' && m.translated && m.text === `[nb] ${chorus.text}`));
+    assert.deepEqual(songCalls()[1]?.targets, ['nb']);
+    await waitFor(() => songCalls().length === 3);
+    assert.equal(t.ctx.songs.status(churchId).translated, 2);
 
     worship.socket.emit('song.clear');
     await waitFor(() => en.received.some((m) => m.t === 'song-clear'));
     assert.equal(t.ctx.songs.status(churchId).current, null);
 
-    // When the worship app leaves, nothing of its songs is kept.
+    // When the worship app leaves, its setlist goes; the translations stay with the church, for the next time.
     worship.socket.close();
     await waitFor(() => !t.ctx.bridge.isConnected(churchId));
     assert.equal(t.ctx.songs.status(churchId).sections, 0);
+    assert.ok(new SongTranslationStore(t.ctx.db).count(churchId) > 0);
     for (const c of [en, ro, late]) c.ws.close();
     await t.app.close();
   });
@@ -361,6 +370,41 @@ describe('worship bridge: the /bridge socket', () => {
     assert.equal((await inj(t.app, jar, 'PATCH', '/api/team/bridge', { pauseAtSongs: 'yes' })).statusCode, 400);
 
     worship.socket.close();
+    await t.app.close();
+  });
+
+  it('while the daily quota is spent: no pause, the lyrics as sung, and the team and worship app are told until when', async () => {
+    const s = stand();
+    const t = await freshApp({}, { ...s, songResumeAfterMs: 50 });
+    const { jar, slug, churchId } = await setup(t, ['ro', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const { grant } = await pairAndConnect(t, jar);
+    const en = await listener(t, slug, 'en', 'AAAA');
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+    const until = Date.now() + 3 * 3_600_000;
+    t.ctx.textQuota.close(until);
+
+    const verse = { hash: SHA(4), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare' };
+    worship.socket.emit('song.current', { ...verse, lang: 'ro' });
+    await waitFor(() => en.received.some((m) => m.t === 'song'));
+    const song = en.received.find((m) => m.t === 'song');
+    assert.ok(song?.t === 'song');
+    assert.equal(song.translated, false);
+    assert.equal(song.text, verse.text);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(t.ctx.live.snapshot(churchId).songPause, { song: false, paused: false }, 'the speech is not paused for a song nobody can read');
+    assert.equal(s.translator.itemCalls.length, 0);
+
+    const view = (await inj(t.app, jar, 'GET', '/api/team/bridge')).json<{ quotaSpentUntil: string | null }>();
+    assert.equal(view.quotaSpentUntil, new Date(until).toISOString());
+    const status = (await wire(t.app, 'GET', '/api/bridge/status', grant.bridgeToken)).json<{ songTranslation: { available: boolean; quotaSpentUntil: number | null } }>();
+    assert.deepEqual(status.songTranslation, { available: false, quotaSpentUntil: until });
+    const usage = (await inj(t.app, jar, 'GET', '/api/team/usage')).json<{ textRequests: number; quotaSpentUntil: string | null }>();
+    assert.equal(usage.quotaSpentUntil, new Date(until).toISOString());
+
+    worship.socket.close();
+    en.ws.close();
     await t.app.close();
   });
 });

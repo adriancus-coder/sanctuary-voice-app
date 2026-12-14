@@ -1,23 +1,43 @@
 /**
  * Songs from the worship app, translated for the people listening.
  *
- * The worship app sends every section of the setlist ahead of time and then
- * says which section is being sung. Each section is translated as text once per
- * language (kept by the section's hash) and its voice is prepared before it is
- * needed; when a section starts, listeners get it in their language (screen 4)
- * and hear it read once. Nothing is produced for the language the song is sung
- * in.
+ * The worship app sends the setlist's sections ahead of time and then says
+ * which section is being sung. Listeners get the section in their language
+ * (screen 4) and hear it read once. Nothing is produced for the language the
+ * song is sung in.
  *
- * Everything here lives in memory only: translated lyrics and their voice are
- * dropped when the service stops, and the lyrics themselves when the worship
- * app disconnects. Voice is prepared only for languages someone is listening
- * to, and kept within a fixed amount of memory.
+ * Fewer requests (2026-12-14: the free tier's 500 a day were spent in one
+ * evening):
+ *   - One request per song: its title, its section names and its sections,
+ *     into every wanted language at once (`translateItems`).
+ *   - Only into the languages someone is listening to right now, plus the
+ *     language the worship app's translation screen shows (`screen.language`).
+ *     The church's event languages are what a listener may choose from, not
+ *     what songs are translated into. A language whose last listener leaves
+ *     gets no new translations.
+ *   - Kept on disk (song-store.ts) by text, languages, model and glossary
+ *     terms: a song sung again, after a reconnect or next week, costs nothing.
+ *   - Only the songs in the latest setlist are translated ahead.
+ *
+ * Order of work: the section being sung first (a small request, so a listener
+ * who joins in a new language has it within about a second), then the rest of
+ * that song or the song with the next section, then the rest of the setlist in
+ * the background.
+ *
+ * When a section has no translation (the daily quota is spent, the model
+ * failed), listeners get it as sung, marked as not translated, and the speech
+ * is not paused for it (`setCurrent` says whether it was translated).
+ *
+ * Voices are prepared only for languages someone is listening to and are kept
+ * in memory only, within a fixed budget.
  */
-import type { TextTranslator } from '../ai/text.ts';
+import type { ItemsRequest, TextTranslator } from '../ai/text.ts';
+import { isQuotaSpent, type TextQuota } from '../ai/quota.ts';
 import type { VoiceSynth } from '../ai/voice.ts';
 import type { Logger } from '../logger.ts';
 import type { RealtimeHub, ServerMessage } from '../live/realtime.ts';
 import type { GlossaryHint } from '../glossary/glossary.ts';
+import { glossaryKey, textHash, type SongPartKind, type SongPartKey, type SongTranslationStore } from './song-store.ts';
 
 export interface IncomingSection {
   readonly hash: string;
@@ -32,22 +52,23 @@ export interface CurrentSong extends IncomingSection {
   readonly nextHash?: string | undefined;
 }
 
-interface Section extends IncomingSection {
-  readonly translations: Map<string, string>;
+interface Part {
+  readonly kind: SongPartKind;
+  readonly text: string;
+}
+interface Song {
+  readonly title: string;
+  readonly sections: IncomingSection[];
 }
 interface Voice {
   readonly wav: Buffer;
   readonly durationMs: number;
 }
 interface ChurchSongs {
-  readonly sections: Map<string, Section>;
-  /** Section labels ("Strofa 2", "Refren") in each language. */
-  readonly labels: Map<string, Map<string, string>>;
-  /** Song titles in each language. */
-  readonly titles: Map<string, Map<string, string>>;
+  readonly sections: Map<string, IncomingSection>;
+  /** The songs of the latest setlist, in order (sections sung outside it are added at the end). */
+  setlist: Song[];
   current: CurrentSong | null;
-  /** The language songs are sung in, as last told by the worship app. */
-  songLang: string | null;
 }
 
 export interface SongServiceDeps {
@@ -55,60 +76,52 @@ export interface SongServiceDeps {
   readonly voice: VoiceSynth | null;
   readonly hub: RealtimeHub;
   readonly log: Logger;
-  /** The church's event languages. */
+  /** The church's event languages (what a listener may choose; not what songs are translated into). */
   readonly languagesOf: (churchId: string) => string[];
   readonly slugOf: (churchId: string) => string | undefined;
   /** The church's glossary terms that occur in a text, for the translation prompt; none when absent. */
   readonly glossaryFor?: (churchId: string, text: string, targets: readonly string[]) => GlossaryHint[];
+  /** Where translations are kept; without it they live in memory only. */
+  readonly store?: SongTranslationStore | null;
+  /** The text model's daily quota: nothing is asked while it is spent. */
+  readonly quota?: TextQuota | null;
+  /**
+   * The language songs are most likely sung in before the worship app has said
+   * (the church's usual speaker language), so a setlist sent before the first
+   * song can be translated ahead.
+   */
+  readonly likelySongLang?: (churchId: string) => string | null;
   /** Total memory the prepared voices may take. */
   readonly voiceBudgetBytes?: number;
   /** Waits before asking again for a section being sung that came back untranslated. */
   readonly retryDelaysMs?: readonly number[];
-  /** How long one translation may take before it counts as failed (and is asked for again). */
+  /** How long the section being sung may take before it counts as failed (and is asked for again). */
   readonly translateDeadlineMs?: number;
+  /** How long a whole song may take. */
+  readonly songDeadlineMs?: number;
 }
 
 export interface SongStatus {
   readonly sections: number;
-  /** Sections whose text is ready in every language that needs it. */
+  /** Sections whose text is ready in every language being translated into. */
   readonly translated: number;
+  /** The languages songs are being translated into now (heard, or on the worship app's screen). */
+  readonly targets: readonly string[];
   readonly current: { readonly title: string; readonly label: string } | null;
 }
 
-const CONCURRENCY = 3;
 const DEFAULT_VOICE_BUDGET = 48 * 1024 * 1024;
 const MAX_SECTIONS = 600;
 /** A section is sung for half a minute or so: try again quickly, then once more a little later. */
 const RETRY_DELAYS_MS = [1000, 3000, 8000];
 /**
- * A stanza comes back in a second or two. A request still unanswered after this
- * is treated as failed, so the retries can run: the model's SDK sets no time
- * limit of its own, and one stalled request used to hold the section (and every
- * later request for it, even after the worship app reconnected) for good.
+ * The section being sung comes back in a second or two. A request still
+ * unanswered after this counts as failed, so the retries can run: one stalled
+ * request must not hold the section for good.
  */
 const TRANSLATE_DEADLINE_MS = 10_000;
-/** Once the section's text is ready, how long its label and title may still take before it is sent without them. */
-const WORDS_GRACE_MS = 1500;
-
-/** Settles as `work` does, or rejects once `ms` have passed. */
-function withDeadline<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`${what} took longer than ${String(ms)} ms`));
-    }, ms);
-  });
-  return Promise.race([work, late]).finally(() => {
-    clearTimeout(timer);
-  });
-}
-
-/** Resolves when `work` settles or after `ms`, whichever comes first; never rejects. */
-async function atMost(work: Promise<unknown>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([work.catch(() => undefined), new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
-  clearTimeout(timer);
-}
+/** A whole song into a few languages is a longer answer. */
+const SONG_DEADLINE_MS = 50_000;
 
 /** "nb-NO", "no" and "nn" are all Norwegian for the purpose of "is this the song's language". */
 export function sameLanguage(a: string, b: string): boolean {
@@ -123,6 +136,37 @@ function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
 }
 
+/** Settles as `work` does, or rejects once `ms` have passed. */
+function withDeadline<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${what} took longer than ${String(ms)} ms`));
+    }, ms);
+  });
+  return Promise.race([work, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** The title, the section names and the sections of a song, each once. */
+function partsOf(song: Song): Part[] {
+  const parts: Part[] = [];
+  if (song.title.trim() !== '') parts.push({ kind: 'title', text: song.title });
+  for (const label of new Set(song.sections.map((s) => s.label))) if (label.trim() !== '') parts.push({ kind: 'label', text: label });
+  for (const s of song.sections) parts.push({ kind: 'section', text: s.text });
+  return parts;
+}
+
+/** What the section being sung needs on screen: its text, its title, its name and the next name. */
+function currentParts(song: CurrentSong): Part[] {
+  const parts: Part[] = [{ kind: 'section', text: song.text }];
+  if (song.title.trim() !== '') parts.push({ kind: 'title', text: song.title });
+  if (song.label.trim() !== '') parts.push({ kind: 'label', text: song.label });
+  if (song.nextLabel !== undefined && song.nextLabel.trim() !== '' && song.nextLabel !== song.label) parts.push({ kind: 'label', text: song.nextLabel });
+  return parts;
+}
+
 export class SongService {
   readonly #d: SongServiceDeps;
   readonly #churches = new Map<string, ChurchSongs>();
@@ -132,20 +176,24 @@ export class SongService {
   readonly #voiceBudget: number;
   readonly #retryDelays: readonly number[];
   readonly #deadline: number;
-  /**
-   * The language the church's songs are sung in, as last told by `song.current`
-   * (the setlist itself does not say). Remembered past a disconnect so the next
-   * setlist is not translated into it.
-   */
+  readonly #songDeadline: number;
+  /** The language each church's songs are sung in (also on disk, when there is a store). */
   readonly #songLangs = new Map<string, string>();
+  /** The language each church's worship app shows on its translation screen. */
+  readonly #screenLangs = new Map<string, string>();
+  /** Translations already read or made, in front of the store; key: see `#memoryKey`. */
+  readonly #memory = new Map<string, string>();
   /** Work in flight, so the same translation or voice is never requested twice. */
   readonly #pending = new Map<string, Promise<unknown>>();
+  /** Per church: the background run that translates the setlist ahead. */
+  readonly #ahead = new Map<string, { again: boolean; done: Promise<void> }>();
 
   constructor(deps: SongServiceDeps) {
     this.#d = deps;
     this.#voiceBudget = deps.voiceBudgetBytes ?? DEFAULT_VOICE_BUDGET;
     this.#retryDelays = deps.retryDelaysMs ?? RETRY_DELAYS_MS;
     this.#deadline = deps.translateDeadlineMs ?? TRANSLATE_DEADLINE_MS;
+    this.#songDeadline = deps.songDeadlineMs ?? SONG_DEADLINE_MS;
   }
 
   get canTranslate(): boolean {
@@ -158,20 +206,73 @@ export class SongService {
   #church(churchId: string): ChurchSongs {
     let c = this.#churches.get(churchId);
     if (!c) {
-      c = { sections: new Map(), labels: new Map(), titles: new Map(), current: null, songLang: this.#songLangs.get(churchId) ?? null };
+      c = { sections: new Map(), setlist: [], current: null };
       this.#churches.set(churchId, c);
     }
     return c;
   }
 
-  /** The languages a song must be translated into: every event language except the one it is sung in. */
-  #targets(churchId: string, songLang: string | null): string[] {
-    return this.#d.languagesOf(churchId).filter((l) => songLang === null || !sameLanguage(l, songLang));
+  #quotaOpen(): boolean {
+    return this.#d.quota?.open ?? true;
   }
 
-  /** The languages with someone listening right now (voice is prepared only for these). */
+  // ── Languages ───────────────────────────────────────────────────────────
+  /**
+   * The language the church's songs are sung in, as the worship app last said;
+   * before it has said, the likely one (null when there is none).
+   */
+  #songLang(churchId: string): string | null {
+    const known = this.#songLangs.get(churchId);
+    if (known !== undefined) return known;
+    const stored = this.#d.store?.songLanguage(churchId) ?? null;
+    if (stored !== null) this.#songLangs.set(churchId, stored);
+    return stored ?? this.#d.likelySongLang?.(churchId) ?? null;
+  }
+
+  /** The languages someone is listening to now. */
   #heard(churchId: string, songLang: string | null): string[] {
-    return this.#targets(churchId, songLang).filter((l) => this.#d.hub.countListeners(churchId, l) > 0);
+    const langs = new Set<string>();
+    for (const c of this.#d.hub.consumers(churchId)) if (c.role === 'listener') langs.add(c.language);
+    return [...langs].filter((l) => songLang === null || !sameLanguage(l, songLang));
+  }
+
+  /** The languages songs are translated into: the heard ones and the worship app's screen language. */
+  #targets(churchId: string, songLang: string | null): string[] {
+    const langs = new Set(this.#heard(churchId, songLang));
+    const screen = this.#screenLangs.get(churchId);
+    if (screen !== undefined && (songLang === null || !sameLanguage(screen, songLang))) langs.add(screen);
+    return [...langs];
+  }
+
+  // ── Kept translations ──────────────────────────────────────────────────
+  #partKey(churchId: string, part: Part, source: string, target: string): SongPartKey {
+    // Section names do not need the glossary (as before); titles and lyrics may name biblical people and places.
+    const hints = part.kind === 'label' ? [] : (this.#d.glossaryFor?.(churchId, part.text, [target]) ?? []);
+    return { churchId, kind: part.kind, text: part.text, source, target, model: this.#d.translator?.model ?? 'unknown', glossary: glossaryKey(hints) };
+  }
+
+  #memoryKey(key: SongPartKey): string {
+    return [key.churchId, key.kind, textHash(key.text), key.source, key.target, key.model, key.glossary].join('|');
+  }
+
+  #known(churchId: string, part: Part, source: string, target: string): string | undefined {
+    const key = this.#partKey(churchId, part, source, target);
+    const mk = this.#memoryKey(key);
+    const inMemory = this.#memory.get(mk);
+    if (inMemory !== undefined) return inMemory;
+    const stored = this.#d.store?.get(key);
+    if (stored !== undefined) this.#memory.set(mk, stored);
+    return stored;
+  }
+
+  #keep(churchId: string, part: Part, source: string, target: string, text: string): void {
+    const key = this.#partKey(churchId, part, source, target);
+    this.#memory.set(this.#memoryKey(key), text);
+    try {
+      this.#d.store?.put(key, text);
+    } catch (err) {
+      this.#d.log.warn('song translation not stored', { churchId, error: String(err) });
+    }
   }
 
   #once<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -184,73 +285,116 @@ export class SongService {
     return promise;
   }
 
-  #remember(church: ChurchSongs, incoming: IncomingSection): Section {
-    const known = church.sections.get(incoming.hash);
-    if (known) return known;
-    if (church.sections.size >= MAX_SECTIONS) {
-      const oldest = church.sections.keys().next().value;
-      if (oldest !== undefined) church.sections.delete(oldest);
-    }
-    const section: Section = { ...incoming, translations: new Map() };
-    church.sections.set(incoming.hash, section);
-    return section;
-  }
-
   // ── Text ────────────────────────────────────────────────────────────────
-  async #translateSection(churchId: string, section: Section, songLang: string | null, only?: readonly string[]): Promise<void> {
+  /**
+   * Translates the parts not yet known into the languages that lack them, in
+   * one request. Failures are logged, never thrown: what did not come back is
+   * simply not known.
+   */
+  async #translate(churchId: string, parts: readonly Part[], langs: readonly string[], source: string, deadlineMs: number): Promise<void> {
     const translator = this.#d.translator;
-    if (!translator) return;
-    const missing = (only ?? this.#targets(churchId, songLang)).filter((l) => !section.translations.has(l));
-    if (missing.length === 0) return;
-    await this.#once(`text|${churchId}|${section.hash}|${missing.join(',')}`, async () => {
+    if (!translator || langs.length === 0 || !this.#quotaOpen()) return;
+    const unique = [...new Map(parts.map((p) => [`${p.kind}|${p.text}`, p])).values()];
+    const wanted = langs.filter((l) => unique.some((p) => this.#known(churchId, p, source, l) === undefined));
+    if (wanted.length === 0) return;
+    const todo = unique.filter((p) => wanted.some((l) => this.#known(churchId, p, source, l) === undefined));
+    const workKey = `text|${churchId}|${source}|${[...wanted].sort().join(',')}|${todo
+      .map((p) => `${p.kind}:${textHash(p.text).slice(0, 16)}`)
+      .sort()
+      .join(',')}`;
+    await this.#once(workKey, async () => {
+      const keyOf = new Map<string, Part>();
+      const counts = { title: 0, label: 0, section: 0 };
+      const items: Record<string, string> = {};
+      for (const p of todo) {
+        const key = `${p.kind === 'title' ? 't' : p.kind === 'label' ? 'l' : 's'}${String(++counts[p.kind])}`;
+        keyOf.set(key, p);
+        items[key] = p.text;
+      }
+      const glossaryText = todo
+        .filter((p) => p.kind !== 'label')
+        .map((p) => p.text)
+        .join('\n');
+      const glossary = this.#d.glossaryFor?.(churchId, glossaryText, wanted) ?? [];
+      const request: ItemsRequest = { items, targets: wanted, source, kind: 'song', ...(glossary.length > 0 ? { glossary } : {}) };
       try {
-        const glossary = this.#d.glossaryFor?.(churchId, section.text, missing) ?? [];
-        const request = translator.translate({ text: section.text, targets: missing, kind: 'song', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
-        const out = await withDeadline(request, this.#deadline, 'the song translation');
-        for (const lang of missing) {
-          const text = out[lang];
-          if (typeof text === 'string' && text.trim().length > 0) section.translations.set(lang, text.trim());
+        const work = translator.translateItems ? translator.translateItems(request) : this.#partByPart(translator, request, keyOf);
+        const out = await withDeadline(work, deadlineMs, 'the song translation');
+        for (const lang of wanted) {
+          for (const [key, part] of keyOf) {
+            const text = out[lang]?.[key];
+            if (typeof text === 'string' && text.trim().length > 0 && this.#known(churchId, part, source, lang) === undefined) this.#keep(churchId, part, source, lang, text.trim());
+          }
         }
       } catch (err) {
-        this.#d.log.warn('song translation failed', { churchId, hash: section.hash.slice(0, 12), error: String(err) });
+        if (isQuotaSpent(err)) this.#d.log.warn('song translation held back: the daily quota of the text model is spent', { churchId, until: new Date(err.until).toISOString() });
+        else this.#d.log.warn('song translation failed', { churchId, parts: todo.length, languages: wanted, error: String(err) });
       }
     });
   }
 
-  async #translateLabel(churchId: string, church: ChurchSongs, label: string, songLang: string | null): Promise<void> {
-    await this.#translateShort(churchId, church.labels, 'label', label, songLang);
-  }
-
-  async #translateTitle(churchId: string, church: ChurchSongs, title: string, songLang: string | null): Promise<void> {
-    await this.#translateShort(churchId, church.titles, 'title', title, songLang);
-  }
-
-  /** A section label or a song title: translated once per language and remembered by its text. */
-  async #translateShort(churchId: string, store: Map<string, Map<string, string>>, what: 'label' | 'title', original: string, songLang: string | null): Promise<void> {
-    const translator = this.#d.translator;
-    if (!translator || original.trim() === '') return;
-    let known = store.get(original);
-    if (!known) {
-      known = new Map();
-      store.set(original, known);
+  /** For a translator without `translateItems`: each part on its own, into every language. */
+  async #partByPart(translator: TextTranslator, request: ItemsRequest, keyOf: ReadonlyMap<string, Part>): Promise<Record<string, Record<string, string>>> {
+    const out: Record<string, Record<string, string>> = {};
+    for (const [key, part] of keyOf) {
+      const kind = part.kind === 'section' ? 'song' : part.kind === 'title' ? 'title' : 'interface';
+      const got = await translator.translate({ text: part.text, targets: request.targets, kind, ...(request.source !== undefined ? { source: request.source } : {}) });
+      for (const [lang, text] of Object.entries(got)) (out[lang] ??= {})[key] = text;
     }
-    const done = known;
-    const missing = this.#targets(churchId, songLang).filter((l) => !done.has(l));
-    if (missing.length === 0) return;
-    await this.#once(`${what}|${churchId}|${original}|${missing.join(',')}`, async () => {
+    return out;
+  }
+
+  /** Whether the section being sung is ready in this language. */
+  #hasSection(churchId: string, song: CurrentSong, lang: string): boolean {
+    return this.#known(churchId, { kind: 'section', text: song.text }, song.lang, lang) !== undefined;
+  }
+
+  // ── Ahead of time ──────────────────────────────────────────────────────
+  /**
+   * Translates the setlist ahead, one song per request, into the languages
+   * wanted now: the song being sung first, then the one with the next section,
+   * then the rest in order. One run per church; asking again while it runs
+   * makes it go round once more. Resolves when it has finished.
+   */
+  #runAhead(churchId: string): Promise<void> {
+    const running = this.#ahead.get(churchId);
+    if (running) {
+      running.again = true;
+      return running.done;
+    }
+    const state = { again: true, done: Promise.resolve() };
+    this.#ahead.set(churchId, state);
+    state.done = (async () => {
       try {
-        // Titles may name biblical people and places; section labels ("Refren") do not need the glossary.
-        const glossary = what === 'title' ? (this.#d.glossaryFor?.(churchId, original, missing) ?? []) : [];
-        const request = translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
-        const out = await withDeadline(request, this.#deadline, `the song ${what} translation`);
-        for (const lang of missing) {
-          const text = out[lang];
-          if (typeof text === 'string' && text.trim().length > 0) done.set(lang, text.trim());
+        while (state.again) {
+          state.again = false;
+          await this.#aheadOnce(churchId);
         }
-      } catch (err) {
-        this.#d.log.warn(`song ${what} translation failed`, { churchId, error: String(err) });
+      } finally {
+        this.#ahead.delete(churchId);
       }
-    });
+    })();
+    return state.done;
+  }
+
+  async #aheadOnce(churchId: string): Promise<void> {
+    const church = this.#churches.get(churchId);
+    const source = this.#songLang(churchId);
+    if (!church || source === null || !this.#d.translator) return;
+    const current = church.current;
+    const byTitle = (title: string | undefined): Song | undefined => (title === undefined ? undefined : church.setlist.find((s) => s.title === title));
+    const nextSection = current?.nextHash !== undefined ? church.sections.get(current.nextHash) : undefined;
+    const order = [byTitle(current?.title), byTitle(nextSection?.title), ...church.setlist].filter((s): s is Song => s !== undefined);
+    for (const song of new Set(order)) {
+      if (!this.#quotaOpen() || this.#churches.get(churchId) !== church) return;
+      const targets = this.#targets(churchId, source);
+      if (targets.length === 0) return;
+      await this.#translate(churchId, partsOf(song), targets, source, this.#songDeadline);
+      // Voices: each song's first section, and the next section, for the languages being listened to.
+      const toVoice = [song.sections[0], nextSection !== undefined && song.sections.includes(nextSection) ? nextSection : undefined].filter((s): s is IncomingSection => s !== undefined);
+      const heard = this.#heard(churchId, source);
+      await Promise.all(toVoice.flatMap((s) => heard.map((lang) => this.#prepareVoice(churchId, s, source, lang))));
+    }
   }
 
   // ── Voice ───────────────────────────────────────────────────────────────
@@ -258,16 +402,16 @@ export class SongService {
     return `${churchId}|${hash}|${lang}`;
   }
 
-  async #prepareVoice(churchId: string, section: Section, lang: string): Promise<void> {
+  async #prepareVoice(churchId: string, section: IncomingSection, source: string, lang: string): Promise<void> {
     const synth = this.#d.voice;
-    const text = section.translations.get(lang);
+    const text = this.#known(churchId, { kind: 'section', text: section.text }, source, lang);
     const key = this.#voiceKey(churchId, section.hash, lang);
     if (!synth || text === undefined || this.#voices.has(key)) return;
     await this.#once(`voice|${key}`, async () => {
       try {
         const spoken = await synth.speak(text);
-        // Still wanted? The service may have stopped while this was being made.
-        if (section.translations.get(lang) !== text) return;
+        // Still wanted? The worship app may have left while this was being made.
+        if (!this.#churches.has(churchId)) return;
         this.#voices.set(key, { wav: spoken.wav, durationMs: spoken.durationMs });
         this.#voiceBytes += spoken.wav.length;
         for (const [oldKey, old] of this.#voices) {
@@ -287,124 +431,158 @@ export class SongService {
   }
 
   // ── From the worship app ────────────────────────────────────────────────
-  /**
-   * The whole setlist, ahead of time. Translates every section; prepares the
-   * voice of each song's first section for the languages being listened to
-   * (later sections are prepared one step ahead, as the song moves).
-   */
-  async learn(churchId: string, sections: readonly IncomingSection[]): Promise<void> {
-    const church = this.#church(churchId);
-    const fresh = sections.map((s) => this.#remember(church, s));
-    const songLang = church.songLang;
-    const firstOfSong = new Set<string>();
-    const seenTitles = new Set<string>();
-    for (const s of fresh) {
-      if (!seenTitles.has(s.title)) {
-        seenTitles.add(s.title);
-        firstOfSong.add(s.hash);
-      }
+  #remember(church: ChurchSongs, incoming: IncomingSection): IncomingSection {
+    const known = church.sections.get(incoming.hash);
+    if (known) return known;
+    if (church.sections.size >= MAX_SECTIONS) {
+      const oldest = church.sections.keys().next().value;
+      if (oldest !== undefined) church.sections.delete(oldest);
     }
-    const labels = [...new Set(fresh.map((s) => s.label))];
-    const jobs: (() => Promise<void>)[] = [
-      ...labels.map((label) => () => this.#translateLabel(churchId, church, label, songLang)),
-      ...[...seenTitles].map((title) => () => this.#translateTitle(churchId, church, title, songLang)),
-      ...fresh.map((section) => async () => {
-        await this.#translateSection(churchId, section, songLang);
-        if (firstOfSong.has(section.hash)) await Promise.all(this.#heard(churchId, songLang).map((lang) => this.#prepareVoice(churchId, section, lang)));
-      }),
-    ];
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      for (;;) {
-        const job = jobs[next++];
-        if (!job) return;
-        await job();
-      }
-    };
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    const section: IncomingSection = { hash: incoming.hash, text: incoming.text, title: incoming.title, label: incoming.label };
+    church.sections.set(section.hash, section);
+    return section;
   }
 
-  /** A section is being sung now. Resolves once listeners have been sent it. */
-  async setCurrent(churchId: string, song: CurrentSong): Promise<void> {
+  /**
+   * The setlist, ahead of time. It replaces the one before: only its songs are
+   * translated ahead. Resolves once they are (or could not be).
+   */
+  learn(churchId: string, sections: readonly IncomingSection[]): Promise<void> {
     const church = this.#church(churchId);
-    this.#singsIn(churchId, church, song.lang);
+    const songs: Song[] = [];
+    const byTitle = new Map<string, Song>();
+    for (const incoming of sections) {
+      const section = this.#remember(church, incoming);
+      let song = byTitle.get(section.title);
+      if (!song) {
+        song = { title: section.title, sections: [] };
+        byTitle.set(section.title, song);
+        songs.push(song);
+      }
+      if (!song.sections.includes(section)) song.sections.push(section);
+    }
+    church.setlist = songs;
+    return this.#runAhead(churchId);
+  }
+
+  /**
+   * A section is being sung now. Sends it to every listener in their language,
+   * translating it first if it is not known yet, or as sung (marked) when it
+   * cannot be. Resolves with whether it was translated for everyone who needs
+   * it: only then is the speech paused for the song.
+   */
+  async setCurrent(churchId: string, song: CurrentSong): Promise<{ translated: boolean }> {
+    const church = this.#church(churchId);
+    this.#singsIn(churchId, song.lang);
     church.current = song;
     const section = this.#remember(church, song);
-    // The label and title are usually known from the setlist already; they never hold the section back for long.
-    const words = Promise.all([this.#translateLabel(churchId, church, song.label, song.lang), this.#translateTitle(churchId, church, song.title, song.lang), song.nextLabel !== undefined ? this.#translateLabel(churchId, church, song.nextLabel, song.lang) : undefined]);
-    await this.#translateSection(churchId, section, song.lang);
-    if (church.current !== song) return; // moved on while translating
-    await atMost(words, Math.min(WORDS_GRACE_MS, this.#deadline));
-    if (church.current !== song) return;
+    const inSetlist = church.setlist.find((s) => s.title === song.title);
+    if (!inSetlist) church.setlist.push({ title: song.title, sections: [section] });
+    else if (!inSetlist.sections.includes(section)) inSetlist.sections.push(section);
+
+    const targets = this.#targets(churchId, song.lang);
+    const parts = currentParts(song);
+    const missing = targets.filter((l) => parts.some((p) => this.#known(churchId, p, song.lang, l) === undefined));
+    if (missing.length > 0) await this.#translate(churchId, parts, missing, song.lang, this.#deadline);
+    if (church.current !== song) return { translated: false }; // moved on (or cleared) while translating
+
     const slug = this.#d.slugOf(churchId);
     const send = (lang: string, withVoice: boolean): void => {
-      const message = this.#message(churchId, church, song, lang, withVoice ? slug : undefined);
-      if (message) this.#d.hub.toLanguage(churchId, lang, message);
+      this.#d.hub.toLanguage(churchId, lang, this.#message(churchId, church, song, lang, withVoice ? slug : undefined));
     };
-    const targets = this.#targets(churchId, song.lang);
     for (const lang of targets) send(lang, true);
-    void this.#retryMissing(churchId, church, song, section, targets, send);
+    const untranslated = targets.filter((l) => !this.#hasSection(churchId, song, l));
+    if (untranslated.length > 0) void this.#retryMissing(churchId, church, song, untranslated, send);
 
     // Voices that were not ready: make them, and let the phones read the section as soon as it is.
-    const late = this.#heard(churchId, song.lang).filter((lang) => this.wav(churchId, section.hash, lang) === undefined && section.translations.has(lang));
+    const late = this.#heard(churchId, song.lang).filter((lang) => this.wav(churchId, song.hash, lang) === undefined && this.#hasSection(churchId, song, lang));
     void Promise.all(
       late.map(async (lang) => {
-        await this.#prepareVoice(churchId, section, lang);
-        if (church.current === song && this.wav(churchId, section.hash, lang) !== undefined) send(lang, true);
+        await this.#prepareVoice(churchId, section, song.lang, lang);
+        if (church.current === song && this.wav(churchId, song.hash, lang) !== undefined) send(lang, true);
       }),
     );
 
-    // One step ahead: the next section's text and voice.
-    const next = song.nextHash !== undefined ? church.sections.get(song.nextHash) : undefined;
-    if (next) {
-      void this.#translateSection(churchId, next, song.lang).then(() => Promise.all(this.#heard(churchId, song.lang).map((lang) => this.#prepareVoice(churchId, next, lang))));
-    }
+    // Then the rest of this song (or the next one), then the rest of the setlist.
+    void this.#runAhead(churchId);
+    return { translated: untranslated.length === 0 };
   }
 
   /**
-   * The section being sung did not come back translated for some languages (the
-   * translator failed, was rate limited, or left a language out of its answer).
-   * Without this the listeners of those languages saw nothing for the whole
-   * section: one failed request was final. Each missing language is asked for
-   * again on its own (so one language the model keeps leaving out does not hold
-   * back the others), a few times, and sent as soon as it arrives, for as long
-   * as the section is still being sung.
+   * The section being sung did not come back translated for some languages
+   * (the translator failed, was rate limited, or left a language out). Each is
+   * asked for again on its own, a few times, and sent as soon as it arrives,
+   * for as long as the section is still being sung. Not while the daily quota
+   * is spent: then nothing is asked until it resets.
    */
-  async #retryMissing(churchId: string, church: ChurchSongs, song: CurrentSong, section: Section, targets: readonly string[], send: (lang: string, withVoice: boolean) => void): Promise<void> {
+  async #retryMissing(churchId: string, church: ChurchSongs, song: CurrentSong, langs: readonly string[], send: (lang: string, withVoice: boolean) => void): Promise<void> {
     if (!this.#d.translator) return;
+    const parts = currentParts(song);
     for (const delayMs of this.#retryDelays) {
-      const missing = targets.filter((l) => !section.translations.has(l));
-      if (missing.length === 0 || church.current !== song) return;
-      this.#d.log.warn('song section not translated yet, trying again', { churchId, hash: section.hash.slice(0, 12), missing, inMs: delayMs });
+      const missing = langs.filter((l) => !this.#hasSection(churchId, song, l));
+      if (missing.length === 0 || church.current !== song || !this.#quotaOpen()) return;
+      this.#d.log.warn('song section not translated yet, trying again', { churchId, hash: song.hash.slice(0, 12), missing, inMs: delayMs });
       await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (church.current !== song || !this.#quotaOpen()) return;
+      await Promise.all(missing.map((lang) => this.#translate(churchId, parts, [lang], song.lang, this.#deadline)));
       if (church.current !== song) return;
-      await Promise.all(missing.map((lang) => this.#translateSection(churchId, section, song.lang, [lang])));
-      if (church.current !== song) return;
-      const arrived = missing.filter((l) => section.translations.has(l));
+      const arrived = missing.filter((l) => this.#hasSection(churchId, song, l));
       for (const lang of arrived) send(lang, true);
-      // Their voice too, for the phones listening now (sent again once it is ready, as for late voices).
       const heard = new Set(this.#heard(churchId, song.lang));
+      const section = church.sections.get(song.hash);
+      if (!section) continue;
       void Promise.all(
         arrived
           .filter((lang) => heard.has(lang))
           .map(async (lang) => {
-            await this.#prepareVoice(churchId, section, lang);
-            if (church.current === song && this.wav(churchId, section.hash, lang) !== undefined) send(lang, true);
+            await this.#prepareVoice(churchId, section, song.lang, lang);
+            if (church.current === song && this.wav(churchId, song.hash, lang) !== undefined) send(lang, true);
           }),
       );
     }
   }
 
-  /** The songs are sung in this language: nothing is kept, or made, for it. */
-  #singsIn(churchId: string, church: ChurchSongs, lang: string): void {
-    if (church.songLang === lang) return;
-    church.songLang = lang;
-    this.#songLangs.set(churchId, lang);
-    for (const section of church.sections.values()) {
-      for (const l of [...section.translations.keys()]) if (sameLanguage(l, lang)) section.translations.delete(l);
+  /**
+   * Someone started listening in a language (or the worship app's screen
+   * switched to it). If nobody was hearing it, the section being sung is
+   * translated first and sent, then the rest goes on in the background.
+   */
+  async languageHeard(churchId: string, lang: string): Promise<void> {
+    const church = this.#churches.get(churchId);
+    if (!church) return;
+    const song = church.current;
+    const source = song?.lang ?? this.#songLang(churchId);
+    if (source === null || sameLanguage(lang, source)) return;
+    if (song) {
+      const parts = currentParts(song);
+      if (parts.some((p) => this.#known(churchId, p, source, lang) === undefined)) {
+        const had = this.#hasSection(churchId, song, lang);
+        await this.#translate(churchId, parts, [lang], source, this.#deadline);
+        // The phones in this language were shown the section as sung: now in their language (no voice, it already started).
+        if (!had && church.current === song && this.#hasSection(churchId, song, lang)) this.#d.hub.toLanguage(churchId, lang, this.#message(churchId, church, song, lang, undefined));
+      }
     }
-    for (const known of [...church.labels.values(), ...church.titles.values()]) {
-      for (const l of [...known.keys()]) if (sameLanguage(l, lang)) known.delete(l);
+    await this.#runAhead(churchId);
+  }
+
+  /** The language the worship app's translation screen shows (null: none). */
+  setScreenLanguage(churchId: string, lang: string | null): Promise<void> {
+    if (lang === null) {
+      this.#screenLangs.delete(churchId);
+      return Promise.resolve();
+    }
+    this.#screenLangs.set(churchId, lang);
+    return this.languageHeard(churchId, lang);
+  }
+
+  /** The songs are sung in this language: nothing is made for it. */
+  #singsIn(churchId: string, lang: string): void {
+    if (this.#songLangs.get(churchId) === lang) return;
+    this.#songLangs.set(churchId, lang);
+    try {
+      this.#d.store?.setSongLanguage(churchId, lang);
+    } catch (err) {
+      this.#d.log.warn('song language not stored', { churchId, error: String(err) });
     }
     for (const [key, voice] of this.#voices) {
       const [owner, , voiceLang] = key.split('|');
@@ -415,13 +593,13 @@ export class SongService {
   }
 
   /**
-   * The service started or the event languages changed: bring the known setlist
-   * up to date (text for new languages, first voices for those being heard).
+   * The service started, the event languages changed or the worship app's
+   * settings changed: translate what the setlist still needs.
    */
-  async relearn(churchId: string): Promise<void> {
+  relearn(churchId: string): Promise<void> {
     const church = this.#churches.get(churchId);
-    if (!church || church.sections.size === 0) return;
-    await this.learn(churchId, [...church.sections.values()]);
+    if (!church || church.setlist.length === 0) return Promise.resolve();
+    return this.#runAhead(churchId);
   }
 
   /** The song ended (or the worship app left): listeners go back to the speech. */
@@ -432,22 +610,37 @@ export class SongService {
     this.#d.hub.toChurch(churchId, { t: 'song-clear' });
   }
 
-  #message(churchId: string, church: ChurchSongs, song: CurrentSong, lang: string, slugForVoice: string | undefined): ServerMessage | null {
-    const section = church.sections.get(song.hash);
-    const text = section?.translations.get(lang);
-    if (!section || text === undefined) return null;
+  /** The section in one language: translated when it is, otherwise as sung, marked as not translated. */
+  #message(churchId: string, church: ChurchSongs, song: CurrentSong, lang: string, slugForVoice: string | undefined): ServerMessage {
+    const source = song.lang;
     const next = song.nextHash !== undefined ? church.sections.get(song.nextHash) : undefined;
-    const nextText = next?.translations.get(lang);
-    const hasVoice = slugForVoice !== undefined && this.wav(churchId, section.hash, lang) !== undefined;
+    const text = this.#known(churchId, { kind: 'section', text: song.text }, source, lang);
+    if (text === undefined) {
+      return {
+        t: 'song',
+        hash: song.hash,
+        title: song.title,
+        section: song.label,
+        text: song.text,
+        nextLabel: song.nextLabel ?? null,
+        nextLine: next !== undefined ? firstLine(next.text) : null,
+        audioUrl: null,
+        translated: false,
+      };
+    }
+    const nextText = next !== undefined ? this.#known(churchId, { kind: 'section', text: next.text }, source, lang) : undefined;
+    const label = (original: string): string => (original.trim() === '' ? original : (this.#known(churchId, { kind: 'label', text: original }, source, lang) ?? original));
+    const hasVoice = slugForVoice !== undefined && this.wav(churchId, song.hash, lang) !== undefined;
     return {
       t: 'song',
-      hash: section.hash,
-      title: church.titles.get(song.title)?.get(lang) ?? song.title,
-      section: church.labels.get(song.label)?.get(lang) ?? song.label,
+      hash: song.hash,
+      title: song.title.trim() === '' ? song.title : (this.#known(churchId, { kind: 'title', text: song.title }, source, lang) ?? song.title),
+      section: label(song.label),
       text,
-      nextLabel: song.nextLabel !== undefined ? (church.labels.get(song.nextLabel)?.get(lang) ?? song.nextLabel) : null,
+      nextLabel: song.nextLabel !== undefined ? label(song.nextLabel) : null,
       nextLine: nextText !== undefined ? firstLine(nextText) : null,
-      audioUrl: hasVoice ? `/api/churches/${slugForVoice}/songs/${section.hash}/${encodeURIComponent(lang)}` : null,
+      audioUrl: hasVoice ? `/api/churches/${slugForVoice}/songs/${song.hash}/${encodeURIComponent(lang)}` : null,
+      translated: true,
     };
   }
 
@@ -460,10 +653,14 @@ export class SongService {
 
   /** The section being sung, in every language it was translated into (for the worship app's screens). */
   currentTranslations(churchId: string): { hash: string; translations: Record<string, string> } | null {
-    const church = this.#churches.get(churchId);
-    const section = church?.current ? church.sections.get(church.current.hash) : undefined;
-    if (!church?.current || !section) return null;
-    return { hash: section.hash, translations: Object.fromEntries(section.translations) };
+    const song = this.#churches.get(churchId)?.current;
+    if (!song) return null;
+    const translations: Record<string, string> = {};
+    for (const lang of this.#targets(churchId, song.lang)) {
+      const text = this.#known(churchId, { kind: 'section', text: song.text }, song.lang, lang);
+      if (text !== undefined) translations[lang] = text;
+    }
+    return { hash: song.hash, translations };
   }
 
   inSong(churchId: string): boolean {
@@ -472,25 +669,25 @@ export class SongService {
 
   status(churchId: string): SongStatus {
     const church = this.#churches.get(churchId);
-    if (!church) return { sections: 0, translated: 0, current: null };
-    const targets = this.#targets(churchId, church.songLang);
+    const source = this.#songLang(churchId);
+    const targets = this.#targets(churchId, source);
+    if (!church) return { sections: 0, translated: 0, targets, current: null };
+    const sections = church.setlist.flatMap((s) => s.sections);
     let translated = 0;
-    for (const s of church.sections.values()) if (targets.length > 0 && targets.every((l) => s.translations.has(l))) translated++;
-    return { sections: church.sections.size, translated, current: church.current ? { title: church.current.title, label: church.current.label } : null };
+    if (source !== null && targets.length > 0) {
+      for (const s of sections) if (targets.every((l) => this.#known(churchId, { kind: 'section', text: s.text }, source, l) !== undefined)) translated++;
+    }
+    return { sections: sections.length, translated, targets, current: church.current ? { title: church.current.title, label: church.current.label } : null };
   }
 
-  /** The service ended: translated lyrics and their voice are not kept. */
+  /** The service ended: the voices go; translations stay on disk for the next time the song is sung. */
   forgetTranslations(churchId: string): void {
-    const church = this.#churches.get(churchId);
-    if (!church) return;
-    for (const s of church.sections.values()) s.translations.clear();
-    church.labels.clear();
-    church.titles.clear();
+    for (const key of [...this.#memory.keys()]) if (key.startsWith(`${churchId}|`)) this.#memory.delete(key);
     this.#dropVoices(churchId);
     this.clear(churchId);
   }
 
-  /** The worship app left: nothing of its songs is kept. */
+  /** The worship app left: its setlist goes (it sends it again on reconnect); kept translations stay. */
   forget(churchId: string): void {
     this.clear(churchId);
     this.#dropVoices(churchId);

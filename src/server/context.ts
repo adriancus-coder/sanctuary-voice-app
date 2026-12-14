@@ -31,6 +31,7 @@ import { HelpDesk } from './live/help-desk.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 import { BridgeStore } from './bridge/store.ts';
 import { SongService } from './bridge/songs.ts';
+import { SongTranslationStore } from './bridge/song-store.ts';
 import { MeteredTranslator, TextQuota, TextUsageStore } from './ai/quota.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
@@ -139,7 +140,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const interfaceStrings = new InterfaceStringStore(db);
-  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor });
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null });
   const songPause = new SongPause({
     apply: (churchId, view) => {
       live.setSongPause(churchId, view);
