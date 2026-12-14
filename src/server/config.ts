@@ -49,6 +49,11 @@ const schema = z.object({
 
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).default('Sanctuary Voice <no-reply@sanctuaryvoice.com>'),
+  /**
+   * Where a church writes to ask for Sanctuary Voice. Shown on the front page
+   * ("bring it to your church"); without it that card offers the team sign-in.
+   */
+  CONTACT_EMAIL: z.email().optional(),
 
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
   /** Most translation streams (language, or language + voice) one church may run at once. */
@@ -100,6 +105,8 @@ export interface Config {
   readonly liveMaxSessions: number;
   readonly liveSilence: { readonly thresholdDb: number; readonly holdMs: number };
   readonly emailFrom: string;
+  /** The public contact address on the front page, or null when none is set. */
+  readonly contactEmail: string | null;
   readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
   readonly gemini?: { readonly apiKey: string };
   readonly resend?: { readonly apiKey: string };
@@ -167,6 +174,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     liveMaxSessions: c.LIVE_MAX_SESSIONS,
     liveSilence: Object.freeze({ thresholdDb: c.LIVE_SILENCE_THRESHOLD_DB, holdMs: c.LIVE_SILENCE_HOLD_MS }),
     emailFrom: c.EMAIL_FROM,
+    contactEmail: c.CONTACT_EMAIL ?? null,
     ...(livekit ? { livekit } : {}),
     ...(gemini ? { gemini } : {}),
     ...(resend ? { resend } : {}),
