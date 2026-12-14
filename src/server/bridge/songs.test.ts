@@ -41,6 +41,27 @@ class FlakyTranslator extends MockTextTranslator {
   }
 }
 
+/**
+ * A model request that never answers (a stalled connection): the SDK sets no
+ * time limit of its own. `hang` picks which requests stall; once `released`,
+ * later requests answer normally.
+ */
+class StallingTranslator extends MockTextTranslator {
+  readonly hang: (request: TranslateRequest) => boolean;
+  released = false;
+  constructor(hang: (request: TranslateRequest) => boolean) {
+    super();
+    this.hang = hang;
+  }
+  override translate(request: TranslateRequest): Promise<Record<string, string>> {
+    if (!this.released && this.hang(request)) {
+      this.calls.push(request);
+      return new Promise(() => undefined);
+    }
+    return super.translate(request);
+  }
+}
+
 async function waitFor(p: () => boolean, ms = 2000): Promise<void> {
   const start = Date.now();
   while (!p()) {
@@ -53,7 +74,7 @@ const verse = { hash: 'a'.repeat(64), title: 'Ce mare ești Tu', label: 'Strofa 
 
 function service(translator: MockTextTranslator) {
   const { hub, sent } = fakeHub();
-  const songs = new SongService({ translator, voice: new MockVoiceSynth(), hub, log: createLogger({ level: 'silent' }), languagesOf: () => ['ro', 'en', 'nb'], slugOf: () => 'betania', retryDelaysMs: [10, 10, 10] });
+  const songs = new SongService({ translator, voice: new MockVoiceSynth(), hub, log: createLogger({ level: 'silent' }), languagesOf: () => ['ro', 'en', 'nb'], slugOf: () => 'betania', retryDelaysMs: [10, 10, 10], translateDeadlineMs: 40 });
   const lyricsFor = (lang: string) => sent.filter((s) => s.lang === lang && s.message.t === 'song');
   return { songs, sent, lyricsFor };
 }
@@ -77,6 +98,37 @@ describe('SongService: the section being sung reaches the listeners', () => {
     const { songs, lyricsFor } = service(translator);
     await songs.setCurrent('ch', verse);
     await waitFor(() => lyricsFor('en').length > 0 && lyricsFor('nb').length > 0);
+  });
+
+  it('still reaches them when a translation request never answers', async () => {
+    // The stalled request is for both languages at once; asked again one language at a time, the model answers.
+    const translator = new StallingTranslator((r) => r.kind === 'song' && r.targets.length > 1);
+    const { songs, lyricsFor } = service(translator);
+    void songs.setCurrent('ch', verse);
+    await waitFor(() => lyricsFor('en').length > 0 && lyricsFor('nb').length > 0);
+  });
+
+  it('does not hold the section back for a label or title that never comes', async () => {
+    const translator = new StallingTranslator((r) => r.kind !== 'song');
+    const { songs, lyricsFor } = service(translator);
+    void songs.setCurrent('ch', verse);
+    await waitFor(() => lyricsFor('en').length > 0, 200);
+    const en = lyricsFor('en')[0]?.message;
+    assert.ok(en?.t === 'song');
+    assert.equal(en.text, `[en] ${verse.text}`);
+    assert.equal(en.section, verse.label, 'the label as sung until its translation arrives');
+  });
+
+  it('a stalled request does not outlive the worship app reconnecting', async () => {
+    const translator = new StallingTranslator((r) => r.kind === 'song');
+    const { songs, lyricsFor } = service(translator);
+    void songs.setCurrent('ch', verse);
+    await new Promise((r) => setTimeout(r, 5));
+    // The worship app drops and connects again; the model answers again.
+    songs.forget('ch');
+    translator.released = true;
+    void songs.setCurrent('ch', verse);
+    await waitFor(() => lyricsFor('en').length > 0 && lyricsFor('nb').length > 0, 200);
   });
 
   it('stops trying once the song has moved on', async () => {

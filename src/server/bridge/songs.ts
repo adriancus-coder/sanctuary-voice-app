@@ -64,6 +64,8 @@ export interface SongServiceDeps {
   readonly voiceBudgetBytes?: number;
   /** Waits before asking again for a section being sung that came back untranslated. */
   readonly retryDelaysMs?: readonly number[];
+  /** How long one translation may take before it counts as failed (and is asked for again). */
+  readonly translateDeadlineMs?: number;
 }
 
 export interface SongStatus {
@@ -78,6 +80,35 @@ const DEFAULT_VOICE_BUDGET = 48 * 1024 * 1024;
 const MAX_SECTIONS = 600;
 /** A section is sung for half a minute or so: try again quickly, then once more a little later. */
 const RETRY_DELAYS_MS = [1000, 3000, 8000];
+/**
+ * A stanza comes back in a second or two. A request still unanswered after this
+ * is treated as failed, so the retries can run: the model's SDK sets no time
+ * limit of its own, and one stalled request used to hold the section (and every
+ * later request for it, even after the worship app reconnected) for good.
+ */
+const TRANSLATE_DEADLINE_MS = 10_000;
+/** Once the section's text is ready, how long its label and title may still take before it is sent without them. */
+const WORDS_GRACE_MS = 1500;
+
+/** Settles as `work` does, or rejects once `ms` have passed. */
+function withDeadline<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${what} took longer than ${String(ms)} ms`));
+    }, ms);
+  });
+  return Promise.race([work, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** Resolves when `work` settles or after `ms`, whichever comes first; never rejects. */
+async function atMost(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work.catch(() => undefined), new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+  clearTimeout(timer);
+}
 
 /** "nb-NO", "no" and "nn" are all Norwegian for the purpose of "is this the song's language". */
 export function sameLanguage(a: string, b: string): boolean {
@@ -100,6 +131,7 @@ export class SongService {
   #voiceBytes = 0;
   readonly #voiceBudget: number;
   readonly #retryDelays: readonly number[];
+  readonly #deadline: number;
   /**
    * The language the church's songs are sung in, as last told by `song.current`
    * (the setlist itself does not say). Remembered past a disconnect so the next
@@ -113,6 +145,7 @@ export class SongService {
     this.#d = deps;
     this.#voiceBudget = deps.voiceBudgetBytes ?? DEFAULT_VOICE_BUDGET;
     this.#retryDelays = deps.retryDelaysMs ?? RETRY_DELAYS_MS;
+    this.#deadline = deps.translateDeadlineMs ?? TRANSLATE_DEADLINE_MS;
   }
 
   get canTranslate(): boolean {
@@ -172,7 +205,8 @@ export class SongService {
     await this.#once(`text|${churchId}|${section.hash}|${missing.join(',')}`, async () => {
       try {
         const glossary = this.#d.glossaryFor?.(churchId, section.text, missing) ?? [];
-        const out = await translator.translate({ text: section.text, targets: missing, kind: 'song', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
+        const request = translator.translate({ text: section.text, targets: missing, kind: 'song', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
+        const out = await withDeadline(request, this.#deadline, 'the song translation');
         for (const lang of missing) {
           const text = out[lang];
           if (typeof text === 'string' && text.trim().length > 0) section.translations.set(lang, text.trim());
@@ -207,7 +241,8 @@ export class SongService {
       try {
         // Titles may name biblical people and places; section labels ("Refren") do not need the glossary.
         const glossary = what === 'title' ? (this.#d.glossaryFor?.(churchId, original, missing) ?? []) : [];
-        const out = await translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
+        const request = translator.translate({ text: original, targets: missing, kind: what === 'title' ? 'title' : 'interface', ...(songLang !== null ? { source: songLang } : {}), ...(glossary.length > 0 ? { glossary } : {}) });
+        const out = await withDeadline(request, this.#deadline, `the song ${what} translation`);
         for (const lang of missing) {
           const text = out[lang];
           if (typeof text === 'string' && text.trim().length > 0) done.set(lang, text.trim());
@@ -295,8 +330,12 @@ export class SongService {
     this.#singsIn(churchId, church, song.lang);
     church.current = song;
     const section = this.#remember(church, song);
-    await Promise.all([this.#translateSection(churchId, section, song.lang), this.#translateLabel(churchId, church, song.label, song.lang), this.#translateTitle(churchId, church, song.title, song.lang), song.nextLabel !== undefined ? this.#translateLabel(churchId, church, song.nextLabel, song.lang) : undefined]);
+    // The label and title are usually known from the setlist already; they never hold the section back for long.
+    const words = Promise.all([this.#translateLabel(churchId, church, song.label, song.lang), this.#translateTitle(churchId, church, song.title, song.lang), song.nextLabel !== undefined ? this.#translateLabel(churchId, church, song.nextLabel, song.lang) : undefined]);
+    await this.#translateSection(churchId, section, song.lang);
     if (church.current !== song) return; // moved on while translating
+    await atMost(words, Math.min(WORDS_GRACE_MS, this.#deadline));
+    if (church.current !== song) return;
     const slug = this.#d.slugOf(churchId);
     const send = (lang: string, withVoice: boolean): void => {
       const message = this.#message(churchId, church, song, lang, withVoice ? slug : undefined);
