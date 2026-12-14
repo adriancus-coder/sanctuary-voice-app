@@ -11,8 +11,6 @@ import { churchSlugFromInput } from '../../lib/church-address.ts';
 import { pickFrontLocale, renderFrontPage } from '../../lib/front-page.ts';
 import type { FrontLocale } from '../../i18n/front-catalog.ts';
 
-const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
-
 export interface FrontOptions {
   /** The built front page, with its placeholders. */
   template: string;
@@ -31,7 +29,9 @@ export function registerFrontRoutes(app: FastifyInstance, ctx: AppContext, optio
     return html;
   };
 
-  app.get('/', PUBLIC_LIMIT, (request, reply) => {
+  // No request limit here: `/` is also where the installed app starts, and a
+  // whole room of phones can share one network address. The pages are in memory.
+  app.get('/', (request, reply) => {
     const query = request.query as { lang?: unknown; church?: unknown };
     // The Android app is not a visitor. Its web view names the app on every
     // request, so it gets the app's shell straight away, as before the front
