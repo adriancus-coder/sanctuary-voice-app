@@ -3,8 +3,8 @@
 **Branch roles since 2026-12-14.** `main` is production (sanctuaryvoice.com).
 `dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and
 reaches `main` only by a fast-forward from `dev`, never on a Sunday. The old
-app is preserved on `archive/main-old-app-2026-12`. The branch `next` is
-retired: where this document says `next`, it is recording what happened
+app is preserved on `archive/main-old-app-2026-12` and
+`archive/dev-old-app-2026-12`. The branch `next` is retired: where this document says `next`, it is recording what happened
 there; new work and new pull requests go to `dev`.
 
 Status of the `next` branch at the end of 2026-12-13. The audit this refers to
@@ -121,7 +121,7 @@ only a flag.
 - Realtime message types duplicated between server and client; a shared `src/lib/protocol.ts` would prevent drift.
 - ws `name` query lets a listener pick its own label; no `Origin` check on the ws; the operator ws does not recheck the session after opening.
 - `npm audit`: two dev-tool-only warnings left (`tar` under `@capacitor/cli`, `css-what` under `@preact/preset-vite`); fixing needs `--force` major bumps.
-- `render.yaml` auto-deploys `next` on every commit (to be switched to `dev`), and a deploy restarts the instance: a push during a service cuts it.
+- `render.yaml` sets a deploy on every commit of its branch (`main`), and a deploy restarts the instance: a push during a service cuts it.
 
 ## 4. Known edge case on C1
 
@@ -166,10 +166,9 @@ when they pick another.
 
 ## 7. Test server and what is not verified
 
-- The test server is **dev.sanctuaryvoice.com**. On 2026-12-14 it still
-  deploys the retired `next` branch (Render auto-deploys every commit;
-  `render.yaml` still names `branch: next` and the service's domain
-  `next.sanctuaryvoice.com`); it is to be switched to `dev`.
+- The test server is **dev.sanctuaryvoice.com** and runs `dev`. No Render
+  service deploys the retired `next` branch any more. `render.yaml` describes
+  production (`branch: main`, the domain `sanctuaryvoice.com`).
 - Nothing above has run against real Gemini Live or LiveKit Cloud yet; there
   are no credentials in the development environment. All of it is covered
   only by unit tests with fakes.

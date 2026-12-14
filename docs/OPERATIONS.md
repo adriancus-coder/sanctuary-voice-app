@@ -140,7 +140,8 @@ Production runs the branch `main` (sanctuaryvoice.com) and the test address
 runs `dev` (dev.sanctuaryvoice.com). Changes are made on `dev`; `main` moves
 only by a fast-forward from `dev`, never on a Sunday. To go back to the old
 app, see "Going back" in `DEPLOY.md`: it is preserved on
-`archive/main-old-app-2026-12`.
+`archive/main-old-app-2026-12` (the old `dev` is on
+`archive/dev-old-app-2026-12`).
 
 **Backups.** In the service's Shell:
 

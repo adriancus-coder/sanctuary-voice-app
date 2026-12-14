@@ -12,8 +12,8 @@ so they still say "work on `next`" and "never touch `main` / `dev`". Those
 two instructions are superseded: `main` is production (sanctuaryvoice.com);
 `dev` is the test branch (dev.sanctuaryvoice.com); work happens on `dev` and
 reaches `main` only by a fast-forward from `dev`, never on a Sunday; the old
-app is preserved on `archive/main-old-app-2026-12`; the branch `next` is
-retired. Wherever a prompt below tells a session to work on or push to `next`,
+app is preserved on `archive/main-old-app-2026-12` and
+`archive/dev-old-app-2026-12`; the branch `next` is retired. Wherever a prompt below tells a session to work on or push to `next`,
 read `dev`. Nothing is taken from the old app: that part stands.
 
 Scope note: this file holds the prompts word for word. **Prompt 0 — Project
@@ -441,8 +441,8 @@ default.
 
 - Work only on `dev`; **never commit to `main` directly.** `main` moves only by
   a fast-forward from `dev`, never on a Sunday. The branch `next` is retired;
-  the old app is an archive (`archive/main-old-app-2026-12`) and nothing is
-  copied from it.
+  the old app is an archive (`archive/main-old-app-2026-12` and
+  `archive/dev-old-app-2026-12`) and nothing is copied from it.
 - Never commit secrets (API keys) or the service recording; never print key values.
 - One change per commit, each with a `NEXT-` marker; run `npm run check` before every commit.
 - When an engine or step fails, report the exact error and the required account/config

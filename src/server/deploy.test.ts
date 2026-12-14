@@ -46,10 +46,12 @@ describe('deploy files', () => {
     assert.equal(env.has('GEMINI_API_KEY'), false);
   });
 
-  it('render.yaml describes one new service on `next` with the database on its disk', () => {
+  it('render.yaml describes one service, production on `main`, with the database on its disk', () => {
     assert.equal([...yaml.matchAll(/^\s*- type:/gm)].length, 1);
     assert.match(yaml, /^\s*name: sanctuary-voice-next$/m);
-    assert.match(yaml, /^\s*branch: next$/m);
+    assert.match(yaml, /^\s*branch: main$/m);
+    assert.match(yaml, /^\s*domains:\n\s*- sanctuaryvoice\.com$/m);
+    assert.equal(env.get('PUBLIC_BASE_URL'), 'value: https://sanctuaryvoice.com');
     assert.match(yaml, /^\s*healthCheckPath: \/health$/m);
     const mount = /^\s*mountPath:\s*(\S+)$/m.exec(yaml)?.[1];
     assert.ok(mount);

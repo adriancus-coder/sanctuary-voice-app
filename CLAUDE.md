@@ -8,8 +8,9 @@ unfinished stage.
 - `main` is production (sanctuaryvoice.com).
 - `dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev`.
 - `dev` reaches `main` only by a fast-forward from `dev`, never on a Sunday.
-- The old app is preserved on `archive/main-old-app-2026-12`. It is an
-  archive: nothing is taken from it and nothing is committed to it.
+- The old app is preserved on `archive/main-old-app-2026-12` (its `main`) and
+  `archive/dev-old-app-2026-12` (its `dev`). They are archives: nothing is
+  taken from them and nothing is committed to them.
 - The branch `next` is retired. Do not work on it.
 
 ## Rules

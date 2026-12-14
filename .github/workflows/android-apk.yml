@@ -15,7 +15,7 @@ name: Android app
 #   ANDROID_KEY_ALIAS           the key's name inside the keystore
 #   ANDROID_KEY_PASSWORD        the key's password
 # Optional repository variable:
-#   SV_APP_URL                  the site the app opens (default: the test address)
+#   SV_APP_URL                  the site the app opens (default: the production address)
 #
 # Without the four secrets the run still compiles the app, to show the project
 # builds, then stops with an error: no installable app is produced unsigned.
@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SV_APP_URL: ${{ vars.SV_APP_URL || 'https://next.sanctuaryvoice.com' }}
+  SV_APP_URL: ${{ vars.SV_APP_URL || 'https://sanctuaryvoice.com' }}
   SV_VERSION_CODE: ${{ github.run_number }}
 
 jobs:

@@ -10,16 +10,17 @@ the production service at the branch `main`; the public domain stays the same.
 - `dev` is the test branch (dev.sanctuaryvoice.com).
 - Work happens on `dev` and reaches `main` only by a fast-forward from `dev`,
   never on a Sunday.
-- The old app is preserved on `archive/main-old-app-2026-12`.
-- The branch `next` is retired. It still exists only because the Render test
-  service was created from it; it goes once that service deploys `dev`.
+- The old app is preserved on `archive/main-old-app-2026-12` (its `main`) and
+  `archive/dev-old-app-2026-12` (its `dev`).
+- The branch `next` is retired; no Render service deploys it.
 
-Not switched yet (2026-12-14): `render.yaml` still describes the test service
-as it was created, with `branch: next`, the name `sanctuary-voice-next` and
-the domain `next.sanctuaryvoice.com`, and Part A below still names that first
-test address. Change the branch of the test service to `dev` in Render and in
-`render.yaml` in the same step (a test in `src/server/deploy.test.ts` checks
-the file), on a weekday.
+Since 2026-12-14 `render.yaml` describes production: `branch: main` and the
+domain `sanctuaryvoice.com` (a test in `src/server/deploy.test.ts` checks the
+file). The service and its disk keep the name they were created with,
+`sanctuary-voice-next`. Part A below records how the first test service was
+made, from the file as it then was (`branch: next`, the domain
+`next.sanctuaryvoice.com`); to make a test service from the Blueprint again,
+give it its own branch, domain and `PUBLIC_BASE_URL` first.
 
 What these steps rest on: Render's pages could not be opened from the session
 that wrote this (render.com was blocked), so the Blueprint fields come from

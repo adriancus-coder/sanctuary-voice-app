@@ -1,10 +1,9 @@
-# Render Blueprint for Sanctuary Voice (`next`).
+# Render Blueprint for Sanctuary Voice: production.
 #
-# It describes ONE NEW web service, `sanctuary-voice-next`, built from the
-# `next` branch, with its own persistent disk. It names no existing service.
-# When Render asks whether to use existing resources, choose to create new ones
-# (do not adopt or associate): the services that run production today must stay
-# exactly as they are. The steps are in docs/DEPLOY.md.
+# It describes ONE web service, built from the `main` branch and reached at
+# sanctuaryvoice.com, with its own persistent disk. The service and the disk
+# keep the names they were created with (`sanctuary-voice-next`), from when the
+# app was built on the branch `next`. The steps are in docs/DEPLOY.md.
 #
 # Not validated here (render.com is not reachable from the build session).
 # Before the first sync, run:  render blueprints validate render.yaml
@@ -19,9 +18,10 @@ services:
     # the smallest plan is not assumed to be enough; lower it only after a real
     # service has been measured. A disk needs a paid plan in any case.
     plan: standard
-    branch: next
-    # A push to `next` deploys. Because of the disk, a deploy stops the running
-    # instance first: never push during a service (docs/OPERATIONS.md).
+    branch: main
+    # A commit on `main` deploys. Because of the disk, a deploy stops the
+    # running instance first: never move `main` during a service
+    # (docs/OPERATIONS.md).
     autoDeployTrigger: commit
     buildFilter:
       ignoredPaths:
@@ -37,7 +37,7 @@ services:
     healthCheckPath: /health
     numInstances: 1
     domains:
-      - next.sanctuaryvoice.com
+      - sanctuaryvoice.com
     disk:
       name: sanctuary-voice-next-data
       mountPath: /var/data
@@ -52,7 +52,7 @@ services:
       - key: DATABASE_PATH
         value: /var/data/sanctuary.db
       - key: PUBLIC_BASE_URL
-        value: https://next.sanctuaryvoice.com
+        value: https://sanctuaryvoice.com
       - key: RP_ID
         value: sanctuaryvoice.com
       - key: COOKIE_SECRET

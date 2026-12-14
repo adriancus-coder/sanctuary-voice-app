@@ -5,8 +5,8 @@ person hears it in their own language on their phone, and can read it. Listeners
 need no account and no app: they scan the church's QR code.
 
 The app is a clean rewrite that runs as one web service. It shares no history
-with the old app, which is preserved on the branch
-`archive/main-old-app-2026-12`.
+with the old app, which is preserved on the branches
+`archive/main-old-app-2026-12` and `archive/dev-old-app-2026-12`.
 
 ## Branches
 
@@ -14,7 +14,8 @@ with the old app, which is preserved on the branch
 | --- | --- |
 | `main` | Production, sanctuaryvoice.com. Never committed to directly |
 | `dev` | The test branch, dev.sanctuaryvoice.com. Work happens here |
-| `archive/main-old-app-2026-12` | The old app, kept as an archive |
+| `archive/main-old-app-2026-12` | The old app (its `main`), kept as an archive |
+| `archive/dev-old-app-2026-12` | The old app's `dev`, kept as an archive |
 | `next` | Retired. Where this app was built; no work goes there |
 
 `dev` reaches `main` only by a fast-forward from `dev`, never on a Sunday.
