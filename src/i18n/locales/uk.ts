@@ -59,6 +59,7 @@ export const uk: Strings = {
   'app.loading': 'Завантаження…',
   'weak.note': 'Слабке з’єднання. Звук може ненадовго перериватися.',
   'read.area': 'Текст богослужіння',
+  'read.options': 'Параметри',
   'choose.prompt': 'Оберіть мову',
   'help.title': 'Що не працює?',
   'help.describeLabel': 'Або опишіть своїми словами',

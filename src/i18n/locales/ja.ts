@@ -59,6 +59,7 @@ export const ja: Strings = {
   'app.loading': '読み込み中…',
   'weak.note': '接続が弱くなっています。音声が一時的に途切れることがあります。',
   'read.area': '礼拝のテキスト',
+  'read.options': 'オプション',
   'choose.prompt': '言語を選択',
   'help.title': '何がうまくいきませんか？',
   'help.describeLabel': 'または自分の言葉で書いてください',

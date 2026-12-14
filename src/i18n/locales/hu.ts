@@ -59,6 +59,7 @@ export const hu: Strings = {
   'app.loading': 'Betöltés…',
   'weak.note': 'Gyenge kapcsolat. A hang egy pillanatra kihagyhat.',
   'read.area': 'Az istentisztelet szövege',
+  'read.options': 'Beállítások',
   'choose.prompt': 'Válassz nyelvet',
   'help.title': 'Mi nem működik?',
   'help.describeLabel': 'Vagy mondd el a saját szavaiddal',

@@ -59,6 +59,7 @@ export const el: Strings = {
   'app.loading': 'Φόρτωση…',
   'weak.note': 'Αδύναμη σύνδεση. Ο ήχος μπορεί να διακόπτεται για λίγο.',
   'read.area': 'Κείμενο της λειτουργίας',
+  'read.options': 'Επιλογές',
   'choose.prompt': 'Επιλέξτε γλώσσα',
   'help.title': 'Τι δεν λειτουργεί;',
   'help.describeLabel': 'Ή πείτε το με δικά σας λόγια',

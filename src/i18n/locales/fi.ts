@@ -59,6 +59,7 @@ export const fi: Strings = {
   'app.loading': 'Ladataan…',
   'weak.note': 'Heikko yhteys. Ääni voi katketa hetkeksi.',
   'read.area': 'Jumalanpalveluksen teksti',
+  'read.options': 'Asetukset',
   'choose.prompt': 'Valitse kieli',
   'help.title': 'Mikä ei toimi?',
   'help.describeLabel': 'Tai kerro omin sanoin',

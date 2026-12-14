@@ -59,6 +59,7 @@ export const sv: Strings = {
   'app.loading': 'Laddar…',
   'weak.note': 'Svag anslutning. Ljudet kan försvinna en kort stund.',
   'read.area': 'Gudstjänstens text',
+  'read.options': 'Alternativ',
   'choose.prompt': 'Välj språk',
   'help.title': 'Vad fungerar inte?',
   'help.describeLabel': 'Eller säg det med egna ord',
