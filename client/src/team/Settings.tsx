@@ -68,6 +68,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
  */
 function ListeningSettings({ account }: { account: Account }): JSX.Element {
   const [required, setRequired] = useState<boolean | null>(null);
+  const [flags, setFlags] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const owner = account.role === 'owner';
 
@@ -76,11 +77,27 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
       .settings()
       .then((r) => {
         setRequired(r.settings.requireHeadphones);
+        setFlags(r.settings.showFlags !== false);
       })
       .catch((err: unknown) => {
         setError(errorText(err));
       });
   }, []);
+
+  function changeFlags(next: boolean): void {
+    const before = flags;
+    setFlags(next);
+    setError(null);
+    api
+      .setShowFlags(next)
+      .then((r) => {
+        setFlags(r.settings.showFlags !== false);
+      })
+      .catch((err: unknown) => {
+        setFlags(before);
+        setError(errorText(err));
+      });
+  }
 
   function change(next: boolean): void {
     const before = required;
@@ -106,6 +123,7 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
         disabled={!owner || required === null}
         onChange={change}
       />
+      <Switch label={t('settings.showFlags')} hint={t('settings.showFlagsHint')} checked={flags ?? true} disabled={!owner || flags === null} onChange={changeFlags} />
       {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
       {error !== null ? (
         <p class="tm-error tm-gap-top" role="alert">
