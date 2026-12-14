@@ -830,14 +830,33 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
     el.scrollTop = el.scrollHeight;
   }
 
-  // The reading font arrives after the first paint and re-flows the text.
+  // The reading area itself changes size: the phone is turned, a line appears
+  // above or under it ("reconnecting", "tap here to hear"). While following,
+  // the live line must still be the one in view afterwards.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (follow.current) toEnd();
+    });
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+    };
+  }, []);
+
+  // The reading font is fetched when the first words need it, and re-flows
+  // them when it arrives: whenever a font finishes loading, go to the end again.
   useEffect(() => {
     let live = true;
-    void document.fonts.ready.then(() => {
+    const settle = (): void => {
       if (live && follow.current) toEnd();
-    });
+    };
+    void document.fonts.ready.then(settle);
+    document.fonts.addEventListener('loadingdone', settle);
     return () => {
       live = false;
+      document.fonts.removeEventListener('loadingdone', settle);
     };
   }, []);
 
