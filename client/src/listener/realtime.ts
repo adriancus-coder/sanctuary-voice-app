@@ -180,9 +180,15 @@ export class RealtimeClient {
       if (this.#socket !== socket) return;
       this.#lost();
     });
-    socket.addEventListener('error', () => {
-      socket.close();
-    });
+    // Once only: closing a socket that is still connecting reports another
+    // error (Node's WebSocket does so at once), which would call this again without end.
+    socket.addEventListener(
+      'error',
+      () => {
+        socket.close();
+      },
+      { once: true },
+    );
   }
 
   #lost(): void {
