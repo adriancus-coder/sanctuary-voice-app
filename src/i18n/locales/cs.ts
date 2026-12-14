@@ -26,6 +26,7 @@ export const cs: Strings = {
   'read.larger': 'Větší text',
   'song.label': 'Píseň',
   'song.next': 'Dále: {section}',
+  'song.asSung': 'Teď bez překladu. Zobrazeno tak, jak se zpívá.',
   'song.voiceReadsVerses': 'Hlas čte verše — jednou, na začátku sloky',
   'waiting.heading': 'Brzy začne',
   'waiting.note': 'Překlad ještě nezačal. Tato obrazovka se spustí sama.',

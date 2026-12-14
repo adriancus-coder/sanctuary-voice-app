@@ -26,6 +26,7 @@ export const nl: Strings = {
   'read.larger': 'Grotere tekst',
   'song.label': 'Lied',
   'song.next': 'Hierna: {section}',
+  'song.asSung': 'Nu niet vertaald. Getoond zoals het gezongen wordt.',
   'song.voiceReadsVerses': 'De stem leest de regels voor — één keer, aan het begin van het couplet',
   'waiting.heading': 'Begint zo',
   'waiting.note': 'De vertaling is nog niet begonnen. Dit scherm begint vanzelf.',

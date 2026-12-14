@@ -33,6 +33,7 @@ export const en: Strings = {
   // Song screen (4)
   'song.label': 'Song',
   'song.next': 'Next: {section}',
+  'song.asSung': 'Not translated right now. Shown as sung.',
   'song.voiceReadsVerses': 'The voice reads the verses — once, at the start of the verse',
   // Waiting screen
   'waiting.heading': 'Starting soon',

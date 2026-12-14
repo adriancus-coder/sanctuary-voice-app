@@ -26,6 +26,7 @@ export const fa: Strings = {
   'read.larger': 'متن بزرگ‌تر',
   'song.label': 'سرود',
   'song.next': 'بعدی: {section}',
+  'song.asSung': 'فعلاً ترجمه نشده است. همان‌طور که خوانده می‌شود نمایش داده می‌شود.',
   'song.voiceReadsVerses': 'صدا بیت‌ها را می‌خواند — یک بار، در آغاز بند',
   'waiting.heading': 'به‌زودی شروع می‌شود',
   'waiting.note': 'ترجمه هنوز شروع نشده است. این صفحه خودش شروع می‌شود.',

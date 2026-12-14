@@ -26,6 +26,7 @@ export const tr: Strings = {
   'read.larger': 'Daha büyük yazı',
   'song.label': 'İlahi',
   'song.next': 'Sıradaki: {section}',
+  'song.asSung': 'Şu anda çevrilmedi. Söylendiği gibi gösteriliyor.',
   'song.voiceReadsVerses': 'Ses dizeleri okur — bir kez, kıtanın başında',
   'waiting.heading': 'Birazdan başlıyor',
   'waiting.note': 'Çeviri henüz başlamadı. Bu ekran kendiliğinden başlayacak.',

@@ -934,6 +934,23 @@
   color: var(--sv-text-muted);
   margin: 0;
 }
+/* Shown as sung: a quiet, bordered note before the lyrics, never a warning colour. */
+.lv-song__assung {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: var(--sv-space-1) 0 0;
+  padding: var(--sv-space-1) var(--sv-space-3);
+  border: 1px solid var(--sv-hairline);
+  border-radius: var(--sv-radius);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  text-align: start;
+}
+.lv-song--reading .lv-song__assung {
+  align-self: flex-start;
+}
 .lv-song__text {
   font-family: var(--sv-font-read);
   font-size: var(--sv-text-lg);

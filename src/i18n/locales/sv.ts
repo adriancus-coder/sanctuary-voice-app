@@ -26,6 +26,7 @@ export const sv: Strings = {
   'read.larger': 'Större text',
   'song.label': 'Sång',
   'song.next': 'Nästa: {section}',
+  'song.asSung': 'Inte översatt just nu. Visas som det sjungs.',
   'song.voiceReadsVerses': 'Rösten läser verserna — en gång, i början av versen',
   'waiting.heading': 'Börjar snart',
   'waiting.note': 'Översättningen har inte börjat än. Den här skärmen startar av sig själv.',
