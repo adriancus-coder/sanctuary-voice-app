@@ -196,9 +196,11 @@ export class BridgeHub {
       const song = currentSchema.safeParse(payload);
       if (!alive() || !song.success) return;
       // The speech is paused for the song only once its lyrics reach the listeners: a section that
-      // could not be translated (the daily quota is spent) leaves them the speech translation.
+      // could not be translated (the daily quota is spent) leaves them the speech translation,
+      // also when an earlier, translated section had paused it.
       void this.#d.songs.setCurrent(churchId, song.data).then(({ translated }) => {
-        if (translated && this.#d.songs.inSong(churchId)) this.#d.songPause.songOn(churchId);
+        if (!translated) this.#d.songPause.songOff(churchId);
+        else if (this.#d.songs.inSong(churchId)) this.#d.songPause.songOn(churchId);
         this.#emitSong(churchId);
       });
     });

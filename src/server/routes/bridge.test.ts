@@ -407,4 +407,27 @@ describe('worship bridge: the /bridge socket', () => {
     en.ws.close();
     await t.app.close();
   });
+
+  it('a section that cannot be translated lifts the pause an earlier, translated section had set', async () => {
+    const s = stand();
+    const t = await freshApp({}, { ...s, songResumeAfterMs: 50 });
+    const { jar, slug, churchId } = await setup(t, ['ro', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const { grant } = await pairAndConnect(t, jar);
+    const en = await listener(t, slug, 'en', 'AAAA');
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+
+    worship.socket.emit('song.current', { hash: SHA(5), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare', lang: 'ro' });
+    await waitFor(() => t.ctx.live.snapshot(churchId).songPause.paused);
+
+    t.ctx.textQuota.close(Date.now() + 3_600_000);
+    worship.socket.emit('song.current', { hash: SHA(6), title: 'Isus e Domn', label: 'Strofa 1', text: 'Isus e Domn peste toate', lang: 'ro' });
+    await waitFor(() => en.received.some((m) => m.t === 'song' && !m.translated));
+    await waitFor(() => !t.ctx.live.snapshot(churchId).songPause.paused);
+
+    worship.socket.close();
+    en.ws.close();
+    await t.app.close();
+  });
 });
