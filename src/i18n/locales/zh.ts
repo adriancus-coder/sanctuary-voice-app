@@ -59,6 +59,7 @@ export const zh: Strings = {
   'app.loading': '正在加载…',
   'weak.note': '网络连接较弱，声音可能会短暂中断。',
   'read.area': '礼拜文字',
+  'read.options': '选项',
   'choose.prompt': '选择语言',
   'help.title': '哪里出了问题？',
   'help.describeLabel': '或者用你自己的话说',

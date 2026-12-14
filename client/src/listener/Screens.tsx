@@ -375,42 +375,139 @@ export function Listen(props: ListenProps): JSX.Element {
         />
       )}
 
-      <div class="lv-switches">
-        <OptionRow icon="text">
-          <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
-        </OptionRow>
-        {/* During a song the same choice sits right under the lyrics. */}
-        {S.song.value ? null : (
-          <OptionRow icon="note">
-            <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />
-          </OptionRow>
-        )}
-        <OptionRow icon="voice">
-          <VoicePicker onChange={props.onChangeVoice} />
-        </OptionRow>
-      </div>
+      {/* During a song the "voice for songs" choice sits right under the lyrics. */}
+      <OptionRows {...props} songRow={S.song.value === null} />
 
       <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
 
       {/* The phone's code and the way to help, always in reach at the bottom. */}
       <footer class="lv-bottombar">
-        {S.deviceCode.value !== null ? (
-          <span class="lv-phonechip">
-            <Icon name="phone" size={18} />
-            <DeviceChip />
-          </span>
-        ) : (
-          <span />
-        )}
-        <Button variant="outline" icon="alert" onClick={props.onProblem} aria-haspopup="dialog">
-          {t('action.haveProblem')}
-        </Button>
+        <PhoneAndHelp onProblem={props.onProblem} />
       </footer>
 
       <TeamMessage onDismiss={props.onDismissMessage} />
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/**
+ * The choices under the player: text, the voice at songs, which voice. The
+ * reading screen shows the same rows behind "Opțiuni", with the way to
+ * another language added, since that screen has no language pill.
+ */
+function OptionRows(props: ListenProps & { songRow: boolean; languageRow?: boolean }): JSX.Element {
+  return (
+    <div class="lv-switches">
+      <OptionRow icon="text">
+        <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
+      </OptionRow>
+      {props.songRow ? (
+        <OptionRow icon="note">
+          <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />
+        </OptionRow>
+      ) : null}
+      <OptionRow icon="voice">
+        <VoicePicker onChange={props.onChangeVoice} />
+      </OptionRow>
+      {props.languageRow === true ? (
+        <OptionRow icon="language">
+          <div class="lv-voice">
+            <span class="lv-voice__label">{t('choose.prompt')}</span>
+            <div class="lv-voice__options">
+              <Pill onClick={props.onChangeLanguage}>{languageName()}</Pill>
+            </div>
+          </div>
+        </OptionRow>
+      ) : null}
+    </div>
+  );
+}
+
+/** The phone's code and "Am o problemă". */
+function PhoneAndHelp({ onProblem }: { onProblem: () => void }): JSX.Element {
+  return (
+    <>
+      {S.deviceCode.value !== null ? (
+        <span class="lv-phonechip">
+          <Icon name="phone" size={18} />
+          <DeviceChip />
+        </span>
+      ) : (
+        <span />
+      )}
+      <Button variant="outline" icon="alert" onClick={onProblem} aria-haspopup="dialog">
+        {t('action.haveProblem')}
+      </Button>
+    </>
+  );
+}
+
+/**
+ * "Opțiuni" on the reading screen: everything that is not the text or the
+ * play button, in one sheet, so none of it takes reading space. The same rows
+ * and the same footer as on the listening screen.
+ */
+function Options({ onClose, ...props }: ListenProps & { onClose: () => void }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  // Focus goes to the sheet's title, and back to where the person was when it closes. Escape closes it.
+  useEffect(() => {
+    const returnTo = document.activeElement;
+    box.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <div
+      class="lv-help lv-options"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lv-options-title"
+      onClick={(e) => {
+        // A tap beside the sheet closes it.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div class="lv-help__box" ref={box}>
+        <header class="lv-help__top">
+          <span class="lv-help__icon lv-help__icon--mark" aria-hidden="true">
+            <Icon name="settings" />
+          </span>
+          <h2 class="lv-help__title" id="lv-options-title" tabIndex={-1}>
+            {t('read.options')}
+          </h2>
+          <button type="button" class="lv-help__icon" aria-label={t('help.close')} onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <OptionRows {...props} songRow languageRow />
+        <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
+        <div class="lv-options__foot">
+          <PhoneAndHelp
+            onProblem={() => {
+              onClose();
+              props.onProblem();
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The one control that opens "Opțiuni"; where there is no room for the word, the picture alone. */
+function OptionsButton({ open, onOpen }: { open: boolean; onOpen: () => void }): JSX.Element {
+  return (
+    <Button variant="outline" icon="settings" class="lv-optionsbtn" aria-haspopup="dialog" aria-expanded={open} aria-label={t('read.options')} onClick={onOpen}>
+      {t('read.options')}
+    </Button>
   );
 }
 
@@ -587,6 +684,7 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
   const size = S.textSize.value;
   const state = playState(muted);
   const { held } = state;
+  const [options, setOptions] = useState(false);
   return (
     <main class="lv lv--read" style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
       <header class="lv-brand lv-brand--read">
@@ -607,15 +705,12 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
       {/* The live text card: its tools on top, the text flowing under them. */}
       <section class="lv-readcard">
         <div class="lv-readtools">
-          <Button
-            variant="ghost"
-            icon="text"
-            onClick={() => {
-              props.onToggleText(false);
+          <OptionsButton
+            open={options}
+            onOpen={() => {
+              setOptions(true);
             }}
-          >
-            {t('read.hideText')}
-          </Button>
+          />
           <div class="lv-readtools__size">
             <button
               type="button"
@@ -673,6 +768,14 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
         )}
       </footer>
 
+      {options ? (
+        <Options
+          {...props}
+          onClose={() => {
+            setOptions(false);
+          }}
+        />
+      ) : null}
       <TeamMessage onDismiss={props.onDismissMessage} />
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}

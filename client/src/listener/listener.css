@@ -993,6 +993,20 @@
     max-height: 90dvh;
   }
 }
+/* "Opțiuni" on the reading screen: the listening screen's rows and footer, in the same sheet as the help. */
+.lv-options__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2) var(--sv-space-3);
+}
+.lv-options__foot > .sv-btn {
+  flex: 1 1 auto;
+}
+.lv-options .lv-screennote {
+  margin: 0;
+}
 .lv-help__top {
   display: flex;
   align-items: center;

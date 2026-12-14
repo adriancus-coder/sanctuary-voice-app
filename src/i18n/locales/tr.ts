@@ -59,6 +59,7 @@ export const tr: Strings = {
   'app.loading': 'Yükleniyor…',
   'weak.note': 'Zayıf bağlantı. Ses bir an kesilebilir.',
   'read.area': 'İbadetin metni',
+  'read.options': 'Seçenekler',
   'choose.prompt': 'Dil seçin',
   'help.title': 'Ne çalışmıyor?',
   'help.describeLabel': 'Ya da kendi sözlerinle anlat',

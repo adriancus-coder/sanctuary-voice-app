@@ -59,6 +59,7 @@ export const fa: Strings = {
   'app.loading': 'در حال بارگذاری…',
   'weak.note': 'اتصال ضعیف است. ممکن است صدا لحظه‌ای قطع شود.',
   'read.area': 'متن جلسهٔ عبادت',
+  'read.options': 'گزینه‌ها',
   'choose.prompt': 'زبان را انتخاب کنید',
   'help.title': 'چه چیزی کار نمی‌کند؟',
   'help.describeLabel': 'یا با کلمات خودتان بگویید',

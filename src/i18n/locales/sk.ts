@@ -59,6 +59,7 @@ export const sk: Strings = {
   'app.loading': 'Načítava sa…',
   'weak.note': 'Slabé pripojenie. Zvuk môže na chvíľu vypadávať.',
   'read.area': 'Text bohoslužby',
+  'read.options': 'Možnosti',
   'choose.prompt': 'Vyberte jazyk',
   'help.title': 'Čo nefunguje?',
   'help.describeLabel': 'Alebo to povedzte vlastnými slovami',
