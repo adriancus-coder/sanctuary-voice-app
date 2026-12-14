@@ -53,7 +53,7 @@ read, and the team still sees the phone.
 | `client/src/listener/` | Listener screens (dark) |
 | `client/src/lineout/` | The line-out page for the mixer |
 | `client/front.html`, `client/src/front/`, `src/lib/front-page.ts`, `routes/front.ts` | The front page at `/`: a template filled per language by the server, with its own script and styles |
-| `client/src/team/` | Team screens (light): sign-in, operator, settings, team |
+| `client/src/team/` | Team screens (light): sign-in, operator, settings, team. The tabs move inside the page (`nav.ts`); the microphone, its sending and the live connection belong to one live session for the signed-in person (`live-session.ts`), not to a screen |
 | `client/src/ui/`, `client/src/styles/` | Design tokens and shared components |
 | `android/`, `capacitor.config.ts`, `src/android/` | The Android app (a shell around the site) |
 

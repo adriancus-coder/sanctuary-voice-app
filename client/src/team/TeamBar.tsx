@@ -1,5 +1,6 @@
 /**
- * The app bar across the top of every signed-in team page, from 68rem up:
+ * The app bar across the top of every signed-in team page, from 68rem up
+ * (drawn once by the app shell; its links move between tabs inside the page):
  * the brand mark and name, the pages that exist with the current one marked,
  * the interface language, the account's initial and "Ieși din cont".
  *
@@ -10,16 +11,17 @@ import type { JSX } from 'preact';
 import { BrandMark, Button } from '../ui/index.ts';
 import type { Account } from './api.ts';
 import { LanguageSwitch } from './TeamApp.tsx';
+import { TAB_PATHS, type TeamPage } from './nav.ts';
 import { t } from './i18n.ts';
 
-export type TeamPage = 'translate' | 'team' | 'glossary' | 'settings';
+export type { TeamPage };
 
 export function TeamBar({ account, current, onSignOut }: { account: Account; current: TeamPage; onSignOut: () => void }): JSX.Element {
   const pages: readonly { page: TeamPage; href: string; label: string }[] = [
-    { page: 'translate', href: '/team', label: t('nav.translate') },
-    { page: 'team', href: '/team/members', label: t('nav.team') },
-    { page: 'glossary', href: '/team/glossary', label: t('glossary.title') },
-    { page: 'settings', href: '/team/settings', label: t('app.settings') },
+    { page: 'translate', href: TAB_PATHS.translate, label: t('nav.translate') },
+    { page: 'team', href: TAB_PATHS.team, label: t('nav.team') },
+    { page: 'glossary', href: TAB_PATHS.glossary, label: t('glossary.title') },
+    { page: 'settings', href: TAB_PATHS.settings, label: t('app.settings') },
   ];
   const name = account.displayName.trim() !== '' ? account.displayName.trim() : account.email;
   const initial = Array.from(name)[0]?.toLocaleUpperCase() ?? '';

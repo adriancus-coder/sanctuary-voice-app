@@ -2324,3 +2324,119 @@ div.tm-help {
     color: var(--sv-on-accent-tint);
   }
 }
+
+/* ---- While a service runs, on the Team, Glossary and Settings tabs ------
+   One slim bar under the app bar: the service is live, what this device's
+   microphone is doing (with its level), and the way back to Live. It stays at
+   the top while the page scrolls. Stopping stays on the Live tab. */
+.tm-strip {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--sv-surface);
+  border-bottom: 1px solid var(--sv-hairline);
+  box-shadow: var(--sv-shadow-sm);
+}
+.tm-strip__inner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2) var(--sv-space-4);
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: var(--sv-space-2) var(--sv-space-4);
+}
+.tm-strip__live,
+.tm-strip__mic {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  min-width: 0;
+}
+.tm-strip__live {
+  font-weight: var(--sv-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.tm-strip__mic {
+  flex: 1 1 14rem;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.tm-strip__mic.is-problem {
+  color: var(--sv-problem);
+  font-weight: var(--sv-weight-medium);
+}
+.tm-strip__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-ok);
+}
+.tm-strip__dot.is-problem {
+  background: var(--sv-problem);
+}
+.tm-strip__meter {
+  flex: 0 1 8rem;
+  min-width: 4rem;
+}
+.tm-strip__meter .sv-meter {
+  height: 8px;
+}
+.tm-strip__back {
+  margin-inline-start: auto;
+}
+@media (min-width: 80rem) {
+  .tm-strip__inner {
+    padding-inline: var(--sv-space-5);
+  }
+}
+/* A phone: the state and the button on one row, the microphone on the next. */
+@media (max-width: 30rem) {
+  .tm-strip__live {
+    flex: 1 1 0;
+  }
+  .tm-strip__mic {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+/* The page under a tab takes focus after a move between tabs (for screen
+   readers); it is not a control, so it draws no ring. */
+main.tm:focus {
+  outline: none;
+}
+
+/* ---- The app's own questions (sign out during a service) ---------------- */
+.tm-dialog {
+  width: min(28rem, calc(100vw - 2 * var(--sv-space-4)));
+  /* Centred on the screen (the base styles set every margin to 0). */
+  margin: auto;
+  padding: var(--sv-space-5);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius);
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  box-shadow: var(--sv-shadow);
+}
+.tm-dialog::backdrop {
+  background: rgba(21, 25, 58, 0.45);
+}
+.tm-dialog__title {
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+}
+.tm-dialog__text {
+  margin: var(--sv-space-3) 0 0;
+  color: var(--sv-text-muted);
+}
+.tm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-3);
+  margin-top: var(--sv-space-5);
+}

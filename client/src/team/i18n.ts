@@ -63,6 +63,12 @@ export function tCount(noun: string, n: number): string {
   return t(`count.${noun}.${form}`, { n });
 }
 
+/** How long the service has been running, as the screens say it ("12 minutes"). */
+export function durationText(startedAtMs: number | null, now: number): string {
+  const minutes = startedAtMs === null ? 0 : Math.floor(Math.max(0, now - startedAtMs) / 60_000);
+  return minutes < 1 ? t('duration.underMinute') : tCount('minutes', minutes);
+}
+
 /** Milliseconds as seconds with one decimal, in the interface's number format ("2,4"). */
 export function secondsText(ms: number): string {
   return new Intl.NumberFormat(teamLang.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000);
