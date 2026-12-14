@@ -1,4 +1,10 @@
-# Sanctuary Voice `next` — progress
+# Sanctuary Voice — progress
+
+Branches since 2026-12-14: `main` is production (sanctuaryvoice.com); `dev` is
+the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and reaches
+`main` only by a fast-forward from `dev`, never on a Sunday. The old app is
+preserved on `archive/main-old-app-2026-12`. The branch `next`, where
+everything below was built, is retired.
 
 One line per stage. Update at the end of every stage: status, commit SHAs, and
 what is still unverified. Status values: **done** / **in progress** /
@@ -77,9 +83,9 @@ not block the app build (Gemini is the decided engine).
 
 - **Genesis prompt / listener-language addition** — RESOLVED: both are now in
   `docs/SPEC.md` (Prompt 0), recovered verbatim from the app-build session's own
-  transcript (not from `main` / `dev`).
+  transcript (not from the old app).
 - **Recordings on the branch** — `docs/samples/*.mp3` (engine benchmark samples)
-  live on `next` from the engine-test track. Prompt 0 says never commit
+  are in this app's history from the engine-test track. Prompt 0 says never commit
   recordings; this session did not add them and does not rewrite that track's
   history, but flags them here.
 - **Not yet verified for real**: a LiveKit room (tokens mint and sign; the

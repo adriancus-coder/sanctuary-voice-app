@@ -1,16 +1,26 @@
-# Sanctuary Voice `next` — specification (permanent record)
+# Sanctuary Voice — specification (permanent record)
 
 This file is the authoritative, self-contained record of the instructions that
-drive the `next` branch, so that no later session depends on a chat transcript.
+drive this app, so that no later session depends on a chat transcript.
 It holds the original prompts **word for word**. Standing rules and per-stage
 status live in `CLAUDE.md` and `docs/PROGRESS.md`; read all three at the start of
 every stage, and re-read this file at the start of each stage.
+
+**Branch roles (owner's decision, 2026-12-14).** The prompts below were written
+while the app was built on the branch `next`, and they are kept word for word,
+so they still say "work on `next`" and "never touch `main` / `dev`". Those
+two instructions are superseded: `main` is production (sanctuaryvoice.com);
+`dev` is the test branch (dev.sanctuaryvoice.com); work happens on `dev` and
+reaches `main` only by a fast-forward from `dev`, never on a Sunday; the old
+app is preserved on `archive/main-old-app-2026-12`; the branch `next` is
+retired. Wherever a prompt below tells a session to work on or push to `next`,
+read `dev`. Nothing is taken from the old app: that part stands.
 
 Scope note: this file holds the prompts word for word. **Prompt 0 — Project
 genesis** below is the authoritative definition of the full Sanctuary Voice
 rewrite (the eight app-build stages) and the **listener-interface-language
 addition**; it was pasted by the user into the app-build session and is recorded
-here verbatim from that session's own transcript — not read from `main` / `dev`.
+here verbatim from that session's own transcript — not read from the old app.
 Prompts 1–3 are the earlier engine-test / drift prompts. **Prompt 4** is the
 headphones addition and its correction. Read all three of this
 file, `CLAUDE.md` and `docs/PROGRESS.md` at the start of every stage.
@@ -429,7 +439,10 @@ default.
 
 ## Standing rules (distilled from the prompts above — see CLAUDE.md)
 
-- Work only on `next`; **never touch, read or copy from `main` / `dev`.**
+- Work only on `dev`; **never commit to `main` directly.** `main` moves only by
+  a fast-forward from `dev`, never on a Sunday. The branch `next` is retired;
+  the old app is an archive (`archive/main-old-app-2026-12`) and nothing is
+  copied from it.
 - Never commit secrets (API keys) or the service recording; never print key values.
 - One change per commit, each with a `NEXT-` marker; run `npm run check` before every commit.
 - When an engine or step fails, report the exact error and the required account/config

@@ -136,6 +136,12 @@ no audio, no translated text, no IP addresses and no link keys.
 a running translation. Deploy on weekdays. On production keep auto-deploy off
 and deploy by hand.
 
+Production runs the branch `main` (sanctuaryvoice.com) and the test address
+runs `dev` (dev.sanctuaryvoice.com). Changes are made on `dev`; `main` moves
+only by a fast-forward from `dev`, never on a Sunday. To go back to the old
+app, see "Going back" in `DEPLOY.md`: it is preserved on
+`archive/main-old-app-2026-12`.
+
 **Backups.** In the service's Shell:
 
 ```bash

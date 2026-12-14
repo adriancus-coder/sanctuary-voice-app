@@ -1,5 +1,5 @@
-# CodeRabbit: review PRs that target next (the current app) and dev, as well as
-# the default branch (main, always included).
+# CodeRabbit: review PRs that target dev (the test branch, where work happens),
+# as well as the default branch (main, always included).
 reviews:
   # Free plan: repos under 10 stars get no automatic reviews at all, so the
   # per-PR "Review skipped" status comment is only noise. Ask for a review with
@@ -9,5 +9,4 @@ reviews:
     enabled: true
     drafts: false
     base_branches:
-      - next
       - dev

@@ -3,7 +3,7 @@ name: Android app
 # Builds the Android app as a signed APK and keeps it as a downloadable artifact
 # of the run (Actions → this run → Artifacts → sanctuary-voice-android).
 #
-# It runs when the app's own files change on `next`, when a tag `app-v…` is
+# It runs when the app's own files change on `dev`, when a tag `app-v…` is
 # pushed, or by hand. GitHub shows the "Run workflow" button only once this file
 # is on the repository's default branch; until then, push a tag:
 #   git tag app-v1 && git push origin app-v1
@@ -22,7 +22,7 @@ name: Android app
 
 on:
   push:
-    branches: [next]
+    branches: [dev]
     tags: ['app-v*']
     paths:
       - 'android/**'

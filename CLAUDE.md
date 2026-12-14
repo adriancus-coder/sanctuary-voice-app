@@ -1,11 +1,20 @@
-# CLAUDE.md — Sanctuary Voice (`next`)
+# CLAUDE.md — Sanctuary Voice
 
 Read `docs/SPEC.md` and `docs/PROGRESS.md` first. Continue at the first
 unfinished stage.
 
+## Branches
+
+- `main` is production (sanctuaryvoice.com).
+- `dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev`.
+- `dev` reaches `main` only by a fast-forward from `dev`, never on a Sunday.
+- The old app is preserved on `archive/main-old-app-2026-12`. It is an
+  archive: nothing is taken from it and nothing is committed to it.
+- The branch `next` is retired. Do not work on it.
+
 ## Rules
 
-- **Never touch, read or copy from `main` or `dev`.** Work only on `next`.
+- **Never commit to `main` directly.** Work only on `dev`.
 - **One change per commit**, each with a `NEXT-` marker in the message.
 - **Run `npm run check` before every commit.**
 - **Never commit secrets** (API keys, the service recording, any key values).

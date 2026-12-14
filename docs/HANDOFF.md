@@ -1,5 +1,12 @@
 # Handoff: `next`, 2026-12-13
 
+**Branch roles since 2026-12-14.** `main` is production (sanctuaryvoice.com).
+`dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and
+reaches `main` only by a fast-forward from `dev`, never on a Sunday. The old
+app is preserved on `archive/main-old-app-2026-12`. The branch `next` is
+retired: where this document says `next`, it is recording what happened
+there; new work and new pull requests go to `dev`.
+
 Status of the `next` branch at the end of 2026-12-13. The audit this refers to
 is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
@@ -8,8 +15,11 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
 - `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53), 0 failing (typecheck, lint, tests).
-  CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
-- `main` and `dev` were not touched. `next` shares no history with them.
+  CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
+- Until 2026-12-14 `main` and `dev` held the old app and were not touched;
+  `next` shares no history with it. On 2026-12-14 the old `main` was archived
+  as `archive/main-old-app-2026-12` (tag `old-app-final`; the old `dev` is the
+  tag `old-dev-final`) and `main` and `dev` were pointed at this app.
 
 ### PRs merged into `next` today
 
@@ -71,7 +81,7 @@ Legend: **fixed**, **partly** (what is missing is said), **open**.
 | H9 | fixed | Speech translation pauses during songs from the worship app (#25). |
 | H10 | fixed | Per-church speaker languages, usual one first ("Limba vorbitorului" card before Start, owner; default ro, nb). The first mutes its own target from the start; a listed language is followed at once, an unlisted one after 3 s of steady detection. Applies to a running service at once. Gemini has no source-language field, so the engine itself still auto-detects. |
 | H11 | partly | Output turns (audio, text, source text) starting after 15 s of mic under -50 dBFS are dropped and logged (`silence filter: dropped ...`); `LIVE_SILENCE_THRESHOLD_DB`, `LIVE_SILENCE_HOLD_MS` (0 = off); mic level logged every minute. Tested with fakes only; threshold not yet calibrated on a real church mic. Invented output in the first 15 s of a pause, and loud non-speech (organ), still pass. |
-| H12 | fixed | CI runs `npm ci && npm run check` on PRs to `next` (#28). |
+| H12 | fixed | CI runs `npm ci && npm run check` on PRs to `dev` (#28; to `next` until 2026-12-14). |
 | H13 | partly | Server failure paths are tested (MockEngine/MockTransport failures, fake Gemini socket, fake LiveKit rtc module). Client tests are few: `RealtimeClient`, fix outcomes, mic backoff. The mic recovery itself, `addToFlow` and the headphones logic have no tests. |
 | H14 | open | 2–3 h endurance run with memory monitoring not done. |
 
@@ -106,11 +116,11 @@ only a flag.
 - H14 endurance run before the first real service; first real test from `docs/TEST-PLAN.md`.
 - Engine production code lives in `src/engine-test/`; should move to `src/server/engine/`.
 - `routeGlobalAgentThroughProxy()` changes the global Node agent per session.
-- `docs/samples/*.mp3` (3.7 MB of recordings) committed on `next`.
+- `docs/samples/*.mp3` (3.7 MB of recordings) committed in this app's history.
 - Realtime message types duplicated between server and client; a shared `src/lib/protocol.ts` would prevent drift.
 - ws `name` query lets a listener pick its own label; no `Origin` check on the ws; the operator ws does not recheck the session after opening.
 - `npm audit`: two dev-tool-only warnings left (`tar` under `@capacitor/cli`, `css-what` under `@preact/preset-vite`); fixing needs `--force` major bumps.
-- `render.yaml` auto-deploys `next` on every commit, and a deploy restarts the instance: a push during a service cuts it.
+- `render.yaml` auto-deploys `next` on every commit (to be switched to `dev`), and a deploy restarts the instance: a push during a service cuts it.
 
 ## 4. Known edge case on C1
 
@@ -155,9 +165,10 @@ when they pick another.
 
 ## 7. Test server and what is not verified
 
-- The test server is **dev.sanctuaryvoice.com**, and it deploys the `next`
-  branch (Render auto-deploys every commit; `render.yaml` still names the
-  service's domain `next.sanctuaryvoice.com`).
+- The test server is **dev.sanctuaryvoice.com**. On 2026-12-14 it still
+  deploys the retired `next` branch (Render auto-deploys every commit;
+  `render.yaml` still names `branch: next` and the service's domain
+  `next.sanctuaryvoice.com`); it is to be switched to `dev`.
 - Nothing above has run against real Gemini Live or LiveKit Cloud yet; there
   are no credentials in the development environment. All of it is covered
   only by unit tests with fakes.

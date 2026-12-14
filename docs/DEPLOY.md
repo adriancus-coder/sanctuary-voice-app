@@ -1,9 +1,25 @@
 # Deploying
 
-Two parts. **Part A** puts this branch on a new service at the test address,
-`next.sanctuaryvoice.com`, without touching what runs today. **Part B** makes it
-production by switching the production service's branch to `next`; the public
-domain stays the same.
+Two parts. **Part A** puts the app on a new service at the test address,
+without touching what runs today. **Part B** makes it production by pointing
+the production service at the branch `main`; the public domain stays the same.
+
+## Branches
+
+- `main` is production (sanctuaryvoice.com).
+- `dev` is the test branch (dev.sanctuaryvoice.com).
+- Work happens on `dev` and reaches `main` only by a fast-forward from `dev`,
+  never on a Sunday.
+- The old app is preserved on `archive/main-old-app-2026-12`.
+- The branch `next` is retired. It still exists only because the Render test
+  service was created from it; it goes once that service deploys `dev`.
+
+Not switched yet (2026-12-14): `render.yaml` still describes the test service
+as it was created, with `branch: next`, the name `sanctuary-voice-next` and
+the domain `next.sanctuaryvoice.com`, and Part A below still names that first
+test address. Change the branch of the test service to `dev` in Render and in
+`render.yaml` in the same step (a test in `src/server/deploy.test.ts` checks
+the file), on a weekday.
 
 What these steps rest on: Render's pages could not be opened from the session
 that wrote this (render.com was blocked), so the Blueprint fields come from
@@ -28,7 +44,7 @@ content to improve its products, which the privacy notes rule out
 ## Part A — the test address
 
 1. **Open the Blueprint.** Render Dashboard → New → Blueprint. Choose the
-   repository `adriancus-coder/sanctuary-voice-app` and the branch **`next`**
+   repository `adriancus-coder/sanctuary-voice-app` and the branch **`dev`**
    (the branch is chosen on that screen; it is not `main`).
 2. **Create new, adopt nothing.** If Render asks whether to use or associate
    existing resources, choose to create new ones. The plan it shows must list
@@ -114,12 +130,13 @@ back.
 4. **Change the commands** in the production service's settings: build command
    `npm ci --include=dev && npm run build:client`, start command `npm start`,
    health check path `/health`.
-5. **Turn auto-deploy off** for production. Then a push to `next` never restarts
-   production by surprise; you deploy by hand when no service is running.
+5. **Turn auto-deploy off** for production. Then a fast-forward of `main` never
+   restarts production by surprise; you deploy by hand when no service is
+   running.
 6. **Put the data in place** (only if you did step 1): copy `handover.db` to the
    production disk as `/var/data/sanctuary.db` before the first start of the new
    app, with the production service suspended or not yet switched.
-7. **Switch the branch** of the production service to `next` and deploy.
+7. **Check the branch** of the production service is `main` and deploy.
 8. **Check**: `https://<production address>/health` answers `ok` with all three
    features `true`; sign in at `/team`; open the church's address on a phone;
    run the "before" part of `TEST-PLAN.md`.
@@ -135,8 +152,9 @@ back.
 
 ### Going back
 
-Switch the production service's branch back to what you wrote down, restore the
-old build command, start command and health check path, and deploy. The disk and
+Switch the production service's branch to `archive/main-old-app-2026-12` (the
+old app; `main` no longer holds it), restore the old build command, start
+command and health check path, and deploy. The disk and
 the new variables can stay; the old app does not use them.
 
 ### Things to know

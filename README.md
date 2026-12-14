@@ -1,13 +1,23 @@
-# Sanctuary Voice — `next`
+# Sanctuary Voice
 
 Live translation of a church service. The speaker's voice goes in once; each
 person hears it in their own language on their phone, and can read it. Listeners
 need no account and no app: they scan the church's QR code.
 
-This branch is a clean rewrite with no shared history with `main`. It runs as
-one web service and is meant to replace production by switching the production
-service's branch to `next`, so the public address does not change.
-**It is not deployed yet.**
+The app is a clean rewrite that runs as one web service. It shares no history
+with the old app, which is preserved on the branch
+`archive/main-old-app-2026-12`.
+
+## Branches
+
+| | |
+| --- | --- |
+| `main` | Production, sanctuaryvoice.com. Never committed to directly |
+| `dev` | The test branch, dev.sanctuaryvoice.com. Work happens here |
+| `archive/main-old-app-2026-12` | The old app, kept as an archive |
+| `next` | Retired. Where this app was built; no work goes there |
+
+`dev` reaches `main` only by a fast-forward from `dev`, never on a Sunday.
 
 ## Where to read
 
