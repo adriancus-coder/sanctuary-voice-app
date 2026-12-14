@@ -17,6 +17,7 @@ import QRCode from 'qrcode';
 import { nativeName, listenLine } from '../../i18n/resolve.ts';
 import { listenerLanguages } from './listener.ts';
 import { MAX_SPEAKER_LANGUAGES, type ChurchLanguage, type ChurchSettings } from '../churches/languages.ts';
+import { nextQuotaReset, quotaDay } from '../ai/quota.ts';
 
 /** The settings as stored, plus the speaker languages actually in use (the default when none are set). */
 function withSpeakerDefault(ctx: AppContext, churchId: string, settings: ChurchSettings): ChurchSettings & { speakerLanguagesInUse: readonly string[] } {
@@ -199,6 +200,24 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const languages = ctx.churchLanguages.add(account.churchId, body.code, body.nativeName ?? null);
     languagesChanged(ctx, account.churchId);
     return reply.send({ languages: languages.map(withDisplayName) });
+  });
+
+  // ── Text model usage ─────────────────────────────────────────────────────
+  /**
+   * Requests to the text model today, counted per Pacific day (when Google's
+   * daily quota resets), for the whole server: the quota is the Google
+   * project's, not a church's. And until when the quota is spent, if it is.
+   */
+  app.get('/api/team/usage', (request, reply) => {
+    requireAuth(ctx, request);
+    const now = Date.now();
+    const spent = ctx.textQuota.spentUntil;
+    return reply.send({
+      textRequests: ctx.textUsage.count(quotaDay(now)),
+      resetsAt: new Date(nextQuotaReset(now)).toISOString(),
+      quotaSpentUntil: spent !== null ? new Date(spent).toISOString() : null,
+      configured: ctx.translator !== null,
+    });
   });
 
   // ── Live settings (voice preset, listener limit) ─────────────────────────

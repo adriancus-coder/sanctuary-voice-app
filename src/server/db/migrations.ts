@@ -387,6 +387,19 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 14,
+    name: 'text_usage',
+    up: (db) => {
+      db.exec(`
+        -- Requests to the text model per day (Pacific time, when Google's daily quota resets).
+        CREATE TABLE text_usage (
+          day       TEXT PRIMARY KEY,
+          requests  INTEGER NOT NULL
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
