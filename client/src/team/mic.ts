@@ -19,6 +19,14 @@
  * falling back to the default input, and publishes the new track; and when a
  * device is plugged in (`devicechange`) it picks the remembered one back up.
  *
+ * It belongs to the team app's live session (live-session.ts), not to one
+ * screen, so moving between the team tabs never stops it. LiveKit's own
+ * "disconnect on page leave" is off: it disconnects on `beforeunload`, which
+ * also fires when the operator answers "Stay" to the browser's leave question.
+ * The room is left here on `pagehide` instead, when the page really goes, and
+ * joined again if the browser brings the page back from its back/forward cache.
+ * When the page becomes visible again, a suspended audio context is woken.
+ *
  * Sending is NOT verified against a live LiveKit project in this environment
  * (no credentials); it is written to the documented livekit-client v2 API.
  */
@@ -96,10 +104,32 @@ export class OperatorMic {
     this.unlock();
   };
 
+  readonly #onVisible = (): void => {
+    if (document.visibilityState === 'visible') this.unlock();
+  };
+
+  /** The page is going (closed, reloaded, another site): leave the room now rather than when it times out. */
+  readonly #onPageHide = (): void => {
+    const room = this.#room;
+    if (!room) return;
+    this.#room = null;
+    this.#publication = null;
+    void room.disconnect();
+    this.sending.value = 'failed';
+  };
+
+  /** Back from the back/forward cache: join again if the operator was sending. */
+  readonly #onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted && this.#wantSending && !this.#room) void this.#connect();
+  };
+
   constructor() {
     navigator.mediaDevices.addEventListener('devicechange', this.#onDeviceChange);
     // Any tap on the page may wake the audio context (browsers need a gesture for that).
     document.addEventListener('pointerdown', this.#onTap, true);
+    document.addEventListener('visibilitychange', this.#onVisible);
+    window.addEventListener('pagehide', this.#onPageHide);
+    window.addEventListener('pageshow', this.#onPageShow);
   }
 
   static #savedProcessing(): MicProcessing {
@@ -336,7 +366,8 @@ export class OperatorMic {
         this.sending.value = 'idle';
         return;
       }
-      const room = new Room();
+      // Not LiveKit's own page-leave handling: see the top of this file.
+      const room = new Room({ disconnectOnPageLeave: false });
       await room.connect(livekit.url, livekit.token, { autoSubscribe: false });
       this.#room = room;
       // The room reconnects by itself through short breaks; this fires only when it gave up.
@@ -466,6 +497,9 @@ export class OperatorMic {
   dispose(): void {
     navigator.mediaDevices.removeEventListener('devicechange', this.#onDeviceChange);
     document.removeEventListener('pointerdown', this.#onTap, true);
+    document.removeEventListener('visibilitychange', this.#onVisible);
+    window.removeEventListener('pagehide', this.#onPageHide);
+    window.removeEventListener('pageshow', this.#onPageShow);
     this.#deviceRetry.reset();
     void this.unpublish();
     this.#stopCapture();
