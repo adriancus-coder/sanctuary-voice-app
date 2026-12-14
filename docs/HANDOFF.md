@@ -18,8 +18,8 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
   CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
 - Until 2026-12-14 `main` and `dev` held the old app and were not touched;
   `next` shares no history with it. On 2026-12-14 the old `main` was archived
-  as `archive/main-old-app-2026-12` (tag `old-app-final`; the old `dev` is the
-  tag `old-dev-final`) and `main` and `dev` were pointed at this app.
+  as the branch `archive/main-old-app-2026-12` and the old `dev` as the branch
+  `archive/dev-old-app-2026-12`, and `main` and `dev` were pointed at this app.
 
 ### PRs merged into `next` today
 
