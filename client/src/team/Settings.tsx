@@ -1,10 +1,14 @@
 /**
- * The team's settings page (light world, one narrow column): what is set once
- * and then left alone: the speaker's language, the listener limit and blocked
- * phones, the line-out links for the mixer and the connection to
- * the worship app, the person's own sign-in, and the way to the team page.
+ * The team's settings page (light world): what is set once and then left
+ * alone: the speaker's language, the listener limit and blocked phones, the
+ * line-out links for the mixer and the connection to the worship app, the
+ * person's own sign-in, and the way to the team page.
+ *
+ * One narrow column on a phone. From 68rem: the hero panel as the heading, a
+ * list of the sections that stays in view, and the section cards in two
+ * columns balanced in height. Each card keeps its anchor id.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Switch } from '../ui/index.ts';
 import { api, type Account } from './api.ts';
@@ -18,12 +22,27 @@ import { ListenerRules } from './ListenerRules.tsx';
 import { SpeakerLanguages } from './SpeakerLanguages.tsx';
 import { t } from './i18n.ts';
 import { showFlags } from './flags.ts';
+import { Hero } from './Hero.tsx';
+import { SectionNav, type PageSection } from './SectionNav.tsx';
+import { useWide } from './useWide.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
+  const wide = useWide();
+  // One entry per card below, in the page's order, each named as its card is.
+  const sections: readonly PageSection[] = [
+    { id: 'speaker', label: t('speaker.title'), icon: 'voice' },
+    { id: 'listening', label: t('settings.listening'), icon: 'headphones' },
+    { id: 'listeners', label: t('limit.title'), icon: 'users' },
+    { id: 'glossary', label: t('settings.glossary'), icon: 'book' },
+    { id: 'line-out', label: t('lineout.links'), icon: 'volume' },
+    { id: 'worship', label: t('worship.title'), icon: 'link' },
+    { id: 'sign-in', label: t('access.title'), icon: 'key' },
+    { id: 'team', label: t('settings.team'), icon: 'users' },
+  ];
   return (
     <>
     <TeamBar account={account} current="settings" onSignOut={onSignOut} />
-    <main class="tm tm--narrow">
+    <main class="tm tm--stage">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team">
           {t('settings.back')}
@@ -33,37 +52,72 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
           {t('app.signOut')}
         </Button>
       </div>
-      <header class="tm-head">
-        <div>
-          <h1 class="tm-title">{t('settings.title')}</h1>
-          {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
-        </div>
-      </header>
-      <SpeakerLanguages owner={account.role === 'owner'} />
-      <ListeningSettings account={account} />
-      <ListenerRules account={account} place="settings" />
-      <Card title={t('settings.glossary')} icon="book" id="glossary">
-        <p class="tm-muted">{t('settings.glossaryNote')}</p>
-        <div class="tm-gap-top">
-          <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
-            {t('settings.glossaryOpen')}
-          </a>
-        </div>
-      </Card>
-      <LineOutLinks account={account} />
-      <WorshipSettings account={account} />
-      <YourSignIn />
-      <Card title={t('settings.team')} icon="users" id="team">
-        <p class="tm-muted">{t('settings.teamNote')}</p>
-        <div class="tm-gap-top">
-          <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
-            {t('settings.teamOpen')}
-          </a>
-        </div>
-      </Card>
+      {wide ? (
+        <Hero title={t('settings.title')} sub={account.church?.name} />
+      ) : (
+        <header class="tm-head">
+          <div>
+            <h1 class="tm-title">{t('settings.title')}</h1>
+            {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
+          </div>
+        </header>
+      )}
+      <div class="tm-settings">
+      {wide ? <SectionNav label={t('settings.sections')} sections={sections} /> : null}
+      <div class="tm-settings__cards">
+        <Item>
+          <SpeakerLanguages owner={account.role === 'owner'} />
+        </Item>
+        <Item>
+          <ListeningSettings account={account} />
+        </Item>
+        <Item>
+          <ListenerRules account={account} place="settings" />
+        </Item>
+        <Item>
+          <Card title={t('settings.glossary')} icon="book" id="glossary">
+            <p class="tm-muted">{t('settings.glossaryNote')}</p>
+            <div class="tm-gap-top">
+              <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
+                {t('settings.glossaryOpen')}
+              </a>
+            </div>
+          </Card>
+        </Item>
+        {/* An address and three actions per language: this one wants the full width. */}
+        <Item wide>
+          <LineOutLinks account={account} />
+        </Item>
+        <Item>
+          <WorshipSettings account={account} />
+        </Item>
+        <Item>
+          <YourSignIn />
+        </Item>
+        <Item>
+          <Card title={t('settings.team')} icon="users" id="team">
+            <p class="tm-muted">{t('settings.teamNote')}</p>
+            <div class="tm-gap-top">
+              <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
+                {t('settings.teamOpen')}
+              </a>
+            </div>
+          </Card>
+        </Item>
+      </div>
+      </div>
     </main>
     </>
   );
+}
+
+/**
+ * One section card's place in the page. On a desktop it is the piece the two
+ * columns are made of: it is never split between them, it carries the space
+ * under its card, and `wide` makes it span both. Below 68rem it is no box.
+ */
+function Item({ wide = false, children }: { wide?: boolean; children: ComponentChildren }): JSX.Element {
+  return <div class={wide ? 'tm-settings__item tm-settings__item--wide' : 'tm-settings__item'}>{children}</div>;
 }
 
 /**

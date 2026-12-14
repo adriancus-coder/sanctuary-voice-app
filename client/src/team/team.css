@@ -2242,3 +2242,82 @@ div.tm-help {
   inset-inline-start: 0;
   width: 100cqw;
 }
+
+/* Settings: a list of the sections that stays in view, and the section cards
+   in two columns of about the same height. The cards flow down the first
+   column and then the second, so the page's order is kept; a card whose
+   content needs the room spans both. Below 68rem neither wrapper is a box. */
+.tm-settings,
+.tm-settings__cards,
+.tm-settings__item {
+  display: contents;
+}
+@media (min-width: 68rem) {
+  .tm-settings {
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: var(--sv-space-5);
+  }
+  .tm-settings__cards {
+    display: block;
+    columns: 2;
+    column-gap: var(--sv-space-4);
+  }
+  /* The space under a card is padding of its item, not a margin: a margin is
+     dropped where a column ends, and the gaps would come out uneven. */
+  .tm-settings__item {
+    display: block;
+    break-inside: avoid;
+    padding-bottom: var(--sv-space-4);
+  }
+  .tm-settings__item--wide {
+    column-span: all;
+  }
+  .tm-settings__item > .sv-card {
+    scroll-margin-top: var(--sv-space-4);
+  }
+  .tm-sections {
+    position: sticky;
+    top: var(--sv-space-4);
+    max-height: calc(100dvh - 2 * var(--sv-space-4));
+    overflow-y: auto;
+  }
+  .tm-sections ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tm-sections__link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--sv-space-3);
+    min-height: var(--sv-touch);
+    padding: var(--sv-space-2) var(--sv-space-3);
+    border-radius: var(--sv-radius-sm);
+    color: var(--sv-text-muted);
+    font-weight: var(--sv-weight-medium);
+    line-height: var(--sv-leading-tight);
+    text-decoration: none;
+  }
+  .tm-sections__link svg {
+    flex: none;
+  }
+  .tm-sections__link:hover {
+    color: var(--sv-text);
+    background: var(--sv-surface-2);
+  }
+  /* The section in view: ink on the warm tint, as the current page is in the app bar. */
+  .tm-sections__link.is-current {
+    color: var(--sv-text);
+    background: var(--sv-accent-tint);
+    font-weight: var(--sv-weight-semibold);
+  }
+  .tm-sections__link.is-current svg {
+    color: var(--sv-on-accent-tint);
+  }
+}
