@@ -173,11 +173,11 @@ button.tm-link {
 .tm-appbar__inner {
   display: flex;
   align-items: center;
-  gap: var(--sv-space-4);
+  gap: var(--sv-space-3);
   max-width: 88rem;
   min-height: 64px;
   margin-inline: auto;
-  padding: var(--sv-space-2) var(--sv-space-5);
+  padding: var(--sv-space-2) var(--sv-space-4);
 }
 .tm-appbar__brand {
   display: inline-flex;
@@ -194,15 +194,15 @@ button.tm-link {
 .tm-appbar__nav {
   display: flex;
   align-items: center;
-  gap: var(--sv-space-1);
-  margin-inline: var(--sv-space-4) auto;
+  gap: 2px;
+  margin-inline: var(--sv-space-2) auto;
 }
 .tm-appbar__link {
   position: relative;
   display: inline-flex;
   align-items: center;
   min-height: var(--sv-touch);
-  padding-inline: var(--sv-space-4);
+  padding-inline: var(--sv-space-3);
   border-radius: var(--sv-radius-pill);
   color: var(--sv-text-muted);
   font-weight: var(--sv-weight-medium);
@@ -222,7 +222,7 @@ button.tm-link {
 .tm-appbar__link.is-current::after {
   content: '';
   position: absolute;
-  inset-inline: var(--sv-space-4);
+  inset-inline: var(--sv-space-3);
   bottom: 7px;
   height: 2px;
   border-radius: 1px;
@@ -242,7 +242,25 @@ button.tm-link {
 }
 .tm-appbar .sv-btn--ghost {
   margin-inline-start: calc(-1 * var(--sv-space-2));
+  padding-inline: var(--sv-space-3);
   white-space: nowrap;
+}
+/* With room to spare, the bar breathes. */
+@media (min-width: 80rem) {
+  .tm-appbar__inner {
+    gap: var(--sv-space-4);
+    padding-inline: var(--sv-space-5);
+  }
+  .tm-appbar__nav {
+    gap: var(--sv-space-1);
+    margin-inline-start: var(--sv-space-4);
+  }
+  .tm-appbar__link {
+    padding-inline: var(--sv-space-4);
+  }
+  .tm-appbar__link.is-current::after {
+    inset-inline: var(--sv-space-4);
+  }
 }
 
 /* ---- Heading ------------------------------------------------------------- */
@@ -294,6 +312,7 @@ button.tm-link {
 .tm-link {
   display: inline-flex;
   align-items: center;
+  gap: var(--sv-space-2);
   min-height: var(--sv-touch);
   padding-inline: var(--sv-space-2);
   margin-inline: calc(-1 * var(--sv-space-2));
@@ -766,6 +785,147 @@ a.tm-statusbar__alert:hover {
   overflow-wrap: anywhere;
 }
 
+/* ---- Before start on a desktop (from 68rem): hero panel, three cards ------ */
+.tm-before--wide {
+  gap: var(--sv-space-5);
+}
+/* The dark panel across the page: the state, the church, what is ready, and
+   the one action. It is a piece of the dark world set into the light page. */
+.tm-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sv-space-7);
+  padding: var(--sv-space-7);
+  border-radius: 28px;
+  background:
+    radial-gradient(52% 130% at 88% 50%, rgba(245, 184, 61, 0.14), transparent 70%),
+    var(--sv-bg);
+  color: var(--sv-text);
+  box-shadow: var(--sv-shadow);
+}
+/* Large, faint voice bars behind the content. They do not move: decoration. */
+.tm-hero__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--sv-space-7);
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(to right, transparent 12%, #000 70%);
+  mask-image: linear-gradient(to right, transparent 12%, #000 70%);
+  pointer-events: none;
+}
+.tm-hero__bars span {
+  flex: none;
+  width: 10px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-surface-2);
+}
+.tm-hero__main,
+.tm-hero__action {
+  position: relative;
+}
+.tm-hero__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sv-space-4);
+  min-width: 0;
+}
+.tm-hero__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  padding: var(--sv-space-1) var(--sv-space-3);
+  border-radius: var(--sv-radius-pill);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-hero__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-off);
+}
+.tm-hero__title {
+  margin: 0;
+  font-size: var(--sv-text-3xl);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+  letter-spacing: var(--sv-tracking-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tm-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2) var(--sv-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-hero__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  color: var(--sv-text);
+}
+.tm-hero__fact svg {
+  flex: none;
+  color: var(--sv-ok);
+}
+/* Not ready: said in the warning colour, with the warning sign, not by colour alone. */
+.tm-hero__fact.is-warning,
+.tm-hero__fact.is-warning svg {
+  color: var(--sv-warning);
+}
+.tm-hero__fact.is-unknown {
+  color: var(--sv-text-muted);
+}
+.tm-hero__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-4);
+  max-width: 22rem;
+  text-align: center;
+}
+.tm-hero__action .sv-btn {
+  min-height: 72px;
+  padding-inline: var(--sv-space-7);
+  border-radius: var(--sv-radius-lg);
+  font-size: var(--sv-text-lg);
+  box-shadow: var(--sv-glow-ring);
+}
+.tm-hero__action .sv-btn:disabled {
+  box-shadow: none;
+}
+.tm-hero__hint {
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  line-height: var(--sv-leading-normal);
+}
+/* Microphone, languages, listener link: one row, wrapping when the page narrows. */
+.tm-before__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--sv-space-4);
+  align-items: start;
+}
+.tm-before__cards .tm-plink__code {
+  max-width: 14rem;
+  margin-inline: auto;
+}
+
 /* Before Start: the speaker's language in one line, changed in Settings. */
 .tm-speakerline {
   display: flex;
@@ -778,6 +938,12 @@ a.tm-statusbar__alert:hover {
 .tm-speakerline .tm-link {
   margin-inline: 0;
   padding-inline: 0;
+}
+/* The same line inside the languages card (desktop). */
+.tm-speakerline--incard {
+  margin-top: var(--sv-space-4);
+  padding-top: var(--sv-space-3);
+  border-top: 1px solid var(--sv-hairline);
 }
 
 /* Live screen: the listener link and QR for late arrivals, compact until asked. */

@@ -15,6 +15,7 @@ import { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
 import { TeamBar } from './TeamBar.tsx';
+import { useWide } from './useWide.ts';
 import { t, tCount } from './i18n.ts';
 
 function durationText(startedAtMs: number | null, now: number): string {
@@ -33,6 +34,7 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
   const [linkLost, setLinkLost] = useState(false);
   const [now, setNow] = useState(Date.now());
   const mic = useMemo(() => new OperatorMic(), []);
+  const wide = useWide();
   const slug = account.church?.slug ?? '';
   const running = service?.running === true;
   const micReady = mic.permission.value === 'granted';
@@ -214,12 +216,15 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
         />
       ) : (
         <>
-          <header class="tm-head">
-            <div>
-              <h1 class="tm-title">{churchName}</h1>
-              <p class="tm-sub">{t('state.stopped')}</p>
-            </div>
-          </header>
+          {/* On a desktop the church's name and the state are the hero panel's. */}
+          {wide ? null : (
+            <header class="tm-head">
+              <div>
+                <h1 class="tm-title">{churchName}</h1>
+                <p class="tm-sub">{t('state.stopped')}</p>
+              </div>
+            </header>
+          )}
           {linkLost ? (
             <p class="tm-error tm-linklost" role="alert">
               {t('link.lost')}
@@ -241,7 +246,7 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
       ) : running ? (
         <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} onAddLanguage={addLanguage} />
       ) : (
-        <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />
+        <Before account={account} languages={languages} mic={mic} starting={busy} churchName={churchName} wide={wide} onStart={start} onLanguages={saveLanguages} />
       )}
     </main>
     </>

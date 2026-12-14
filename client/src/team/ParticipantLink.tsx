@@ -10,9 +10,9 @@ import { Button, Card, Icon } from '../ui/index.ts';
 import { api, type QrView } from './api.ts';
 import { t } from './i18n.ts';
 
-export function ParticipantLinkCard({ children }: { children?: ComponentChildren }): JSX.Element {
+export function ParticipantLinkCard({ children, defaultOpen = false }: { children?: ComponentChildren; /** Show the QR from the start (the desktop page before Start has the room). */ defaultOpen?: boolean }): JSX.Element {
   const [qr, setQr] = useState<QrView | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -58,6 +58,7 @@ export function ParticipantLinkCard({ children }: { children?: ComponentChildren
             </Button>
             <Button
               variant="outline"
+              icon="copy"
               onClick={() => {
                 copy(qr.url);
               }}

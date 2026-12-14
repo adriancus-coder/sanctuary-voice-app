@@ -4,12 +4,12 @@
  * large Start button and the listener link with its QR. What is set once lives
  * in Settings.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Flag, Icon, LevelMeter } from '../ui/index.ts';
 import { api, type Account, type EventLanguage } from './api.ts';
 import type { OperatorMic } from './mic.ts';
-import { t, has, languageInTeamLang } from './i18n.ts';
+import { t, tCount, has, languageInTeamLang } from './i18n.ts';
 import { AddLanguage } from './AddLanguage.tsx';
 import { CARD_IDS } from './status-alerts.ts';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
@@ -108,11 +108,8 @@ export function MoreHelp({ children }: { children: string }): JSX.Element {
   );
 }
 
-/**
- * One line before Start: which language the speaker is expected to use. The
- * list itself is set in Settings ("Limba vorbitorului").
- */
-function SpeakerSummary(): JSX.Element | null {
+/** The speaker's languages in use, the usual one first; null until the settings have answered. */
+function useSpeakerLanguages(): readonly string[] | null {
   const [codes, setCodes] = useState<readonly string[] | null>(null);
   useEffect(() => {
     api
@@ -122,12 +119,24 @@ function SpeakerSummary(): JSX.Element | null {
       })
       .catch(() => undefined);
   }, []);
-  if (codes === null || codes.length === 0) return null;
+  return codes;
+}
+
+/** "română (de obicei), norvegiană": the speaker's languages as one phrase. */
+function speakerNames(codes: readonly string[]): string {
   const [usual, ...others] = codes;
-  const names = [usual !== undefined ? t('speaker.usual', { language: languageInTeamLang(usual) }) : '', ...others.map((c) => languageInTeamLang(c))].filter(Boolean).join(', ');
+  return [usual !== undefined ? t('speaker.usual', { language: languageInTeamLang(usual) }) : '', ...others.map((c) => languageInTeamLang(c))].filter(Boolean).join(', ');
+}
+
+/**
+ * One line before Start: which language the speaker is expected to use. The
+ * list itself is set in Settings ("Limba vorbitorului").
+ */
+function SpeakerSummary({ codes, inCard = false }: { codes: readonly string[] | null; inCard?: boolean }): JSX.Element | null {
+  if (codes === null || codes.length === 0) return null;
   return (
-    <p class="tm-speakerline">
-      <span>{t('speaker.summary', { languages: names })}</span>
+    <p class={inCard ? 'tm-speakerline tm-speakerline--incard' : 'tm-speakerline'}>
+      <span>{t('speaker.summary', { languages: speakerNames(codes) })}</span>
       <a class="tm-link" href="/team/settings#speaker">
         {t('speaker.change')}
       </a>
@@ -140,49 +149,130 @@ export interface BeforeProps {
   readonly languages: readonly EventLanguage[];
   readonly mic: OperatorMic;
   readonly starting: boolean;
+  /** The church's name: on a desktop it is the heading of the hero panel. */
+  readonly churchName: string;
+  /** Desktop layout (from 68rem): the hero panel and three cards in a row. */
+  readonly wide: boolean;
   readonly onStart: () => void;
   readonly onLanguages: (codes: readonly string[]) => void;
 }
 
-export function Before({ account, languages, mic, starting, onStart, onLanguages }: BeforeProps): JSX.Element {
+/** The translation languages as chips, with add and remove for the owner. */
+function LanguagesCard({ owner, languages, onLanguages, children }: { owner: boolean; languages: readonly EventLanguage[]; onLanguages: (codes: readonly string[]) => void; children?: ComponentChildren }): JSX.Element {
+  return (
+    <Card title={t('langs.title')} icon="language">
+      {languages.length === 0 ? <p class="tm-muted">{t('langs.none')}</p> : null}
+      <ul class="tm-chips">
+        {languages.map((l) => (
+          <li key={l.code} class="tm-chip" lang={l.code}>
+            <Flag code={l.code} show={showFlags.value} size="sm" />
+            {l.displayName}
+            {owner ? (
+              <button
+                type="button"
+                class="tm-chip__remove"
+                aria-label={t('langs.remove', { language: l.displayName })}
+                onClick={() => {
+                  onLanguages(languages.filter((x) => x.code !== l.code).map((x) => x.code));
+                }}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            ) : null}
+          </li>
+        ))}
+        {owner ? (
+          <li class="tm-chips__add">
+            <AddLanguage languages={languages} onAdd={(code) => { onLanguages([...languages.map((l) => l.code), code]); }} />
+          </li>
+        ) : null}
+      </ul>
+      {!owner ? <p class="tm-muted tm-gap-top">{t('langs.ownerOnly')}</p> : null}
+      {children}
+      <MoreHelp>{t('langs.note')}</MoreHelp>
+    </Card>
+  );
+}
+
+/** Heights of the faint voice bars behind the hero, as a share of its height. Still: decoration, not a meter. */
+const HERO_BARS: readonly number[] = [18, 34, 52, 30, 64, 82, 46, 28, 58, 90, 70, 38, 22, 48, 76, 96, 60, 32, 44, 72, 88, 54, 26, 40, 66, 84, 50, 30, 20, 36];
+
+/**
+ * Desktop, before Start: the state, the church, what is ready and what is not
+ * (each from the page's real state), and the one action.
+ */
+function Hero({ churchName, languages, mic, speaker, starting, onStart }: { churchName: string; languages: readonly EventLanguage[]; mic: OperatorMic; speaker: readonly string[] | null; starting: boolean; onStart: () => void }): JSX.Element {
+  const micOn = mic.permission.value === 'granted';
+  const micReady = micOn && mic.hasSignal.value;
+  const facts: readonly { ready: boolean | null; text: string }[] = [
+    { ready: micReady, text: micReady ? t('ready.mic.ok') : micOn ? t('ready.mic.silent') : t('ready.mic.off') },
+    { ready: languages.length > 0, text: languages.length > 0 ? tCount('languages', languages.length) : t('ready.languages.none') },
+    // Not known until the settings answer; the server always names at least the default.
+    speaker !== null && speaker.length > 0 ? { ready: true, text: t('speaker.summary', { languages: speakerNames(speaker) }) } : { ready: null, text: t('app.loading') },
+  ];
+  return (
+    <section class="tm-hero" data-theme="dark" aria-labelledby="tm-hero-title">
+      <div class="tm-hero__bars" aria-hidden="true">
+        {HERO_BARS.map((height, i) => (
+          <span key={i} style={{ height: `${String(height)}%` }} />
+        ))}
+      </div>
+      <div class="tm-hero__main">
+        <p class="tm-hero__state">
+          <span class="tm-hero__dot" aria-hidden="true" />
+          {t('state.stopped')}
+        </p>
+        <h1 class="tm-hero__title" id="tm-hero-title">
+          {churchName}
+        </h1>
+        <ul class="tm-hero__facts">
+          {facts.map((fact) => (
+            <li key={fact.text} class={fact.ready === false ? 'tm-hero__fact is-warning' : fact.ready === null ? 'tm-hero__fact is-unknown' : 'tm-hero__fact'}>
+              {fact.ready !== null ? <Icon name={fact.ready ? 'check' : 'alert'} size={18} /> : null}
+              <span>{fact.text}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="tm-hero__action">
+        <Button variant="primary" size="lg" icon="play" onClick={onStart} disabled={languages.length === 0 || starting}>
+          {t('start.action')}
+        </Button>
+        <p class="tm-hero__hint">{languages.length === 0 ? t('start.needLanguage') : t('start.hint')}</p>
+      </div>
+    </section>
+  );
+}
+
+export function Before({ account, languages, mic, starting, churchName, wide, onStart, onLanguages }: BeforeProps): JSX.Element {
   const owner = account.role === 'owner';
+  const speaker = useSpeakerLanguages();
   useEffect(loadShowFlags, []);
+
+  if (wide) {
+    return (
+      <section class="tm-before tm-before--wide">
+        <Hero churchName={churchName} languages={languages} mic={mic} speaker={speaker} starting={starting} onStart={onStart} />
+        <div class="tm-before__cards">
+          <MicCard mic={mic} live={false} />
+          <LanguagesCard owner={owner} languages={languages} onLanguages={onLanguages}>
+            <SpeakerSummary codes={speaker} inCard />
+          </LanguagesCard>
+          <ParticipantLinkCard defaultOpen>
+            <MoreHelp>{t('qr.note')}</MoreHelp>
+          </ParticipantLinkCard>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section class="tm-before">
       <MicCard mic={mic} live={false} />
 
-      <SpeakerSummary />
+      <SpeakerSummary codes={speaker} />
 
-      <Card title={t('langs.title')} icon="language">
-        {languages.length === 0 ? <p class="tm-muted">{t('langs.none')}</p> : null}
-        <ul class="tm-chips">
-          {languages.map((l) => (
-            <li key={l.code} class="tm-chip" lang={l.code}>
-              <Flag code={l.code} show={showFlags.value} size="sm" />
-              {l.displayName}
-              {owner ? (
-                <button
-                  type="button"
-                  class="tm-chip__remove"
-                  aria-label={t('langs.remove', { language: l.displayName })}
-                  onClick={() => {
-                    onLanguages(languages.filter((x) => x.code !== l.code).map((x) => x.code));
-                  }}
-                >
-                  <Icon name="close" size={16} />
-                </button>
-              ) : null}
-            </li>
-          ))}
-          {owner ? (
-            <li class="tm-chips__add">
-              <AddLanguage languages={languages} onAdd={(code) => { onLanguages([...languages.map((l) => l.code), code]); }} />
-            </li>
-          ) : null}
-        </ul>
-        {!owner ? <p class="tm-muted tm-gap-top">{t('langs.ownerOnly')}</p> : null}
-        <MoreHelp>{t('langs.note')}</MoreHelp>
-      </Card>
+      <LanguagesCard owner={owner} languages={languages} onLanguages={onLanguages} />
 
       <div class="tm-start">
         <Button variant="primary" size="lg" block icon="play" onClick={onStart} disabled={languages.length === 0 || starting}>
