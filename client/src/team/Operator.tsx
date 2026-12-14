@@ -16,6 +16,7 @@ import type { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
 import { useWide } from './useWide.ts';
+import { songsSpentUntil, useBridge } from './Worship.tsx';
 import { durationText, t } from './i18n.ts';
 
 export function Operator({ account, session, onSignOut }: { account: Account; session: LiveSession<OperatorMic>; onSignOut: () => void }): JSX.Element {
@@ -31,6 +32,8 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
   const linkLost = session.linkLost.value;
   const now = session.now.value;
   const running = service?.running === true;
+  // The worship app and its songs: the Songs card shows them, and the status bar a spent daily limit.
+  const bridge = useBridge(running).view;
 
   const guard = (work: () => Promise<void>): void => {
     setBusy(true);
@@ -96,6 +99,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           listeners={roster.filter((p) => p.role === 'listener')}
           mic={mic}
           linkLost={linkLost}
+          songsSpentUntil={songsSpentUntil(bridge)}
           duration={durationText(service.startedAtMs, now)}
           churchName={churchName}
           actions={
@@ -156,7 +160,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           {t('app.loading')}
         </p>
       ) : running ? (
-        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} onAddLanguage={addLanguage} />
+        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} bridge={bridge} onAddLanguage={addLanguage} />
       ) : (
         <Before account={account} languages={languages} mic={mic} starting={busy} churchName={churchName} wide={wide} onStart={start} onLanguages={saveLanguages} />
       )}

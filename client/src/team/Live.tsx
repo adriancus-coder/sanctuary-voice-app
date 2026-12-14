@@ -6,7 +6,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Flag, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
-import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
+import { api, type Account, type BridgeView, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { streamOf } from '../listener/realtime.ts';
 import { MicCard, MoreHelp } from './Before.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
@@ -537,10 +537,12 @@ export interface LiveProps {
   readonly languages: readonly EventLanguage[];
   readonly mic: OperatorMic;
   readonly busy: boolean;
+  /** The worship app's connection and the songs, read by the operator's screen. */
+  readonly bridge: BridgeView | null;
   readonly onAddLanguage: (code: string) => void;
 }
 
-export function Live({ account, service, roster, languages, mic, busy, onAddLanguage }: LiveProps): JSX.Element {
+export function Live({ account, service, roster, languages, mic, busy, bridge, onAddLanguage }: LiveProps): JSX.Element {
   const listeners = roster.filter((p) => p.role === 'listener');
   const outputs = roster.filter((p) => p.role === 'line-out');
   return (
@@ -552,7 +554,7 @@ export function Live({ account, service, roster, languages, mic, busy, onAddLang
           <LanguagesCard service={service} languages={languages} listeners={listeners} busy={busy} onAdd={onAddLanguage} />
           <ParticipantLinkCard />
           <MonitorCard service={service} />
-          <SongsCard service={service} />
+          <SongsCard service={service} view={bridge} />
           <LineOutCard outputs={outputs} />
         </div>
         <ListenersCard account={account} service={service} languages={languages} listeners={listeners} />

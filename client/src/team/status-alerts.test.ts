@@ -62,4 +62,17 @@ describe('operator status bar alerts', () => {
       ],
     );
   });
+
+  it('says until when song lyrics cannot be translated, before the phones, leading to the Songs card', () => {
+    const until = Date.UTC(2026, 11, 15, 8, 0);
+    const alerts = statusAlerts(input({ songsSpentUntil: until, troubled: 1 }));
+    assert.deepEqual(
+      alerts.map((a) => [a.kind, a.tone, a.until, a.target]),
+      [
+        ['songsQuota', 'warning', until, CARD_IDS.songs],
+        ['phones', 'warning', null, CARD_IDS.listeners],
+      ],
+    );
+    assert.deepEqual(statusAlerts(input({ songsSpentUntil: null })), []);
+  });
 });

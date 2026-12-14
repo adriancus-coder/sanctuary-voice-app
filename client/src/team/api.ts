@@ -152,11 +152,22 @@ export interface BridgeView {
   readonly pairings: readonly { readonly id: string; readonly worshipName: string; readonly pairedAt: string; readonly lastSeenAt: string | null }[];
   readonly connections: readonly { readonly id: string; readonly eventName: string; readonly connectedAt: string; readonly expiresAt: string; readonly online: boolean }[];
   readonly online: boolean;
-  readonly songs: { readonly sections: number; readonly translated: number; readonly current: { readonly title: string; readonly label: string } | null };
+  /** `targets`: the languages song lyrics are translated into now (heard by a listener, or on the worship app's screen). */
+  readonly songs: { readonly sections: number; readonly translated: number; readonly targets: readonly string[]; readonly current: { readonly title: string; readonly label: string } | null };
+  /** While the Google key's daily limit is spent, no text is translated: until about when (ISO). */
+  readonly quotaSpentUntil: string | null;
   readonly canTranslate: boolean;
   readonly canVoice: boolean;
   readonly sendText: boolean;
   readonly pauseAtSongs: boolean;
+}
+/** Text translation requests today (the whole server, per Google's day), and its daily limit. */
+export interface TextUsage {
+  readonly textRequests: number;
+  /** When Google's day, and with it the daily limit, starts again (ISO). */
+  readonly resetsAt: string;
+  readonly quotaSpentUntil: string | null;
+  readonly configured: boolean;
 }
 /** The line-out links: one per event language, with its QR code. */
 export interface LineOutLinks {
@@ -269,6 +280,7 @@ export const api = {
   resolve: (device: string) => call<{ ok: boolean }>('POST', `/api/live/listeners/${enc(device)}/resolve`),
   fixDelay: (target: { language?: string; deviceCode?: string; connId?: string }) => call<{ ok: boolean; language: string; done: DelayFix[]; failed: DelayFix[] }>('POST', '/api/live/fix-delay', target),
   bridge: () => call<BridgeView>('GET', '/api/team/bridge'),
+  usage: () => call<TextUsage>('GET', '/api/team/usage'),
   setBridgeText: (sendText: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { sendText }),
   setPauseAtSongs: (pauseAtSongs: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { pauseAtSongs }),
   /** "Reia acum" (false) / "Pune pauză" (true) for the song on screen. */
