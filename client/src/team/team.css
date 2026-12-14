@@ -10,19 +10,16 @@
   flex-direction: column;
   gap: var(--sv-space-5);
 }
-.tm--narrow,
 .tm--stage {
   max-width: 36rem;
 }
 .tm--wide {
   max-width: 88rem;
 }
-/* On a desktop the pages made of section cards (settings, team, glossary) are a
-   centred column, and the page before Start opens out to a stage. */
+/* On a desktop the page before Start and the pages made of section cards
+   (settings, team, glossary) open out to a stage: a hero panel across the
+   width and the cards in columns under it. */
 @media (min-width: 68rem) {
-  .tm--narrow {
-    max-width: 44rem;
-  }
   .tm--stage {
     max-width: 75rem;
   }
@@ -2052,7 +2049,7 @@ div.tm-help {
 .tm-cols {
   display: contents;
 }
-.tm-people__head {
+.tm-people > .tm-people__head {
   display: none;
 }
 /* Role and "access stopped" are two lines of the stacked block on a phone. */
@@ -2096,6 +2093,7 @@ div.tm-help {
       min-height: calc(var(--sv-touch) + 2 * var(--sv-space-3));
     }
     .tm-people > .tm-people__head {
+      display: grid;
       min-height: 0;
       padding-block: 0 var(--sv-space-2);
       color: var(--sv-text-muted);
@@ -2215,6 +2213,11 @@ div.tm-help {
 .tm-gtable__actions .tm-row {
   flex-wrap: nowrap;
   justify-content: flex-end;
+  gap: 0;
+}
+/* Tighter than elsewhere, so four languages fit the card without scrolling. */
+.tm-gtable__actions .sv-btn {
+  padding-inline: var(--sv-space-3);
 }
 /* Wider than its card: a soft edge shows where the other languages slide under the fixed columns. */
 .tm-tablewrap.is-scrolling .tm-gtable th:first-child,
