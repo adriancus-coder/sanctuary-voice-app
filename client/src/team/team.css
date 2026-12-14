@@ -2044,3 +2044,87 @@ div.tm-help {
   color: var(--sv-text-muted);
   font-size: var(--sv-text-sm);
 }
+
+/* ---- Team, glossary and settings on a desktop (from 68rem) ---------------- */
+/* Two columns under the hero: the page's main card wide, a narrow column beside
+   it. Below 68rem the wrapper is not a box at all, so the cards stay the single
+   column they always were. */
+.tm-cols {
+  display: contents;
+}
+.tm-people__head {
+  display: none;
+}
+/* Role and "access stopped" are two lines of the stacked block on a phone. */
+.tm-people__role {
+  display: contents;
+}
+@media (min-width: 68rem) {
+  .tm-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 24rem);
+    align-items: start;
+    gap: var(--sv-space-5);
+  }
+  .tm-cols--one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Stays in view while the wide card scrolls; scrolls by itself if it is ever taller than the window. */
+  .tm-cols__side {
+    position: sticky;
+    top: var(--sv-space-4);
+    max-height: calc(100dvh - 2 * var(--sv-space-4));
+    overflow-y: auto;
+  }
+}
+/* The people as rows with aligned columns: name, email, role, and the actions. */
+@media (min-width: 68rem) {
+  @supports (grid-template-columns: subgrid) {
+    .tm-people {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
+      column-gap: var(--sv-space-4);
+    }
+    .tm-people--manage {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr) max-content;
+    }
+    .tm-people > li {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+      align-items: center;
+      min-height: calc(var(--sv-touch) + 2 * var(--sv-space-3));
+    }
+    .tm-people > .tm-people__head {
+      min-height: 0;
+      padding-block: 0 var(--sv-space-2);
+      color: var(--sv-text-muted);
+      font-size: var(--sv-text-sm);
+      font-weight: var(--sv-weight-medium);
+    }
+    .tm-people .tm-set__what {
+      display: contents;
+    }
+    .tm-people .tm-set__what > .tm-outlink {
+      color: var(--sv-text);
+      font-size: var(--sv-text-base);
+    }
+    .tm-people__role {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--sv-space-1);
+    }
+    .tm-people__role > .tm-small {
+      font-size: var(--sv-text-base);
+      overflow-wrap: anywhere;
+    }
+    .tm-people > li > .sv-btn {
+      justify-self: end;
+    }
+    .tm-people .tm-set__confirm,
+    .tm-people .tm-member__actions {
+      grid-column: 1 / -1;
+    }
+  }
+}

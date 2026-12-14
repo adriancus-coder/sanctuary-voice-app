@@ -27,7 +27,7 @@ export interface HeroProps {
   /** A state in a pill above the heading ("Traducerea este oprită"). */
   readonly state?: string;
   /** One quiet line under the heading (the church's name). */
-  readonly sub?: string;
+  readonly sub?: string | undefined;
   readonly facts?: readonly HeroFact[];
   /** `stage`: the page before Start, with its large glowing button. */
   readonly size?: 'page' | 'stage';

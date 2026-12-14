@@ -1,7 +1,11 @@
 /**
- * The team page (light world, one narrow column): who can sign in to this
- * church, how each person signs in, and, for an owner, inviting someone,
- * changing a role, stopping access and signing a person out everywhere.
+ * The team page (light world): who can sign in to this church, how each person
+ * signs in, and, for an owner, inviting someone, changing a role, stopping
+ * access and signing a person out everywhere.
+ *
+ * One narrow column on a phone. From 68rem: the hero panel as the heading, the
+ * people as rows with aligned columns, and the invitation card beside them,
+ * staying in view while the list scrolls.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -9,12 +13,23 @@ import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type Member, type PendingInvitation, type Role } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
 import { TeamBar } from './TeamBar.tsx';
+import { Hero, type HeroFact } from './Hero.tsx';
+import { useWide } from './useWide.ts';
 import { dateText, t, tCount } from './i18n.ts';
 
 /** How a person signs in, in a few words: "2 passkeys, password". */
 function methods(m: Member): string {
   const parts = [m.passkeyCount > 0 ? tCount('passkeys', m.passkeyCount) : '', m.hasPassword ? t('team.password') : ''].filter((p) => p !== '');
   return parts.length > 0 ? parts.join(', ') : t('team.noMethod');
+}
+
+const INVITE_ID = 'invite';
+
+/** Brings the invitation form into view and puts the cursor in its email field. */
+function goToInvite(): void {
+  const card = document.getElementById(INVITE_ID);
+  card?.scrollIntoView({ block: 'nearest' });
+  card?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
 }
 
 export function Members({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
@@ -25,6 +40,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
   const [stopping, setStopping] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const wide = useWide();
 
   const load = (): void => {
     void api
@@ -61,10 +77,15 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
       });
   };
 
+  // Only what this page has loaded: the people, and for an owner the invitations still waiting.
+  const facts: HeroFact[] = [];
+  if (members !== null) facts.push({ text: tCount('people', members.length), icon: 'users' });
+  if (owner && pending.length > 0) facts.push({ text: tCount('invitationsWaiting', pending.length), icon: 'mail' });
+
   return (
     <>
     <TeamBar account={account} current="team" onSignOut={onSignOut} />
-    <main class="tm tm--narrow">
+    <main class="tm tm--stage">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team/settings">
           {t('team.back')}
@@ -74,14 +95,25 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
           {t('app.signOut')}
         </Button>
       </div>
-      <header class="tm-head">
-        <div>
-          <h1 class="tm-title">{t('team.title')}</h1>
-          {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
-        </div>
-      </header>
+      {wide ? (
+        <Hero title={t('team.title')} sub={account.church?.name} facts={facts}>
+          {owner ? (
+            <Button variant="primary" size="lg" icon="mail" onClick={goToInvite}>
+              {t('team.invite')}
+            </Button>
+          ) : null}
+        </Hero>
+      ) : (
+        <header class="tm-head">
+          <div>
+            <h1 class="tm-title">{t('team.title')}</h1>
+            {account.church ? <p class="tm-sub">{account.church.name}</p> : null}
+          </div>
+        </header>
+      )}
 
-      <Card title={t('team.people')} icon="users">
+      <div class={owner ? 'tm-cols' : 'tm-cols tm-cols--one'}>
+      <Card title={t('team.people')} icon="users" class="tm-cols__main">
         {error !== null ? (
           <p class="tm-error" role="alert">
             {error}
@@ -92,7 +124,15 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
             {note}
           </p>
         ) : null}
-        <ul class="tm-set__list">
+        <ul class={owner ? 'tm-set__list tm-people tm-people--manage' : 'tm-set__list tm-people'}>
+          {/* The column names, on a desktop only. Each cell says what it is by itself, so this row is for the eye. */}
+          {members !== null && members.length > 0 ? (
+            <li class="tm-people__head" aria-hidden="true">
+              <span>{t('col.name')}</span>
+              <span>{t('signin.email')}</span>
+              <span>{t('team.inviteRole')}</span>
+            </li>
+          ) : null}
           {(members ?? []).map((m) => (
             <li key={m.id}>
               <div class="tm-set__what">
@@ -101,10 +141,12 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
                   {m.isSelf ? <span class="tm-muted tm-member__you"> ({t('team.you')})</span> : null}
                 </span>
                 <span class="tm-muted tm-small tm-outlink">{m.email}</span>
-                <span class="tm-muted tm-small">
-                  {t(`role.${m.role}`)}, {methods(m)}
+                <span class="tm-people__role">
+                  <span class="tm-muted tm-small">
+                    {t(`role.${m.role}`)}, {methods(m)}
+                  </span>
+                  {m.disabled ? <span class="tm-status is-bad">{t('team.stopped')}</span> : null}
                 </span>
-                {m.disabled ? <span class="tm-status is-bad">{t('team.stopped')}</span> : null}
               </div>
               {owner && !m.isSelf ? (
                 <Button
@@ -213,6 +255,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
           }}
         />
       ) : null}
+      </div>
     </main>
     </>
   );
@@ -242,7 +285,7 @@ function Invite({ pending, onChange }: { pending: PendingInvitation[]; onChange:
   }
 
   return (
-    <Card title={t('team.invite')} icon="mail">
+    <Card title={t('team.invite')} icon="mail" class="tm-cols__side" id={INVITE_ID}>
       <p class="tm-muted">{t('team.inviteNote')}</p>
       <form
         class="tm-invite tm-gap-top"
