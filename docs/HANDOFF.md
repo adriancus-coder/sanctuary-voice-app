@@ -14,7 +14,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55, 509 with #56), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
 - Until 2026-12-14 `main` and `dev` held the old app and were not touched;
   `next` shares no history with it. On 2026-12-14 the old `main` was archived
@@ -331,3 +331,31 @@ Other ways the microphone can stop during a service, checked:
   `live-session.test.ts`); headless Chromium with a fake microphone against
   a local LiveKit server (see PROGRESS.md). Not verified: a real room,
   Safari, iPhone, real device changes.
+
+## 15. Song lyrics held back by a stalled translation (#56)
+
+Reported on production: after the worship app reconnected, the speech
+stopped for a song (the song pause works) but listeners never got the
+translated lyrics.
+
+- The song pause starts as soon as `song.current` arrives; the lyrics are
+  sent only once they are translated (`SongService.setCurrent`). Before,
+  that waited for the section, its label, its title and the next label
+  together, and the model's SDK sets no time limit, so one request that
+  never answered held the section for good; the retries (after 1, 3 and
+  8 s) only start after that wait. Requests in flight are shared by section
+  and languages, so the stalled one was waited on again after the worship
+  app reconnected.
+- Now (`src/server/bridge/songs.ts`): each song translation counts as failed
+  after 10 s (`translateDeadlineMs`) and the retries ask again one language
+  at a time; the section goes out as soon as its text is ready, waiting at
+  most 1.5 s for the label and title (otherwise they show as sung).
+- `src/server/ai/text.ts`: every request passes the SDK's per-request
+  `timeout_ms` (15 s; 60 s for interface strings). The SDK applies it to each
+  of its up to five attempts.
+- Things to look for in the logs when songs do not arrive: `song translation
+  failed`, `song section not translated yet, trying again`, `song label
+  translation failed`. Listeners whose language is the song's own language
+  (the worship app's bridge source language, `ro` by default) get no lyrics
+  by design.
+

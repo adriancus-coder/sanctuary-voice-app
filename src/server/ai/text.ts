@@ -14,6 +14,14 @@
  *
  * Only the text being translated is sent — no device code, name or church —
  * with the church's glossary terms that occur in it.
+ *
+ * Time limit: the SDK sets none by default (its request timeout is -1, "the
+ * server bounds requests: 10 min unary"). Each request passes the documented
+ * per-request option `timeout_ms` (`GoogleGenAIRequestOptions` in
+ * @google/genai 3.7.0), so a stalled connection is given up instead of waited
+ * on for minutes. The SDK applies it to each attempt of its own retries (up to
+ * five attempts; checked against a local server that never answers). Callers
+ * that cannot wait that long (a song section) keep their own, shorter deadline.
  */
 import { GoogleGenAI } from '@google/genai';
 import { textGlossaryBlock, type GlossaryHint } from '../glossary/glossary.ts';
@@ -50,6 +58,10 @@ export interface TextTranslator {
 }
 
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
+/** One short text comes back in a second or two. */
+export const TEXT_TIMEOUT_MS = 15_000;
+/** A whole set of interface strings is one larger answer. */
+export const STRINGS_TIMEOUT_MS = 60_000;
 
 const INSTRUCTIONS: Record<TranslationKind, string> = {
   notice:
@@ -103,10 +115,14 @@ export function parseTranslations(raw: string, targets: readonly string[]): Reco
 export class GeminiTextTranslator implements TextTranslator {
   readonly #ai: GoogleGenAI;
   readonly #model: string;
+  readonly #timeoutMs: number;
+  readonly #stringsTimeoutMs: number;
 
-  constructor(options: { apiKey: string; model?: string }) {
+  constructor(options: { apiKey: string; model?: string; timeoutMs?: number; stringsTimeoutMs?: number }) {
     this.#ai = new GoogleGenAI({ apiKey: options.apiKey, httpOptions: { apiVersion: 'v1beta' } });
     this.#model = options.model ?? TEXT_MODEL;
+    this.#timeoutMs = options.timeoutMs ?? TEXT_TIMEOUT_MS;
+    this.#stringsTimeoutMs = options.stringsTimeoutMs ?? STRINGS_TIMEOUT_MS;
   }
 
   async translate(request: TranslateRequest): Promise<Record<string, string>> {
@@ -120,7 +136,7 @@ export class GeminiTextTranslator implements TextTranslator {
       response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: [...request.targets] } },
       generation_config: { thinking_level: 'minimal' },
       store: false,
-    });
+    }, { timeout_ms: this.#timeoutMs });
     const text = interaction.output_text;
     if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
     const out = parseTranslations(text, request.targets);
@@ -141,7 +157,7 @@ export class GeminiTextTranslator implements TextTranslator {
       response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: keys } },
       generation_config: { thinking_level: 'minimal' },
       store: false,
-    });
+    }, { timeout_ms: this.#stringsTimeoutMs });
     const text = interaction.output_text;
     if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
     return parseStrings(text, keys);
