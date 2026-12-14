@@ -47,6 +47,13 @@ wrong. Write down what happens; the notes column is there for that.
 | 12 | Phone B (Android): choose Norwegian | Same, in Norwegian; the operator sees two listeners, each **Listening** | |
 | 13 | Speaker switches from Romanian to Norwegian | The Norwegian card shows **the speaker's language, no sound sent**; phone B is told the speaker is speaking its language; the Romanian card starts translating if someone listens in Romanian | |
 | 14 | Turn text on on phone A | Paragraphs appear and follow the speech | |
+| 14a | Phone A, text on: hold the phone at arm's length and read for a minute (**first time on a real phone**) | The text fills the screen between the church's name and the bottom bar, in the serif reading face, comfortable to read without bringing the phone closer. The sentence being spoken is white, earlier text dimmer, the newest words amber | |
+| 14b | Press the large **A** until it greys out, then the small **A** until it greys out | Seven sizes in all. At the largest, on the narrowest phone you have, words wrap whole or are divided with a hyphen; nothing runs off the side. Reload the page: text is still on, at the size you left | |
+| 14c | While the speaker talks, scroll the text back to re-read | The text stops moving and one button, **To the new text**, appears. New words do not pull you away. Press the button: you are at the live line again and the button is gone | |
+| 14d | Text on: press the small play / stop button in the bottom bar | It starts and stops the sound exactly as the large button does with text off. The five small bars beside it move only while you hear the translation | |
+| 14e | Text on: press **Options** | One sheet with: show the text, voice for songs, voice of the translation, choose language, the phone's code, **I have a problem**. Change the voice there; open **I have a problem** from there. Turn the text off there: the screen with the large button is back, as it was | |
+| 14f | Text on: turn the phone on its side | The text takes the whole height; the church, the text size, play / stop and **Options** stand in a column beside it. The live line is still in view | |
+| 14g | Text on, phone B in Russian (or another non-Latin language) and one phone in Norwegian or German | Same as 14a to 14c; long compound words are divided with a hyphen, not cut mid-syllable | |
 | 15 | Open phone A in the listeners list | State, delay split into translation and delivery, a chart after a short while. Total under 5 s is normal | |
 | 16 | Send a quick signal | Both phones show it in their language within about a second, with its voice, and the translation is lowered while it plays | |
 | 17 | Send a typed message to phone A | It arrives translated | |
@@ -60,6 +67,7 @@ wrong. Write down what happens; the notes column is there for that.
 | 21 | Line-out: open the link at the mixer, tap to start (**first time**) | Sound at the mixer; the Line-out card counts one output | |
 | 22 | Leave it running for 25 minutes of continuous speech (a recording is fine) | No gap longer than a few seconds; **reconnecting** appears briefly about every ten minutes and clears; the delay does not grow | |
 | 23 | Worship app: put a song section on screen (if used) | Phones show the section in their language and read it once; nothing for the song's own language | |
+| 23a | Same, on a phone with text on | The section is shown at the reading size, from the line start, above the same small bar; voice for songs is under **Options** | |
 | 24 | Close the operator's browser tab for 20 seconds, reopen `/team` | The microphone resumes without pressing Start; listeners hear again | |
 | 25 | Turn the operator device's network off for 20 seconds | The microphone card reports the failure, then recovers or offers **Try again**; the standby device can take over | |
 | 26 | Put a phone in flight mode for 30 seconds, then back | It reconnects and plays again without a reload | |
@@ -142,5 +150,10 @@ For honesty, the list of what this plan proves for the first time:
   stopping "at once" on unplugging (the app is told by Android, then pauses the
   page's sound), and coming back with the screen locked. Only the page's side
   was exercised, in a browser with a stand-in for the phone.
+- The listener's reading screen (text on) on a real phone: whether the default
+  size reads well at arm's length, the hyphenation of long words in Safari,
+  the side column when the phone is turned, and the small bars moving with
+  real sound. It was checked in headless Chromium at 320, 390 and 430 px and
+  in landscape, in Romanian, Russian and Norwegian.
 - The worship app talking to a deployed server.
 - The line-out page into a real mixer.
