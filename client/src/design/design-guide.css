@@ -165,3 +165,19 @@
   background: var(--sv-accent-tint);
   box-shadow: none;
 }
+
+/* The icon set, each in the tile it wears in a card header. */
+.dg-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+}
+.dg-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sv-radius-sm);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+}

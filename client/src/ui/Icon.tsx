@@ -33,7 +33,16 @@ export type IconName =
   | 'sit'
   | 'pray'
   | 'book'
-  | 'phone';
+  | 'phone'
+  | 'settings'
+  | 'users'
+  | 'link'
+  | 'copy'
+  | 'sign-out'
+  | 'key'
+  | 'voice'
+  | 'mail'
+  | 'info';
 
 const PATHS: Record<IconName, JSX.Element> = {
   play: <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />,
@@ -136,6 +145,48 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
       <path d="M11 18.5h2" />
+    </>
+  ),
+  // Two sliders: what is set once and then left alone.
+  settings: (
+    <>
+      <path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" />
+      <circle cx="15" cy="7.5" r="2.5" />
+      <circle cx="9" cy="16.5" r="2.5" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8.5" r="3.25" />
+      <path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.6 14.8c1.7.8 2.9 2.4 3.4 4.7" />
+    </>
+  ),
+  link: <path d="M10.5 13.5a4 4 0 0 0 5.66 0l2.84-2.84a4 4 0 0 0-5.66-5.66l-1.2 1.2M13.5 10.5a4 4 0 0 0-5.66 0L5 13.34A4 4 0 0 0 10.66 19l1.2-1.2" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
+    </>
+  ),
+  'sign-out': <path d="M10 4.5H6.5A2.5 2.5 0 0 0 4 7v10a2.5 2.5 0 0 0 2.5 2.5H10M15 8l4 4-4 4M19 12H9.5" />,
+  key: (
+    <>
+      <circle cx="8" cy="15.5" r="4" />
+      <path d="M11 12.5l8.5-8.5M16.5 7l2.5 2.5M13.5 10l2 2" />
+    </>
+  ),
+  // A voice as five bars, the same shape as the brand mark.
+  voice: <path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 8.5v7M20 10.5v3" />,
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
+      <path d="M4.5 8l7.5 5.5L19.5 8" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.5M12 7.6v.3" />
     </>
   ),
 };

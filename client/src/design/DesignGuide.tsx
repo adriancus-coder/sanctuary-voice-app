@@ -1,7 +1,14 @@
 import type { JSX } from 'preact';
 import './design-guide.css';
 import { useState } from 'preact/hooks';
-import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark } from '../ui/index.ts';
+import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark, type IconName } from '../ui/index.ts';
+
+/** The whole stroke icon set, so a new icon is checked against its family. */
+const ICONS: readonly IconName[] = [
+  'play', 'pause', 'mic', 'mic-off', 'language', 'note', 'check', 'alert', 'arrow-left', 'plus', 'qr', 'headphones', 'text', 'volume',
+  'signal', 'close', 'print', 'refresh', 'message', 'block', 'church', 'stand', 'sit', 'pray', 'book', 'phone', 'settings', 'users',
+  'link', 'copy', 'sign-out', 'key', 'voice', 'mail', 'info',
+];
 
 function Swatch({ name, varName, on }: { name: string; varName: string; on?: string }): JSX.Element {
   return (
@@ -51,6 +58,17 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
           <BrandMark size={44} />
           <BrandMark size={28} />
           <strong>Sanctuary Voice</strong>
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Icons</h4>
+        <div class="dg-icons">
+          {ICONS.map((name) => (
+            <span key={name} class="dg-icon" title={name}>
+              <Icon name={name} />
+            </span>
+          ))}
         </div>
       </section>
 
