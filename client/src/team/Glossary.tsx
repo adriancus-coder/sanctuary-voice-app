@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type GlossaryEntry, type GlossaryView } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
-import { TeamBar } from './TeamBar.tsx';
 import { Hero } from './Hero.tsx';
 import { useWide } from './useWide.ts';
 import { t, tCount } from './i18n.ts';
@@ -169,7 +168,6 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
 
   return (
     <>
-    <TeamBar account={account} current="glossary" onSignOut={onSignOut} />
     <main class="tm tm--stage">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team/settings">

@@ -14,7 +14,6 @@ import { Button, Card, Switch } from '../ui/index.ts';
 import { api, type Account } from './api.ts';
 import { errorText } from './TeamApp.tsx';
 import { LanguageSwitch } from './TeamApp.tsx';
-import { TeamBar } from './TeamBar.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
 import { YourSignIn } from './YourSignIn.tsx';
@@ -41,7 +40,6 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
   ];
   return (
     <>
-    <TeamBar account={account} current="settings" onSignOut={onSignOut} />
     <main class="tm tm--stage">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team">
