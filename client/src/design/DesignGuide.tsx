@@ -46,6 +46,24 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
       </section>
 
       <section class="dg-section">
+        <h4 class="dg-label">Surfaces</h4>
+        <div class="dg-tiles">
+          <div class="dg-tile">
+            <span>Raised</span>
+            <code>--sv-surface-raised · --sv-hairline · --sv-raise</code>
+          </div>
+          <div class="dg-tile dg-tile--selected">
+            <span>Selected</span>
+            <code>--sv-glow</code>
+          </div>
+          <div class="dg-tile dg-tile--tint">
+            <span>Tint</span>
+            <code>--sv-accent-tint</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="dg-section">
         <h4 class="dg-label">Type</h4>
         <p class="dg-display">Asculți traducerea</p>
         <p class="dg-heading">Traducerea merge de 42 de minute</p>

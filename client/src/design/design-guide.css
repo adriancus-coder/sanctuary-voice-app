@@ -132,3 +132,36 @@
 .dg-meterrow .sv-meter {
   flex: 1;
 }
+
+/* Surfaces: the raised tile, the selected one (amber outline and glow), the warm tint. */
+.dg-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--sv-space-3);
+}
+.dg-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+  min-height: 5.5rem;
+  padding: var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+  font-weight: var(--sv-weight-semibold);
+}
+.dg-tile code {
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-xs);
+  font-weight: var(--sv-weight-regular);
+  overflow-wrap: anywhere;
+}
+.dg-tile--selected {
+  border-color: transparent;
+  box-shadow: var(--sv-glow);
+}
+.dg-tile--tint {
+  background: var(--sv-accent-tint);
+  box-shadow: none;
+}
