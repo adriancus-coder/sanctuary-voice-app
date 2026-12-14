@@ -555,6 +555,47 @@ a.tm-statusbar__alert:hover {
 .tm-chips__add > .tm-addlang {
   margin-top: 0;
 }
+/* Microphone sound processing, folded on the Microphone card. */
+.tm-proc {
+  margin-top: var(--sv-space-2);
+  border-top: 1px solid var(--sv-border);
+}
+.tm-proc summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  min-height: var(--sv-touch);
+  cursor: pointer;
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--sv-border-strong);
+  text-underline-offset: 3px;
+}
+.tm-proc__on {
+  padding: 2px var(--sv-space-2);
+  border-radius: var(--sv-radius-pill);
+  background: var(--sv-accent);
+  color: var(--sv-on-accent);
+  font-size: var(--sv-text-xs);
+}
+.tm-proc__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  padding-bottom: var(--sv-space-2);
+}
+.tm-proc__body > p {
+  margin: 0;
+}
+.tm-proc__body .tm-select {
+  margin-bottom: 0;
+}
+.tm-proc__switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+}
 /* A card's longer explanation, one tap away. */
 .tm-help {
   margin-top: var(--sv-space-1);
