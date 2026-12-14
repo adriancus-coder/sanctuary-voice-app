@@ -732,17 +732,65 @@
     white-space: nowrap;
   }
 }
-/* A wide, low screen (a phone on its side): every line of height goes to the text. */
-@media (orientation: landscape) and (max-height: 30rem) {
+/* A phone on its side: height is what the text lacks, so the header and the
+   bar stand in a narrow column beside the text, which gets the whole height. */
+@media (orientation: landscape) and (max-height: 30rem) and (min-width: 36rem) {
   .lv--read {
-    padding-block-start: var(--sv-space-2);
-    gap: var(--sv-space-1);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12.5rem;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--sv-space-2) var(--sv-space-5);
+    max-width: 54rem;
+    padding-block: var(--sv-space-2) calc(var(--sv-space-2) + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(var(--sv-space-4), env(safe-area-inset-left, 0px)) max(var(--sv-space-4), env(safe-area-inset-right, 0px));
   }
-  .lv-flow {
+  /* The header spans into the flexible row, so it does not set the height of
+     the first row: that row is only as tall as the "reconnecting" line. */
+  .lv-readhead {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-wrap: wrap;
+    align-self: start;
+  }
+  .lv-readhead .sv-mark {
+    display: none;
+  }
+  .lv-readhead__text {
+    flex-basis: 100%;
+  }
+  .lv--read > .lv-audiobreak {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+  }
+  .lv--read > .lv-flowwrap,
+  .lv--read > .lv-readarea {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+  .lv--read > .lv-audiobreak ~ .lv-flowwrap,
+  .lv--read > .lv-audiobreak ~ .lv-readarea {
+    grid-row: 2 / -1;
+  }
+  .lv-flow,
+  .lv-song--reading {
     padding-block: var(--sv-space-4) var(--sv-space-3);
   }
+  /* The bar becomes the foot of the side column: the button row, then "Opțiuni" under it, with its word. */
   .lv-readbar {
-    padding-block: var(--sv-space-1) calc(var(--sv-space-1) + env(safe-area-inset-bottom, 0px));
+    grid-column: 2;
+    grid-row: 3;
+    container-type: normal;
+    margin-inline: 0;
+    padding: 0;
+    background: none;
+    border-top: 0;
+  }
+  .lv-readbar__row {
+    flex-wrap: wrap;
+  }
+  .lv-optionsbtn {
+    flex: 1 1 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
