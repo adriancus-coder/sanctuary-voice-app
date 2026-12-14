@@ -48,10 +48,11 @@ read, and the team still sees the phone.
 | `src/server/bridge/`, `routes/bridge.ts` | The worship-app bridge (see `BRIDGE.md`) |
 | `src/server/ai/` | Text translation and voice clips for signals, messages and songs |
 | `src/server/cli/` | Commands run by hand: add a church, back up the database |
-| `src/i18n/` | Listener strings (ro, nb, en, ru) and team strings (ro, en, nb), with parity tests |
+| `src/i18n/` | Listener strings (ro, nb, en, ru), team strings (ro, en, nb) and the front page's (ro, nb, en, ru), with parity tests |
 | `src/engine-test/` | The engine interface, the Gemini adapter, a mock engine, and the benchmark tool |
 | `client/src/listener/` | Listener screens (dark) |
 | `client/src/lineout/` | The line-out page for the mixer |
+| `client/front.html`, `client/src/front/`, `src/lib/front-page.ts`, `routes/front.ts` | The front page at `/`: a template filled per language by the server, with its own script and styles |
 | `client/src/team/` | Team screens (light): sign-in, operator, settings, team |
 | `client/src/ui/`, `client/src/styles/` | Design tokens and shared components |
 | `android/`, `capacitor.config.ts`, `src/android/` | The Android app (a shell around the site) |

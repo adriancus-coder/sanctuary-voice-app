@@ -20,6 +20,7 @@ providers named below.
 | What | Where it is | How long |
 | --- | --- | --- |
 | A short device code (random, made on the phone), the chosen language, text on/off, song voice on/off, text size, the last church opened | The phone's own storage (`localStorage`) | Until the person clears the site's data |
+| The language chosen on the front page, if the visitor changed it | The browser's own storage (`localStorage`) | Until the person clears the site's data |
 | The device code, the language last used, first and last time seen, number of services, and a name **if the team typed one** for that phone | The app's database (`device_history`) | Deleted 30 days after the phone was last seen |
 | Per connection: device code, language, the kind of phone and browser, start and end time, last state (listening, reading, left), whether a problem was reported, whether the connection was weak, and the measured delivery delay (average, maximum, number of samples) | The app's database (`listener_diagnostic`) | Deleted after 30 days (a daily job) |
 | A blocked phone's device code | The app's database (`blocked_device`) | Until the team unblocks it |
