@@ -48,33 +48,14 @@
   margin: 0;
 }
 
-.lv-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sv-space-3);
-}
-
-.lv-live {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sv-space-2);
-  color: var(--sv-accent);
-  font-weight: var(--sv-weight-semibold);
-  font-size: var(--sv-text-sm);
-}
+/* A still dot: the only things that move on these screens are the glow and
+   the voice bars, and only while translated audio plays. */
 .lv-live__dot {
   width: 10px;
   height: 10px;
   border-radius: var(--sv-radius-round);
   background: var(--sv-accent);
-  box-shadow: 0 0 0 0 rgba(245, 184, 61, 0.6);
-  animation: lv-pulse 2s var(--sv-ease) infinite;
-}
-@keyframes lv-pulse {
-  70% {
-    box-shadow: 0 0 0 10px rgba(245, 184, 61, 0);
-  }
+  box-shadow: 0 0 0 3px rgba(245, 184, 61, 0.22);
 }
 
 /* Church header (choose language, listen): a mark, the name, the live state. */
@@ -101,8 +82,8 @@
   gap: var(--sv-space-2);
   padding: 2px var(--sv-space-3);
   border-radius: var(--sv-radius-pill);
-  border: 1px solid var(--sv-border-strong);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
   color: var(--sv-accent);
   font-size: var(--sv-text-xs);
   font-weight: var(--sv-weight-semibold);
@@ -135,12 +116,20 @@
 .lv-multiprompt__part {
   display: inline-block;
 }
-/* Two columns of language cards, also on a 320 px phone. */
+/* Two columns of language tiles; one column on a very narrow phone. */
 .lv-langs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sv-space-3);
   margin-block: var(--sv-space-1);
+}
+@media (max-width: 21.24rem) {
+  .lv-langs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv-langs .lv-lang {
+    min-height: 0;
+  }
 }
 .lv-lang {
   display: flex;
@@ -150,8 +139,9 @@
   min-height: 7.5rem;
   padding: var(--sv-space-4);
   border-radius: var(--sv-radius-lg);
-  border: 1px solid var(--sv-border-strong);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   color: var(--sv-text);
   text-align: start;
   cursor: pointer;
@@ -165,30 +155,25 @@
 .lv-lang:active {
   transform: scale(0.98);
 }
-/* The remembered language: outlined in amber, a warm tint, headphones as its mark. */
+/* The phone's language or the remembered one: an amber outline, a soft glow
+   and a warm tint, with headphones in its corner. */
 .lv-lang.is-highlighted {
-  border: 2px solid var(--sv-accent);
-  padding: calc(var(--sv-space-4) - 1px);
-  box-shadow: 0 8px 28px -10px color-mix(in srgb, var(--sv-accent) 55%, transparent);
+  border-color: transparent;
+  background: var(--sv-accent-tint);
+  box-shadow: var(--sv-glow);
 }
-.lv-lang__mark {
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  height: 28px;
+.lv-lang__top {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-2);
+  min-height: 24px;
   margin-bottom: var(--sv-space-3);
-  padding-inline: var(--sv-space-1);
-  border-radius: 6px;
-  background: var(--sv-surface-2);
-  color: var(--sv-text-muted);
-  font-size: var(--sv-text-xs);
-  font-weight: var(--sv-weight-bold);
-  letter-spacing: 0.04em;
 }
-.lv-lang.is-highlighted .lv-lang__mark {
-  background: transparent;
+.lv-lang__chosen {
+  display: inline-grid;
   color: var(--sv-accent);
-  padding: 0;
 }
 .lv-lang__name {
   font-size: var(--sv-text-lg);
@@ -201,19 +186,28 @@
   color: var(--sv-text-muted);
   line-height: var(--sv-leading-snug);
 }
-/* The headphones advice: a quiet card with its icon. */
+/* The headphones advice: a quiet card with its icon tile. */
 .lv-hint {
   display: flex;
   align-items: center;
   gap: var(--sv-space-3);
   padding: var(--sv-space-3) var(--sv-space-4);
   border-radius: var(--sv-radius);
-  border: 1px solid var(--sv-border);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   color: var(--sv-text-muted);
 }
-.lv-hint svg {
+/* An icon in its tile: beside the hint and at the start of each option row. */
+.lv-tileicon {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--sv-radius-sm);
+  background: var(--sv-accent-tint);
+  color: var(--sv-accent);
 }
 
 .lv-note {
@@ -272,8 +266,9 @@
   margin: 0;
   padding: var(--sv-space-1) var(--sv-space-3);
   border-radius: var(--sv-radius-pill);
-  border: 1px solid var(--sv-border-strong);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   color: var(--sv-accent);
   font-size: var(--sv-text-sm);
   font-weight: var(--sv-weight-semibold);
@@ -285,7 +280,7 @@
 }
 .lv-state.is-reconnecting .lv-live__dot {
   background: var(--sv-warning);
-  animation: none;
+  box-shadow: none;
 }
 .lv-speaking {
   display: flex;
@@ -312,11 +307,26 @@
   width: 112px;
   height: 112px;
 }
+/* The glow ring: still while paused, breathing slowly while the translation plays. */
 .lv-stage .sv-round {
   box-shadow:
-    0 0 0 10px color-mix(in srgb, var(--sv-accent) 14%, transparent),
-    0 0 0 22px color-mix(in srgb, var(--sv-accent) 6%, transparent),
+    var(--sv-glow-ring),
     var(--sv-shadow);
+}
+.lv-stage.is-playing .sv-round {
+  animation: lv-glow 2.4s var(--sv-ease) infinite alternate;
+}
+@keyframes lv-glow {
+  to {
+    box-shadow:
+      var(--sv-glow-ring-wide),
+      var(--sv-shadow);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-stage.is-playing .sv-round {
+    animation: none;
+  }
 }
 @media (max-width: 22.5rem) {
   .lv-stage .sv-bars {
@@ -333,13 +343,20 @@
 }
 .lv-speakerpill {
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
   margin: 0;
   padding: var(--sv-space-1) var(--sv-space-3);
   border-radius: var(--sv-radius-pill);
-  border: 1px solid var(--sv-border);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
   color: var(--sv-text-muted);
   font-size: var(--sv-text-sm);
+  text-align: start;
+}
+.lv-speakerpill svg {
+  flex: none;
 }
 /* The newest translated text, at a glance; tapping opens the reading screen. */
 .lv-livetext {
@@ -349,15 +366,16 @@
   width: 100%;
   padding: var(--sv-space-4);
   border-radius: var(--sv-radius-lg);
-  border: 1px solid var(--sv-border);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   color: var(--sv-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
 .lv-livetext:hover {
-  border-color: var(--sv-border-strong);
+  border-color: var(--sv-text-muted);
 }
 .lv-livetext__title {
   display: inline-flex;
@@ -397,7 +415,7 @@
   min-height: 36px;
   padding-inline: var(--sv-space-3);
   border-radius: var(--sv-radius-pill);
-  border: 1px solid var(--sv-border);
+  border: 1px solid var(--sv-hairline);
   color: var(--sv-text-muted);
 }
 .lv-heading {
@@ -433,8 +451,9 @@
   margin-block: var(--sv-space-3);
   padding: var(--sv-space-4) var(--sv-space-5);
   border-radius: var(--sv-radius-lg);
-  border: 1px solid var(--sv-border-strong);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   text-align: center;
 }
 .lv-headphones svg {
@@ -458,14 +477,44 @@
   padding-bottom: 0;
   gap: var(--sv-space-3);
 }
+/* The live text card: the reading tools on top, the text flowing under them. */
+.lv-readcard {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--sv-space-3);
+  border-radius: var(--sv-radius-lg);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+  overflow: hidden;
+}
+.lv-readcard .lv-flow,
+.lv-readcard .lv-readarea {
+  padding-inline: var(--sv-space-4);
+}
 .lv-readtools {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sv-space-3);
+  padding: var(--sv-space-2) var(--sv-space-3) var(--sv-space-2) var(--sv-space-2);
+  border-bottom: 1px solid var(--sv-hairline);
 }
-.lv-readtools .sv-btn {
-  padding-inline-start: 0;
+/* Read screen header: the mark and name on one line, the live pill at its end. */
+.lv-brand--read {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.lv-brand--read .lv-brand__text {
+  flex: 1 1 auto;
+}
+.lv-brand--read .lv-church {
+  font-size: var(--sv-text-md);
+}
+.lv-brand--read .lv-livepill {
+  flex: none;
 }
 .lv-readtools__size {
   display: flex;
@@ -474,11 +523,11 @@
 .lv-sizebtn {
   display: inline-grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--sv-radius-sm);
-  border: 1px solid var(--sv-border-strong);
-  background: transparent;
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-2);
   color: var(--sv-text);
   font-family: var(--sv-font-read);
   font-size: 1rem;
@@ -489,7 +538,7 @@
   font-size: 1.5rem;
 }
 .lv-sizebtn:hover:not(:disabled) {
-  background: var(--sv-surface);
+  border-color: var(--sv-text-muted);
 }
 .lv-sizebtn:disabled {
   opacity: 0.4;
@@ -560,8 +609,8 @@
   gap: var(--sv-space-3);
   margin-inline: calc(var(--sv-space-4) * -1);
   padding: var(--sv-space-3) var(--sv-space-4) calc(var(--sv-space-3) + env(safe-area-inset-bottom, 0px));
-  background: var(--sv-surface);
-  border-top: 1px solid var(--sv-border);
+  background: var(--sv-surface-raised);
+  border-top: 1px solid var(--sv-hairline);
 }
 .lv-playerbar__text {
   flex: 1 1 auto;
@@ -611,19 +660,37 @@
   }
 }
 
+/* The options card: one row per choice, each with its icon tile. */
 .lv-switches {
   display: flex;
   flex-direction: column;
-  gap: var(--sv-space-2);
-  background: var(--sv-surface);
   border-radius: var(--sv-radius);
-  padding: var(--sv-space-3) var(--sv-space-4);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+  padding: var(--sv-space-1) var(--sv-space-4);
+}
+.lv-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  padding-block: var(--sv-space-2);
+}
+.lv-option + .lv-option {
+  border-top: 1px solid var(--sv-hairline);
+}
+.lv-option__control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lv-option__control > .sv-switch {
+  width: 100%;
 }
 .lv-voice {
   display: flex;
   flex-direction: column;
   gap: var(--sv-space-2);
-  padding-block: var(--sv-space-2) var(--sv-space-1);
+  padding-block: var(--sv-space-1);
 }
 .lv-voice__options {
   display: flex;
@@ -656,19 +723,33 @@
   gap: var(--sv-space-3);
   padding-top: var(--sv-space-3);
 }
-/* Listen screen: the quiet note above, the phone's code and "I have a problem" on one line. */
-.lv--listen .lv-foot {
-  margin-top: 0;
-  flex-direction: column;
-  align-items: stretch;
-  padding-top: var(--sv-space-2);
+/* Listen screen: the quiet note, then the bottom bar with the phone's code and
+   "I have a problem". The bar stays at the bottom of the screen while the page
+   scrolls, so help is always one tap away. */
+.lv--listen {
+  padding-bottom: 0;
 }
-.lv-foot__row {
+.lv-screennote {
+  text-align: center;
+}
+.lv-bottombar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  margin-inline: calc(var(--sv-space-4) * -1);
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--sv-space-3);
+  gap: var(--sv-space-2) var(--sv-space-3);
+  padding: var(--sv-space-3) var(--sv-space-4) calc(var(--sv-space-3) + env(safe-area-inset-bottom, 0px));
+  background: var(--sv-bg);
+  border-top: 1px solid var(--sv-hairline);
+}
+/* The button takes the room the code leaves; in a long language it gets a row of its own. */
+.lv-bottombar > .sv-btn {
+  flex: 1 1 auto;
 }
 .lv-audiobreak {
   background: color-mix(in srgb, var(--sv-warning) 14%, transparent);
@@ -741,7 +822,9 @@
   margin-top: var(--sv-space-4);
   padding: var(--sv-space-2) var(--sv-space-4);
   border-radius: var(--sv-radius);
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   text-align: start;
 }
 
@@ -807,9 +890,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lv-live__dot {
-    animation: none;
-  }
   .lv-signal {
     animation: none;
   }
