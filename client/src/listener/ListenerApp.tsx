@@ -31,7 +31,8 @@ const CHOOSE_REFRESH_MS = 30_000;
 
 function slugFromPath(): string {
   const seg = location.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
-  return decodeURIComponent(seg);
+  // `/listen` is the listener app without a church (`/` itself is the front page).
+  return seg === 'listen' ? '' : decodeURIComponent(seg);
 }
 
 /** "app 1.2.0" inside the installed app, "web 1.2.0" in a browser. */
