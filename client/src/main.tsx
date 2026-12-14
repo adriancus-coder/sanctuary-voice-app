@@ -8,6 +8,12 @@
  *   - /<church>/line-out… → the line-out page for the mixer (dark);
  *   - everything else     → the listener app (the permanent /<church-slug>
  *                           address), which reads the slug from the path.
+ *
+ * The front page at `/` is not one of them: the server answers `/` with its
+ * own page (client/front.html), which loads none of this. This file still
+ * handles `/` for the cases where the shell is what arrives there: the
+ * development server, and a phone with no network (the service worker's kept
+ * copy). `/listen` is the listener app with no church.
  */
 import '@fontsource-variable/golos-text';
 import '@fontsource-variable/literata';
@@ -56,9 +62,10 @@ if (root) {
   } else {
     // The listener world is dark; the screen stays on in the room.
     document.documentElement.dataset['theme'] = 'dark';
-    if (first !== '') setChurchManifest(first);
+    const noChurch = first === '' || first === 'listen';
+    if (!noChurch) setChurchManifest(first);
     // Opened without an address (the installed app's icon): go to the church this phone used last.
-    const last = first === '' ? lastChurch() : null;
+    const last = noChurch ? lastChurch() : null;
     if (last !== null) location.replace(`/${encodeURIComponent(last)}`);
     else
       void import('./listener/ListenerApp.tsx').then(({ ListenerApp }) => {

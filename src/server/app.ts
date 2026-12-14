@@ -4,7 +4,7 @@
  * it returns an app a test can drive with `app.inject(...)` and never listens on
  * a socket. The process entrypoint (index.ts) is the only place that binds a port.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -23,6 +23,7 @@ import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
 import { registerBridgeRoutes } from './routes/bridge.ts';
 import { registerLineOutRoutes } from './routes/lineout.ts';
+import { registerFrontRoutes } from './routes/front.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
@@ -51,7 +52,14 @@ function registerSecurityHeaders(app: FastifyInstance, options: { hsts: boolean 
   });
 }
 
-export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
+export interface BuildOptions {
+  /** The front page's template; by default the built one, in production. A test passes its own. */
+  frontTemplate?: string;
+  /** The app's shell for the installed app at `/`; by default the built one. A test passes its own. */
+  shell?: string;
+}
+
+export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
       ctx.config.logLevel === 'silent'
@@ -85,6 +93,13 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       done(request.url.split('?', 1)[0]?.endsWith('.map') === true ? notFound() : undefined);
     });
     await app.register(fastifyStatic, { root: CLIENT_DIST, prefix: '/' });
+  }
+  // `/` is the front page; every other address of a page is the app's shell (the not-found handler below).
+  const frontFile = join(CLIENT_DIST, 'front.html');
+  const frontTemplate = options.frontTemplate ?? (serveClient && existsSync(frontFile) ? readFileSync(frontFile, 'utf8') : undefined);
+  if (frontTemplate !== undefined) {
+    const shell = options.shell ?? (serveClient ? readFileSync(join(CLIENT_DIST, 'index.html'), 'utf8') : undefined);
+    registerFrontRoutes(app, ctx, { template: frontTemplate, ...(shell !== undefined ? { shell } : {}) });
   }
 
   registerErrorHandler(app, serveClient ? { spaIndexFile: 'index.html' } : {});

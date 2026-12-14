@@ -1,0 +1,493 @@
+/**
+ * The front page's strings (the page at `/`) in Romanian, Norwegian, English
+ * and Russian. Every language carries every key: the type enforces it and
+ * front-catalog.test.ts checks values and placeholders.
+ *
+ * What the page may say is set by what the app does. The translation runs a
+ * second or two behind the speaker, and the page says so; it promises nothing
+ * faster. `{host}` is the site's own address and `{email}` the contact address.
+ */
+export const FRONT_LOCALES = ['ro', 'nb', 'en', 'ru'] as const;
+export type FrontLocale = (typeof FRONT_LOCALES)[number];
+/** Shown when the browser asks for none of the four. */
+export const FRONT_FALLBACK_LOCALE: FrontLocale = 'en';
+
+/** Each language under its own name, for the switch. */
+export const FRONT_LOCALE_NAMES: Record<FrontLocale, string> = { ro: 'Română', nb: 'Norsk', en: 'English', ru: 'Русский' };
+
+const en = {
+  'meta.title': 'Sanctuary Voice — the service in your language, in your headphones',
+  'meta.description':
+    "Live translation of the church service as sound, on each person's own phone and headphones. One QR code, no account. The text is on screen if you want it.",
+
+  'nav.label': 'Sections',
+  'nav.how': 'How it works',
+  'nav.features': 'What it does',
+  'nav.languages': 'Languages',
+  'nav.songs': 'Songs',
+  'nav.churches': 'For churches',
+  'nav.team': 'Team',
+  'nav.join': 'Join a service',
+  'nav.language': 'Language of this page',
+
+  'hero.eyebrow': 'Live translation for church services',
+  'hero.title': 'The whole room hears the same sermon.',
+  'hero.lead':
+    'Sanctuary Voice translates the service while it happens. Each person hears it in their own language, in their own headphones, on their own phone. No account, and those who want to can read the text on screen.',
+  'hero.ctaChurch': 'Bring it to your church',
+  'hero.ctaJoin': "I'm at a service — join",
+  'hero.note': 'The translation comes a second or two after the speaker, as with an interpreter, only without a second voice in the room.',
+  'phone.label': "Example: what a listener's phone shows",
+  'phone.live': 'Live',
+  'phone.foot': "A listener's phone · one QR code · no account",
+
+  'fact.1.strong': 'A second or two',
+  'fact.1.text': 'behind the speaker, all the way through the service.',
+  'fact.2.strong': 'Four languages',
+  'fact.2.text': 'to listen in: Norwegian, English, Romanian and Russian.',
+  'fact.3.strong': 'One QR code',
+  'fact.3.text': 'for the church, the same every week. No account.',
+
+  'how.eyebrow': 'Order of service',
+  'how.title': 'Built for Sunday morning pressure.',
+  'how.sub': 'No rehearsal needed. If your team can open a web page, they can run the translation.',
+  'how.1.title': 'Sign in and check the sound',
+  'how.1.text':
+    'The team signs in with a passkey, checks the microphone and starts the translation. Phones that are already waiting follow by themselves.',
+  'how.2.title': 'Show the same QR code',
+  'how.2.text': 'The same code every week: print it once, put it by the door or on the screen. People scan it and choose their language.',
+  'how.3.title': 'Just speak',
+  'how.3.text':
+    'Speak as you always do, in Romanian or Norwegian. Each person listens in their headphones, and the operator sees every listener and can help from the sound desk.',
+
+  'feat.eyebrow': 'Everything in one place',
+  'feat.title': 'The whole service, not just the sermon.',
+  'feat.1.title': 'Sound in your own headphones',
+  'feat.1.text': 'The translation is heard, not only read. Each person listens on their own phone, at their own volume, without disturbing the row.',
+  'feat.2.title': 'Text, if you want it',
+  'feat.2.text': 'Turn the text on and read while you listen. Make it as large as you need; the size is kept for next time.',
+  'feat.3.title': 'Church glossary',
+  'feat.3.text': "Your church's names, places and terms are translated the same way every time. You enter them once.",
+  'feat.4.title': 'Line-out for shared headsets',
+  'feat.4.text':
+    "A page that plays one language into your mixer or a radio transmitter, for people who use the church's headsets instead of a phone.",
+  'feat.5.title': 'The operator sees every listener',
+  'feat.5.text':
+    "Who is listening, in which language, and how the sound reaches them. A listener's problem is fixed from the sound desk, without a walk through the room.",
+  'feat.6.title': 'In the browser, or as an app',
+  'feat.6.text': "It works in the phone's browser, with nothing to install. For those who come every week there is also an app.",
+
+  'lang.eyebrow': 'Tuned to the listener',
+  'lang.title': 'Four languages, one tap apart.',
+  'lang.sub': 'The service is spoken in Romanian or Norwegian. Each person chooses the language they want to hear, and can change it at any time.',
+  'lang.choose': 'Listening language',
+  'lang.speaker.ro': 'Speaker · Romanian',
+  'lang.speaker.nb': 'Speaker · Norwegian',
+  'lang.hear.nb': 'You hear · Norwegian',
+  'lang.hear.en': 'You hear · English',
+  'lang.hear.ro': 'You hear · Romanian',
+  'lang.hear.ru': 'You hear · Russian',
+  'lang.desc': "The same sentence, a second or two after the speaker, in a woman's or a man's voice: the listener chooses.",
+
+  'songs.eyebrow': 'Worship, included',
+  'songs.title': 'The songs are translated too.',
+  'songs.sheet.from': 'From the worship app',
+  'songs.sheet.phone': 'On the phone',
+  'songs.1.title': "Straight from the church's worship app",
+  'songs.1.text': 'The lyrics your church already shows on the big screen reach Sanctuary Voice by themselves. Nobody types them twice.',
+  'songs.2.title': "In each person's language",
+  'songs.2.text': 'The verse on the screen appears on the phone translated, at the same reading size as the text of the sermon.',
+  'songs.3.title': 'Read once, then you sing',
+  'songs.3.text': 'If you want, a voice reads the verse once, as it begins. It can be turned off.',
+
+  'join.eyebrow': 'At a service right now?',
+  'join.title': 'Join in two taps.',
+  'join.text': "Scan the QR code at the door, or type your church's address here.",
+  'join.input': 'Church address',
+  'join.placeholder': 'church address',
+  'join.button': 'Join',
+  'join.checking': 'Checking…',
+  'join.hint': 'The address is the word after the slash: {host}/your-church',
+  'join.note': 'No account, nothing to install. Choose your language, put your headphones on and listen.',
+  'join.error.notFound': 'There is no church at this address. Check it, or scan the QR code.',
+  'join.error.connection': 'No connection. Try again.',
+  'join.error.busy': 'Too many tries. Wait a minute and try again.',
+
+  'church.eyebrow': 'For churches',
+  'church.title': 'One service. Every language in the room.',
+  'church.sub':
+    'Sanctuary Voice runs in the browser, on what you already have: a laptop or a phone at the sound desk, and the phones and headphones people carry anyway.',
+  'church.check.1': 'Listeners prepare nothing: scan the code, choose a language, listen.',
+  'church.check.2': 'One permanent QR code per church. Print it once.',
+  'church.check.3': 'The team signs in with a passkey. Listeners stay anonymous.',
+  'church.check.4': 'Honest about the delay: the translation is a second or two behind the speaker.',
+  'church.card.title': 'Bring Sanctuary Voice to your church',
+  'church.card.text': 'Your church gets its own address, its own QR code and accounts for its team.',
+  'church.card.contact': 'Write to us and we set it up together:',
+  'church.card.write': 'Write to us',
+  'church.card.already': 'Already on a team?',
+  'church.card.signIn': 'Sign in',
+  'church.card.teamSignIn': 'Team sign-in',
+
+  'footer.tagline': 'live translation for church services.',
+  'footer.join': 'Join a service',
+  'footer.team': 'Team',
+} as const;
+
+export type FrontKey = keyof typeof en;
+export type FrontStrings = Record<FrontKey, string>;
+
+const ro: FrontStrings = {
+  'meta.title': 'Sanctuary Voice — slujba în limba ta, în căștile tale',
+  'meta.description':
+    'Traducere live a slujbei, ca sunet, pe telefonul și în căștile fiecăruia. Un singur cod QR, fără cont. Textul apare pe ecran doar dacă îl vrei.',
+
+  'nav.label': 'Secțiuni',
+  'nav.how': 'Cum funcționează',
+  'nav.features': 'Ce face',
+  'nav.languages': 'Limbi',
+  'nav.songs': 'Cântări',
+  'nav.churches': 'Pentru biserici',
+  'nav.team': 'Echipă',
+  'nav.join': 'Intră la slujbă',
+  'nav.language': 'Limba acestei pagini',
+
+  'hero.eyebrow': 'Traducere live pentru slujbele bisericii',
+  'hero.title': 'Toată sala aude aceeași predică.',
+  'hero.lead':
+    'Sanctuary Voice traduce slujba chiar în timp ce are loc. Fiecare o ascultă în limba lui, în căștile lui, pe telefonul lui. Nu e nevoie de cont, iar cine vrea poate citi și textul pe ecran.',
+  'hero.ctaChurch': 'Adu-l în biserica ta',
+  'hero.ctaJoin': 'Sunt la slujbă — intru',
+  'hero.note': 'Traducerea vine la o secundă-două după vorbitor, ca la un interpret, doar că fără o a doua voce în sală.',
+  'phone.label': 'Exemplu: ce arată telefonul unui ascultător',
+  'phone.live': 'Live',
+  'phone.foot': 'Telefonul unui ascultător · un cod QR · fără cont',
+
+  'fact.1.strong': 'O secundă-două',
+  'fact.1.text': 'în urma vorbitorului, de la începutul până la sfârșitul slujbei.',
+  'fact.2.strong': 'Patru limbi',
+  'fact.2.text': 'de ascultat: norvegiană, engleză, română și rusă.',
+  'fact.3.strong': 'Un singur cod QR',
+  'fact.3.text': 'pentru biserică, același în fiecare săptămână. Fără cont.',
+
+  'how.eyebrow': 'Mersul slujbei',
+  'how.title': 'Făcut pentru graba de duminică dimineața.',
+  'how.sub': 'Nu e nevoie de repetiții. Dacă echipa ta poate deschide o pagină web, poate porni și traducerea.',
+  'how.1.title': 'Intri și verifici sunetul',
+  'how.1.text':
+    'Echipa intră cu o cheie de acces, verifică microfonul și pornește traducerea. Telefoanele care așteaptă deja trec singure la traducere.',
+  'how.2.title': 'Arăți același cod QR',
+  'how.2.text': 'Același cod în fiecare săptămână: îl tipărești o dată și îl pui la ușă sau pe ecran. Oamenii îl scanează și își aleg limba.',
+  'how.3.title': 'Doar vorbești',
+  'how.3.text':
+    'Vorbești ca de obicei, în română sau în norvegiană. Fiecare ascultă în căști, iar operatorul vede fiecare ascultător și îl poate ajuta de la pupitrul de sunet.',
+
+  'feat.eyebrow': 'Totul într-un singur loc',
+  'feat.title': 'Toată slujba, nu doar predica.',
+  'feat.1.title': 'Sunet în căștile tale',
+  'feat.1.text': 'Traducerea se aude, nu doar se citește. Fiecare ascultă pe telefonul lui, la volumul lui, fără să-i deranjeze pe cei din jur.',
+  'feat.2.title': 'Text, dacă îl vrei',
+  'feat.2.text': 'Pornești textul și citești în timp ce asculți. Îl mărești cât ai nevoie, iar mărimea rămâne aleasă și data viitoare.',
+  'feat.3.title': 'Glosarul bisericii',
+  'feat.3.text': 'Numele, locurile și termenii bisericii tale se traduc la fel de fiecare dată. Îi treci o singură dată.',
+  'feat.4.title': 'Ieșire audio pentru căștile comune',
+  'feat.4.text': 'O pagină care trimite o limbă în mixer sau într-un emițător radio, pentru cei care folosesc căștile bisericii, nu telefonul.',
+  'feat.5.title': 'Operatorul vede fiecare ascultător',
+  'feat.5.text':
+    'Cine ascultă, în ce limbă și cum ajunge sunetul la el. Problema unui ascultător se rezolvă de la pupitrul de sunet, fără drum prin sală.',
+  'feat.6.title': 'În browser sau ca aplicație',
+  'feat.6.text': 'Merge în browserul telefonului, fără nimic de instalat. Pentru cei care vin în fiecare săptămână există și o aplicație.',
+
+  'lang.eyebrow': 'După limba fiecăruia',
+  'lang.title': 'Patru limbi, la o atingere distanță.',
+  'lang.sub': 'Slujba se ține în română sau în norvegiană. Fiecare alege limba în care vrea să asculte și o poate schimba oricând.',
+  'lang.choose': 'Limba de ascultare',
+  'lang.speaker.ro': 'Vorbitorul · română',
+  'lang.speaker.nb': 'Vorbitorul · norvegiană',
+  'lang.hear.nb': 'Tu auzi · norvegiană',
+  'lang.hear.en': 'Tu auzi · engleză',
+  'lang.hear.ro': 'Tu auzi · română',
+  'lang.hear.ru': 'Tu auzi · rusă',
+  'lang.desc': 'Aceeași frază, la o secundă-două după vorbitor, cu voce de femeie sau de bărbat: alege ascultătorul.',
+
+  'songs.eyebrow': 'Cu tot cu închinare',
+  'songs.title': 'Și cântările sunt traduse.',
+  'songs.sheet.from': 'Din aplicația de cântări',
+  'songs.sheet.phone': 'Pe telefon',
+  'songs.1.title': 'Direct din aplicația de cântări a bisericii',
+  'songs.1.text': 'Versurile pe care biserica le arată deja pe ecranul mare ajung singure în Sanctuary Voice. Nimeni nu le scrie a doua oară.',
+  'songs.2.title': 'În limba fiecăruia',
+  'songs.2.text': 'Strofa de pe ecran apare pe telefon tradusă, la aceeași mărime de citit ca textul predicii.',
+  'songs.3.title': 'Citită o dată, apoi cânți',
+  'songs.3.text': 'Dacă vrei, o voce citește strofa o singură dată, la începutul ei. Se poate opri.',
+
+  'join.eyebrow': 'Ești acum la slujbă?',
+  'join.title': 'Intri din două atingeri.',
+  'join.text': 'Scanează codul QR de la ușă sau scrie aici adresa bisericii tale.',
+  'join.input': 'Adresa bisericii',
+  'join.placeholder': 'adresa bisericii',
+  'join.button': 'Intră',
+  'join.checking': 'Se verifică…',
+  'join.hint': 'Adresa este cuvântul de după bară: {host}/biserica-ta',
+  'join.note': 'Fără cont, fără nimic de instalat. Alegi limba, îți pui căștile și asculți.',
+  'join.error.notFound': 'Nu există nicio biserică la această adresă. Verific-o sau scanează codul QR.',
+  'join.error.connection': 'Nu există conexiune. Încearcă din nou.',
+  'join.error.busy': 'Prea multe încercări. Așteaptă un minut și încearcă din nou.',
+
+  'church.eyebrow': 'Pentru biserici',
+  'church.title': 'O singură slujbă. Toate limbile din sală.',
+  'church.sub':
+    'Sanctuary Voice merge în browser, pe ce ai deja: un laptop sau un telefon la pupitrul de sunet și telefoanele și căștile pe care oamenii le au oricum la ei.',
+  'church.check.1': 'Ascultătorii nu au nimic de pregătit: scanează codul, aleg limba, ascultă.',
+  'church.check.2': 'Un cod QR permanent pentru fiecare biserică. Îl tipărești o singură dată.',
+  'church.check.3': 'Echipa intră cu o cheie de acces. Ascultătorii rămân anonimi.',
+  'church.check.4': 'Cinstit despre întârziere: traducerea vine la o secundă-două după vorbitor.',
+  'church.card.title': 'Adu Sanctuary Voice în biserica ta',
+  'church.card.text': 'Biserica ta primește adresa ei, codul ei QR și conturi pentru echipă.',
+  'church.card.contact': 'Scrie-ne și o pregătim împreună:',
+  'church.card.write': 'Scrie-ne',
+  'church.card.already': 'Faci deja parte dintr-o echipă?',
+  'church.card.signIn': 'Intră în cont',
+  'church.card.teamSignIn': 'Intrarea echipei',
+
+  'footer.tagline': 'traducere live pentru slujbele bisericii.',
+  'footer.join': 'Intră la slujbă',
+  'footer.team': 'Echipă',
+};
+
+const nb: FrontStrings = {
+  'meta.title': 'Sanctuary Voice – gudstjenesten på ditt språk, i dine hodetelefoner',
+  'meta.description':
+    'Direkte oversettelse av gudstjenesten som lyd, på hver enkelts telefon og i egne hodetelefoner. Én QR-kode, ingen konto. Teksten vises på skjermen hvis du vil.',
+
+  'nav.label': 'Deler av siden',
+  'nav.how': 'Slik fungerer det',
+  'nav.features': 'Dette gjør den',
+  'nav.languages': 'Språk',
+  'nav.songs': 'Sanger',
+  'nav.churches': 'For menigheter',
+  'nav.team': 'Team',
+  'nav.join': 'Bli med',
+  'nav.language': 'Språk på denne siden',
+
+  'hero.eyebrow': 'Direkte oversettelse for gudstjenester',
+  'hero.title': 'Hele salen hører den samme prekenen.',
+  'hero.lead':
+    'Sanctuary Voice oversetter gudstjenesten mens den pågår. Hver enkelt hører den på sitt eget språk, i sine egne hodetelefoner, på sin egen telefon. Ingen konto, og de som vil, kan lese teksten på skjermen.',
+  'hero.ctaChurch': 'Ta den i bruk i menigheten',
+  'hero.ctaJoin': 'Jeg er på gudstjeneste – bli med',
+  'hero.note': 'Oversettelsen kommer et sekund eller to etter taleren, som hos en tolk, bare uten en ekstra stemme i salen.',
+  'phone.label': 'Eksempel: det telefonen til en lytter viser',
+  'phone.live': 'Direkte',
+  'phone.foot': 'Telefonen til en lytter · én QR-kode · ingen konto',
+
+  'fact.1.strong': 'Et sekund eller to',
+  'fact.1.text': 'etter taleren, gjennom hele gudstjenesten.',
+  'fact.2.strong': 'Fire språk',
+  'fact.2.text': 'å lytte på: norsk, engelsk, rumensk og russisk.',
+  'fact.3.strong': 'Én QR-kode',
+  'fact.3.text': 'for menigheten, den samme hver uke. Ingen konto.',
+
+  'how.eyebrow': 'Gangen i gudstjenesten',
+  'how.title': 'Laget for travle søndagsmorgener.',
+  'how.sub': 'Ingen øving trengs. Kan teamet åpne en nettside, kan de også starte oversettelsen.',
+  'how.1.title': 'Logg inn og sjekk lyden',
+  'how.1.text':
+    'Teamet logger inn med passnøkkel, sjekker mikrofonen og starter oversettelsen. Telefoner som allerede venter, følger med av seg selv.',
+  'how.2.title': 'Vis den samme QR-koden',
+  'how.2.text': 'Samme kode hver uke: skriv den ut én gang, og heng den ved døren eller vis den på skjermen. Folk skanner den og velger språk.',
+  'how.3.title': 'Bare snakk',
+  'how.3.text':
+    'Snakk som du pleier, på rumensk eller norsk. Hver enkelt lytter i hodetelefonene sine, og operatøren ser alle som lytter og kan hjelpe fra lydbordet.',
+
+  'feat.eyebrow': 'Alt på ett sted',
+  'feat.title': 'Hele gudstjenesten, ikke bare prekenen.',
+  'feat.1.title': 'Lyd i dine egne hodetelefoner',
+  'feat.1.text': 'Oversettelsen høres, den leses ikke bare. Hver enkelt lytter på sin egen telefon, med sitt eget volum, uten å forstyrre sidemannen.',
+  'feat.2.title': 'Tekst, hvis du vil',
+  'feat.2.text': 'Slå på teksten og les mens du lytter. Gjør den så stor du trenger; størrelsen huskes til neste gang.',
+  'feat.3.title': 'Menighetens ordliste',
+  'feat.3.text': 'Navn, steder og uttrykk i menigheten oversettes likt hver gang. Du legger dem inn én gang.',
+  'feat.4.title': 'Lydutgang til felles hodesett',
+  'feat.4.text': 'En side som sender ett språk til mikseren eller en radiosender, for dem som bruker menighetens hodesett i stedet for telefonen.',
+  'feat.5.title': 'Operatøren ser alle som lytter',
+  'feat.5.text':
+    'Hvem som lytter, på hvilket språk, og hvordan lyden kommer fram. Et problem hos en lytter løses fra lydbordet, uten en tur ut i salen.',
+  'feat.6.title': 'I nettleseren eller som app',
+  'feat.6.text': 'Den virker i nettleseren på telefonen, uten at noe må installeres. For dem som kommer hver uke, finnes det også en app.',
+
+  'lang.eyebrow': 'Tilpasset lytteren',
+  'lang.title': 'Fire språk, ett trykk unna.',
+  'lang.sub': 'Gudstjenesten holdes på rumensk eller norsk. Hver enkelt velger språket de vil høre, og kan bytte når som helst.',
+  'lang.choose': 'Lyttespråk',
+  'lang.speaker.ro': 'Taleren · rumensk',
+  'lang.speaker.nb': 'Taleren · norsk',
+  'lang.hear.nb': 'Du hører · norsk',
+  'lang.hear.en': 'Du hører · engelsk',
+  'lang.hear.ro': 'Du hører · rumensk',
+  'lang.hear.ru': 'Du hører · russisk',
+  'lang.desc': 'Samme setning, et sekund eller to etter taleren, med kvinne- eller mannsstemme: lytteren velger selv.',
+
+  'songs.eyebrow': 'Lovsangen er med',
+  'songs.title': 'Sangene blir også oversatt.',
+  'songs.sheet.from': 'Fra lovsangsappen',
+  'songs.sheet.phone': 'På telefonen',
+  'songs.1.title': 'Rett fra menighetens lovsangsapp',
+  'songs.1.text': 'Sangtekstene menigheten allerede viser på storskjermen, kommer til Sanctuary Voice av seg selv. Ingen skriver dem inn to ganger.',
+  'songs.2.title': 'På hver enkelts språk',
+  'songs.2.text': 'Verset på skjermen vises oversatt på telefonen, i samme lesestørrelse som teksten fra prekenen.',
+  'songs.3.title': 'Lest én gang, så synger du',
+  'songs.3.text': 'Hvis du vil, leser en stemme verset én gang idet det begynner. Det kan slås av.',
+
+  'join.eyebrow': 'Er du på gudstjeneste nå?',
+  'join.title': 'Bli med på to trykk.',
+  'join.text': 'Skann QR-koden ved døren, eller skriv inn adressen til menigheten din her.',
+  'join.input': 'Menighetens adresse',
+  'join.placeholder': 'menighetens adresse',
+  'join.button': 'Bli med',
+  'join.checking': 'Sjekker…',
+  'join.hint': 'Adressen er ordet etter skråstreken: {host}/din-menighet',
+  'join.note': 'Ingen konto, ingenting å installere. Velg språk, ta på hodetelefonene og lytt.',
+  'join.error.notFound': 'Det finnes ingen menighet på denne adressen. Sjekk adressen, eller skann QR-koden.',
+  'join.error.connection': 'Ingen forbindelse. Prøv igjen.',
+  'join.error.busy': 'For mange forsøk. Vent et minutt og prøv igjen.',
+
+  'church.eyebrow': 'For menigheter',
+  'church.title': 'Én gudstjeneste. Alle språkene i salen.',
+  'church.sub':
+    'Sanctuary Voice kjører i nettleseren, på det dere allerede har: en bærbar PC eller en telefon ved lydbordet, og telefonene og hodetelefonene folk uansett har med seg.',
+  'church.check.1': 'Lytterne trenger ikke forberede noe: skann koden, velg språk, lytt.',
+  'church.check.2': 'Én fast QR-kode per menighet. Skriv den ut én gang.',
+  'church.check.3': 'Teamet logger inn med passnøkkel. Lytterne er anonyme.',
+  'church.check.4': 'Ærlig om forsinkelsen: oversettelsen ligger et sekund eller to etter taleren.',
+  'church.card.title': 'Ta Sanctuary Voice i bruk i menigheten',
+  'church.card.text': 'Menigheten får sin egen adresse, sin egen QR-kode og kontoer til teamet.',
+  'church.card.contact': 'Skriv til oss, så setter vi det opp sammen:',
+  'church.card.write': 'Skriv til oss',
+  'church.card.already': 'Er du allerede med i et team?',
+  'church.card.signIn': 'Logg inn',
+  'church.card.teamSignIn': 'Innlogging for teamet',
+
+  'footer.tagline': 'direkte oversettelse for gudstjenester.',
+  'footer.join': 'Bli med på en gudstjeneste',
+  'footer.team': 'Team',
+};
+
+const ru: FrontStrings = {
+  'meta.title': 'Sanctuary Voice — богослужение на вашем языке, в ваших наушниках',
+  'meta.description':
+    'Живой перевод богослужения звуком, на телефоне и в наушниках каждого. Один QR-код, без регистрации. Текст на экране, если он вам нужен.',
+
+  'nav.label': 'Разделы',
+  'nav.how': 'Как это работает',
+  'nav.features': 'Что умеет',
+  'nav.languages': 'Языки',
+  'nav.songs': 'Песни',
+  'nav.churches': 'Для церквей',
+  'nav.team': 'Команда',
+  'nav.join': 'Войти',
+  'nav.language': 'Язык этой страницы',
+
+  'hero.eyebrow': 'Живой перевод богослужений',
+  'hero.title': 'Весь зал слышит одну проповедь.',
+  'hero.lead':
+    'Sanctuary Voice переводит богослужение, пока оно идёт. Каждый слушает на своём языке, в своих наушниках, на своём телефоне. Регистрация не нужна, а кто хочет, читает текст на экране.',
+  'hero.ctaChurch': 'Подключить свою церковь',
+  'hero.ctaJoin': 'Я на богослужении — войти',
+  'hero.note': 'Перевод идёт на секунду-две позже говорящего, как у переводчика, только без второго голоса в зале.',
+  'phone.label': 'Пример: что показывает телефон слушателя',
+  'phone.live': 'Эфир',
+  'phone.foot': 'Телефон слушателя · один QR-код · без регистрации',
+
+  'fact.1.strong': 'Секунда-две',
+  'fact.1.text': 'после говорящего, на протяжении всего богослужения.',
+  'fact.2.strong': 'Четыре языка',
+  'fact.2.text': 'для слушателей: норвежский, английский, румынский и русский.',
+  'fact.3.strong': 'Один QR-код',
+  'fact.3.text': 'для церкви, один и тот же каждую неделю. Без регистрации.',
+
+  'how.eyebrow': 'Ход богослужения',
+  'how.title': 'Сделано для воскресного утра, когда всё нужно успеть.',
+  'how.sub': 'Репетиции не нужны. Если команда умеет открыть веб-страницу, она запустит и перевод.',
+  'how.1.title': 'Войдите и проверьте звук',
+  'how.1.text': 'Команда входит по ключу доступа, проверяет микрофон и запускает перевод. Телефоны, которые уже ждут, подключаются сами.',
+  'how.2.title': 'Покажите тот же QR-код',
+  'how.2.text':
+    'Код один на все недели: распечатайте его один раз и повесьте у входа или выведите на экран. Люди сканируют его и выбирают язык.',
+  'how.3.title': 'Просто говорите',
+  'how.3.text':
+    'Говорите как обычно, по-румынски или по-норвежски. Каждый слушает в наушниках, а оператор видит всех слушателей и может помочь прямо от звукового пульта.',
+
+  'feat.eyebrow': 'Всё в одном месте',
+  'feat.title': 'Всё богослужение, а не только проповедь.',
+  'feat.1.title': 'Звук в ваших наушниках',
+  'feat.1.text': 'Перевод слышно, а не только видно. Каждый слушает на своём телефоне, на своей громкости, не мешая соседям.',
+  'feat.2.title': 'Текст, если он нужен',
+  'feat.2.text': 'Включите текст и читайте, пока слушаете. Сделайте его таким крупным, как вам удобно: размер запомнится.',
+  'feat.3.title': 'Словарь церкви',
+  'feat.3.text': 'Имена, места и термины вашей церкви переводятся одинаково каждый раз. Достаточно внести их один раз.',
+  'feat.4.title': 'Линейный выход для общих наушников',
+  'feat.4.text': 'Страница, которая подаёт один язык на микшер или радиопередатчик, для тех, кто пользуется наушниками церкви, а не телефоном.',
+  'feat.5.title': 'Оператор видит каждого слушателя',
+  'feat.5.text': 'Кто слушает, на каком языке и как доходит звук. Проблему слушателя можно решить от звукового пульта, не выходя в зал.',
+  'feat.6.title': 'В браузере или как приложение',
+  'feat.6.text': 'Работает в браузере телефона, устанавливать ничего не нужно. Для тех, кто приходит каждую неделю, есть и приложение.',
+
+  'lang.eyebrow': 'Под каждого слушателя',
+  'lang.title': 'Четыре языка, одно касание.',
+  'lang.sub': 'Богослужение идёт на румынском или норвежском. Каждый выбирает язык, на котором хочет слушать, и может сменить его в любой момент.',
+  'lang.choose': 'Язык прослушивания',
+  'lang.speaker.ro': 'Говорящий · румынский',
+  'lang.speaker.nb': 'Говорящий · норвежский',
+  'lang.hear.nb': 'Вы слышите · норвежский',
+  'lang.hear.en': 'Вы слышите · английский',
+  'lang.hear.ro': 'Вы слышите · румынский',
+  'lang.hear.ru': 'Вы слышите · русский',
+  'lang.desc': 'Та же фраза, на секунду-две позже говорящего, женским или мужским голосом: выбирает слушатель.',
+
+  'songs.eyebrow': 'И поклонение тоже',
+  'songs.title': 'Песни тоже переводятся.',
+  'songs.sheet.from': 'Из приложения для песен',
+  'songs.sheet.phone': 'На телефоне',
+  'songs.1.title': 'Прямо из приложения для песен',
+  'songs.1.text': 'Слова песен, которые церковь уже показывает на большом экране, приходят в Sanctuary Voice сами. Никто не набирает их второй раз.',
+  'songs.2.title': 'На языке каждого',
+  'songs.2.text': 'Куплет с экрана появляется на телефоне в переводе, тем же размером, что и текст проповеди.',
+  'songs.3.title': 'Прочитан один раз, и вы поёте',
+  'songs.3.text': 'Если хотите, голос прочитает куплет один раз, в самом его начале. Это можно отключить.',
+
+  'join.eyebrow': 'Вы сейчас на богослужении?',
+  'join.title': 'Войти в два касания.',
+  'join.text': 'Отсканируйте QR-код у входа или введите здесь адрес вашей церкви.',
+  'join.input': 'Адрес церкви',
+  'join.placeholder': 'адрес церкви',
+  'join.button': 'Войти',
+  'join.checking': 'Проверяем…',
+  'join.hint': 'Адрес — это слово после косой черты: {host}/vasha-tserkov',
+  'join.note': 'Без регистрации и установки. Выберите язык, наденьте наушники и слушайте.',
+  'join.error.notFound': 'По этому адресу нет церкви. Проверьте адрес или отсканируйте QR-код.',
+  'join.error.connection': 'Нет соединения. Попробуйте ещё раз.',
+  'join.error.busy': 'Слишком много попыток. Подождите минуту и попробуйте снова.',
+
+  'church.eyebrow': 'Для церквей',
+  'church.title': 'Одно богослужение. Все языки в зале.',
+  'church.sub':
+    'Sanctuary Voice работает в браузере, на том, что у вас уже есть: ноутбук или телефон у звукового пульта и телефоны с наушниками, которые люди и так носят с собой.',
+  'church.check.1': 'Слушателям ничего не нужно готовить: отсканировали код, выбрали язык, слушают.',
+  'church.check.2': 'Один постоянный QR-код на церковь. Печатается один раз.',
+  'church.check.3': 'Команда входит по ключу доступа. Слушатели остаются анонимными.',
+  'church.check.4': 'Честно о задержке: перевод идёт на секунду-две позже говорящего.',
+  'church.card.title': 'Подключите Sanctuary Voice в своей церкви',
+  'church.card.text': 'Церковь получает свой адрес, свой QR-код и учётные записи для команды.',
+  'church.card.contact': 'Напишите нам, и мы настроим всё вместе:',
+  'church.card.write': 'Написать нам',
+  'church.card.already': 'Уже в команде?',
+  'church.card.signIn': 'Войти',
+  'church.card.teamSignIn': 'Вход для команды',
+
+  'footer.tagline': 'живой перевод богослужений.',
+  'footer.join': 'Войти на богослужение',
+  'footer.team': 'Команда',
+};
+
+export const FRONT_CATALOG: Record<FrontLocale, FrontStrings> = { ro, nb, en, ru };

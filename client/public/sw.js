@@ -5,7 +5,7 @@
  * It never keeps or answers anything live: the API, the realtime channel and
  * audio always go to the network.
  */
-const CACHE = 'sv-shell-v1';
+const CACHE = 'sv-shell-v2';
 const SHELL = '/index.html';
 
 self.addEventListener('install', (event) => {
@@ -32,6 +32,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname === '/health' || url.pathname.startsWith('/.well-known/')) return;
+
+  // The front page at `/` is not the app's shell: it is never kept in the shell's
+  // place. Without a network the kept shell answers there too, and takes an
+  // installed app to its church.
+  if (request.mode === 'navigate' && url.pathname === '/') {
+    event.respondWith(fetch(request).catch(() => caches.match(SHELL).then((kept) => kept ?? Response.error())));
+    return;
+  }
 
   // A page: the network's copy when there is one (so a new version shows at once), else the kept shell.
   if (request.mode === 'navigate') {
