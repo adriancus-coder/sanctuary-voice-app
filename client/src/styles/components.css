@@ -343,6 +343,20 @@
 .sv-meter--ok .sv-meter__fill {
   background: var(--sv-ok);
 }
+/* Segmented (the microphone): the track is cut into equal segments with a
+   small gap, and the fill lights whole segments. */
+.sv-meter--segmented {
+  --sv-meter-step: calc(100% / var(--sv-meter-segments, 20));
+  height: 16px;
+  border-radius: 3px;
+  background: var(--sv-border);
+  -webkit-mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(var(--sv-meter-step) - 3px), transparent calc(var(--sv-meter-step) - 3px), transparent var(--sv-meter-step));
+  mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(var(--sv-meter-step) - 3px), transparent calc(var(--sv-meter-step) - 3px), transparent var(--sv-meter-step));
+}
+.sv-meter--segmented .sv-meter__fill {
+  border-radius: 0;
+  transition: none;
+}
 
 /* ---- Voice bars --------------------------------------------------------- */
 .sv-bars {

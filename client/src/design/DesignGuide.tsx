@@ -163,7 +163,7 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
         <div class="dg-stack dg-stack--wide">
           <div class="dg-meterrow">
             <Icon name="mic" size={20} />
-            <LevelMeter level={0.62} label="Microfon" />
+            <LevelMeter level={0.62} label="Microfon" segments={24} />
           </div>
           <div class="dg-meterrow">
             <Icon name="signal" size={20} />

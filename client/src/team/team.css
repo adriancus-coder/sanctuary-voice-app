@@ -503,7 +503,7 @@ a.tm-statusbar__alert:hover {
 .tm-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--sv-space-1);
+  gap: var(--sv-space-2);
   min-height: var(--sv-touch);
   padding: 0 var(--sv-space-4);
   border-radius: var(--sv-radius-pill);
@@ -695,10 +695,16 @@ a.tm-statusbar__alert:hover {
   flex-direction: column;
   gap: var(--sv-space-3);
 }
+/* Two columns on a phone, as many as fit on a tablet, one row on a desktop. */
 .tm-signals__row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--sv-space-3);
+}
+@media (min-width: 68rem) {
+  .tm-signals__row {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
 }
 /* One tap, one sentence on every phone: warm tiles with a picture, so the
    operator finds "Ne ridicăm" without reading. */
@@ -712,7 +718,8 @@ a.tm-statusbar__alert:hover {
   padding: var(--sv-space-3) var(--sv-space-4) var(--sv-space-4);
   border: 1px solid color-mix(in srgb, var(--sv-accent) 45%, var(--sv-border));
   border-radius: var(--sv-radius);
-  background: color-mix(in srgb, var(--sv-accent) 14%, var(--sv-surface));
+  background: var(--sv-accent-tint);
+  box-shadow: var(--sv-raise);
   color: var(--sv-text);
   font: inherit;
   font-size: var(--sv-text-md);
@@ -746,6 +753,7 @@ a.tm-statusbar__alert:hover {
 .tm-signal--other {
   border: 2px dashed var(--sv-border-strong);
   background: transparent;
+  box-shadow: none;
 }
 .tm-signal--other .tm-signal__icon {
   background: var(--sv-surface-2);
@@ -803,7 +811,7 @@ a.tm-statusbar__alert:hover {
 }
 @media (min-width: 68rem) {
   .tm-live__grid {
-    grid-template-columns: 21rem minmax(0, 1fr);
+    grid-template-columns: 23rem minmax(0, 1fr);
   }
 }
 
@@ -813,23 +821,23 @@ a.tm-statusbar__alert:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
   gap: var(--sv-space-2);
 }
 .tm-langrow {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--sv-space-1);
+  gap: var(--sv-space-2);
   min-width: 0;
   padding: var(--sv-space-3);
-  border: 1px solid var(--sv-border);
+  border: 1px solid var(--sv-hairline);
   border-radius: var(--sv-radius-sm);
-  background: var(--sv-surface-2);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
 }
 .tm-langrow.has-listeners {
-  background: color-mix(in srgb, var(--sv-ok) 8%, var(--sv-surface));
-  border-color: color-mix(in srgb, var(--sv-ok) 35%, var(--sv-border));
+  border-color: color-mix(in srgb, var(--sv-ok) 40%, var(--sv-border));
 }
 .tm-langrow.is-problem {
   background: var(--sv-problem-tint);
@@ -842,17 +850,6 @@ a.tm-statusbar__alert:hover {
   min-width: 0;
   max-width: 100%;
 }
-.tm-langrow__code {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--sv-surface);
-  border: 1px solid var(--sv-border);
-  color: var(--sv-text-muted);
-  font-size: var(--sv-text-xs);
-  font-weight: var(--sv-weight-bold);
-  letter-spacing: 0.04em;
-}
 .tm-langrow__name {
   min-width: 0;
   overflow: hidden;
@@ -860,16 +857,36 @@ a.tm-statusbar__alert:hover {
   white-space: nowrap;
   font-weight: var(--sv-weight-semibold);
 }
+/* The status pill: "n ascultători" in the ok colour, "în așteptare" quiet. */
 .tm-langrow__count {
-  font-size: var(--sv-text-base);
-  font-weight: var(--sv-weight-bold);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px var(--sv-space-2);
+  border-radius: var(--sv-radius-pill);
+  background: color-mix(in srgb, var(--sv-ok) 12%, var(--sv-surface));
+  color: var(--sv-ok);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: var(--sv-leading-snug);
+  white-space: nowrap;
 }
 .tm-langrow__count.is-waiting {
-  font-size: var(--sv-text-base);
-  font-weight: var(--sv-weight-medium);
+  background: var(--sv-surface-2);
   color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+}
+.tm-langrow__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--sv-radius-round);
+  background: currentColor;
+}
+.tm-langrow__count.is-waiting .tm-langrow__dot {
+  background: var(--sv-off);
 }
 .tm-langrow__note {
   color: var(--sv-text-muted);

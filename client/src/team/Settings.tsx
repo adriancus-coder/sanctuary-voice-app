@@ -16,6 +16,7 @@ import { YourSignIn } from './YourSignIn.tsx';
 import { ListenerRules } from './ListenerRules.tsx';
 import { SpeakerLanguages } from './SpeakerLanguages.tsx';
 import { t } from './i18n.ts';
+import { showFlags } from './flags.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   return (
@@ -92,6 +93,8 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
       .setShowFlags(next)
       .then((r) => {
         setFlags(r.settings.showFlags !== false);
+        // The cards on this page that show languages follow at once.
+        showFlags.value = r.settings.showFlags !== false;
       })
       .catch((err: unknown) => {
         setFlags(before);

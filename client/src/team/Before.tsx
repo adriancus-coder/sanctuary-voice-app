@@ -6,7 +6,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, Icon, LevelMeter } from '../ui/index.ts';
+import { Button, Card, Flag, Icon, LevelMeter } from '../ui/index.ts';
 import { api, type Account, type EventLanguage } from './api.ts';
 import type { OperatorMic } from './mic.ts';
 import { t, has, languageInTeamLang } from './i18n.ts';
@@ -14,6 +14,7 @@ import { AddLanguage } from './AddLanguage.tsx';
 import { CARD_IDS } from './status-alerts.ts';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
 import { MicProcessing } from './MicProcessing.tsx';
+import { loadShowFlags, showFlags } from './flags.ts';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -59,7 +60,7 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
               ))}
             </select>
           </label>
-          <LevelMeter level={mic.level.value} label={t('mic.title')} tone={mic.hasSignal.value ? 'ok' : 'accent'} />
+          <LevelMeter level={mic.level.value} label={t('mic.title')} tone={mic.hasSignal.value ? 'ok' : 'accent'} segments={24} />
           <p class={['tm-status', mic.hasSignal.value ? 'is-ok' : ''].filter(Boolean).join(' ')}>
             <Icon name={mic.hasSignal.value ? 'check' : 'mic'} size={18} />
             {mic.hasSignal.value ? t('mic.signal') : t('mic.noSignal')}
@@ -145,6 +146,7 @@ export interface BeforeProps {
 
 export function Before({ account, languages, mic, starting, onStart, onLanguages }: BeforeProps): JSX.Element {
   const owner = account.role === 'owner';
+  useEffect(loadShowFlags, []);
   return (
     <section class="tm-before">
       <MicCard mic={mic} live={false} />
@@ -156,6 +158,7 @@ export function Before({ account, languages, mic, starting, onStart, onLanguages
         <ul class="tm-chips">
           {languages.map((l) => (
             <li key={l.code} class="tm-chip" lang={l.code}>
+              <Flag code={l.code} show={showFlags.value} size="sm" />
               {l.displayName}
               {owner ? (
                 <button

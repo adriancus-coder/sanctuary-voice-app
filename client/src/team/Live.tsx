@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
+import { Button, Card, Flag, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
 import { api, type Account, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
 import { streamOf } from '../listener/realtime.ts';
 import { MicCard, MoreHelp } from './Before.tsx';
@@ -21,6 +21,7 @@ import { ListenerDetail, causeOf, hasProblem, helpNote, helpOpen } from './Liste
 import type { OperatorMic } from './mic.ts';
 import { errorText } from './TeamApp.tsx';
 import { CARD_IDS } from './status-alerts.ts';
+import { loadShowFlags, showFlags } from './flags.ts';
 import { t, tCount, teamLang, secondsText } from './i18n.ts';
 
 /** How long "Anulează" stays after a tap: as long as the banner is on the phones. */
@@ -228,6 +229,7 @@ function LanguagesCard({
   busy: boolean;
   onAdd: (code: string) => void;
 }): JSX.Element {
+  useEffect(loadShowFlags, []);
   return (
     <Card title={t('langs.title')} icon="language" id={CARD_IDS.languages}>
       <ul class="tm-langrows">
@@ -250,14 +252,15 @@ function LanguagesCard({
           return (
             <li key={l.code} class={['tm-langrow', failing ? 'is-problem' : '', count > 0 ? 'has-listeners' : ''].filter(Boolean).join(' ')}>
               <span class="tm-langrow__head">
-                <span class="tm-langrow__code" aria-hidden="true">
-                  {l.code.toUpperCase()}
-                </span>
+                <Flag code={l.code} show={showFlags.value} size="sm" />
                 <span class="tm-langrow__name" lang={l.code}>
                   {l.displayName}
                 </span>
               </span>
-              <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>{count > 0 ? tCount('listeners', count) : t('langs.waiting')}</span>
+              <span class={count > 0 ? 'tm-langrow__count' : 'tm-langrow__count is-waiting'}>
+                <span class="tm-langrow__dot" aria-hidden="true" />
+                {count > 0 ? tCount('listeners', count) : t('langs.waiting')}
+              </span>
               {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
               {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0)} variant="outline" /> : null}
             </li>
