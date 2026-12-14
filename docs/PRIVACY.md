@@ -8,8 +8,10 @@ providers named below.
 ## In short
 
 - **No audio is stored.** Not the speaker's voice, not the translation.
-- **Translated text is not stored after the service ends.** It exists in memory
-  while the service runs.
+- **Translated speech is not stored after the service ends.** It exists in
+  memory while the service runs. The one translated text that is kept is song
+  lyrics (the church's own songs), so the same song is not translated again;
+  they are deleted with the church.
 - **Listeners have no account.** No name, email or phone number is asked for.
 - **Listener diagnostics are kept 30 days**, then deleted.
 - **Nothing personal is sent to the AI provider** except the speech and the song
@@ -53,7 +55,10 @@ lives five minutes during a passkey ceremony.
 | The speaker's audio | Passes through LiveKit to the server and on to Google; never written to disk | Not stored |
 | Translated audio | From Google through the server and LiveKit to the phones; never written to disk | Not stored |
 | Translated text (paragraphs) | Server memory, sent to phones that turned text on and to the worship app | Dropped when the service stops |
-| Song lyrics from the worship app, their translations and voice | Server memory | Translations and voice dropped when the service stops; lyrics when the worship app disconnects |
+| Song lyrics from the worship app and their voice | Server memory | Voice dropped when the service stops; lyrics when the worship app disconnects |
+| Translations of song lyrics (titles, section names such as "Refren", sections): the translation, the source and target language, the model, a hash of the glossary terms used, and a SHA-256 hash of the original text (not the text itself), with when it was made and the day it was last used | Database (`song_translation`), per church | Until the church is deleted (`ON DELETE CASCADE`); a glossary change makes the affected entries unused rather than deleting them |
+| The language the church's songs are sung in | Database (`song_language`), per church | Until the church is deleted |
+| The number of text translation requests sent to Google per day (no content, no church) | Database (`text_usage`) | Kept; one small row a day |
 | The church's quick signals, their translations and their prepared voice | Database (they are the church's own fixed phrases, not recordings of anyone) | Until changed |
 | Typed operator messages | Translated and sent; not stored | Not stored |
 | The help guide on a listener's phone: the issue chosen and the fixes tried, and the messages between the listener and the team (as written, and translated for the team) | Server memory | Dropped when the service stops, or 6 hours after the last message; never written to disk. A free-text description of the problem and the listener's messages are sent to Google to be sorted or translated, without the device code, name or church |

@@ -14,7 +14,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55, 509 with #56), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55, 509 with #56, 524 with #57), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
 - Until 2026-12-14 `main` and `dev` held the old app and were not touched;
   `next` shares no history with it. On 2026-12-14 the old `main` was archived
@@ -359,3 +359,68 @@ translated lyrics.
   (the worship app's bridge source language, `ro` by default) get no lyrics
   by design.
 
+
+## 16. Song translation: a spent daily limit, and fewer requests
+
+Reported on production: the free tier of the Google key allows 500 text
+requests a day for `gemini-3.5-flash-lite`. Song translation used them all; from
+19:19 UTC every request got `429 … limit: 500 requests per day on Free Tier.
+Please retry in 12h40m`, and listeners got the song pause with no lyrics.
+Google's rate-limit page (read 2026-12-14): requests-per-day quotas reset at
+midnight Pacific time, and limits apply per project, not per key.
+
+- **A daily limit is told from a short one** (`src/server/ai/quota.ts`). A 429
+  that names a per-day quota, or asks to retry after a minute or more, closes
+  the gate for every text request (songs, labels, titles, signals, messages,
+  interface strings) until the time Google gave, or the next Pacific midnight.
+  Requests are refused without being sent while it is closed. A short 429 is
+  retried after Google's delay or 1, 2, 4 s (at most 20 s, three times). The
+  SDK's own retry on 429 is off (`retry_codes` 408, 409, 5XX): it sent five
+  attempts for each 429, each one counted by Google. Help triage has its own
+  client and is not behind the gate.
+- **Counting**: every attempt is counted per Pacific day in `text_usage`;
+  Settings → worship app card shows "Requests to Google today", when the limit
+  starts again, or until when it is spent (`GET /api/team/usage`). The count
+  is for the whole server.
+- **What the operator sees**: while the worship app is connected and the limit
+  is spent, the Live status bar says "Song lyrics are not translated: the
+  Google key reached its daily limit, until about HH:MM" and leads to the
+  Songs card, which says the same. The worship app reads it from
+  `GET /api/bridge/status` → `songTranslation { available, quotaSpentUntil }`
+  (ms), and `GET /api/team/bridge` carries `quotaSpentUntil` (ISO).
+- **Listeners**: a section that has no translation is sent in the sung
+  language with `translated: false`; the phone marks it "Not translated right
+  now. Shown as sung." and the speech is not paused for it (a pause an earlier
+  translated section had set ends after the usual 1.5 s).
+- **One request per song** (`src/server/bridge/songs.ts`): the title, the
+  section labels and every section, into every target language, in one
+  structured request (`translateItems`, 45 s limit, counted as failed after
+  50 s). Only the setlist is translated ahead: the current song, then the next
+  one, then the rest in order.
+- **Targets**: the languages of the listeners connected now, plus the
+  language of the worship app's translation screen if it says one
+  (`screen.language` { lang } on the socket; the worship app does not send it
+  yet). The sung language is never a target. A listener in a language nobody
+  heard yet gets the current section first (one small request), then the next
+  section, then the rest of the setlist. A language nobody hears any more gets
+  nothing new.
+- **Kept on disk** (`song_translation`, migration 15): per church, keyed by a
+  hash of the text, kind (title, label, section), source and target language,
+  model and a hash of the glossary terms used (labels use none). A glossary
+  change makes only the entries that used the changed terms unused; a model
+  change makes all of them unused. Deleted with the church. The song's
+  language is kept in `song_language`; until the worship app sends it, the
+  church's speaker language is assumed. Privacy notes in `docs/PRIVACY.md`.
+- **Requests for a setlist of 6 songs** (in tests, `songs.test.ts`): 6 for
+  3 languages, 6 for one language, 0 when the same setlist is sung again (a
+  reconnect, a restart, next week). Before: one request per section, per
+  title and per distinct label, each for all event languages; with 5 sections
+  a song that is about 41 requests, plus up to 4 SDK retries for each 429,
+  and the same again after every restart (memory only).
+- Checked: `npm run check` (524 tests; 15 new); the operator screen, the
+  Songs card, Settings and a listener phone in headless Chromium in ro, en
+  and nb with the limit closed by hand, screenshots looked at.
+- **Not verified**: a real 429 from Google (the classification was written
+  from the error text in the production log and Google's documented
+  `RetryInfo`); the structured request against the real model with a real
+  setlist; the worship app sending `screen.language`.
