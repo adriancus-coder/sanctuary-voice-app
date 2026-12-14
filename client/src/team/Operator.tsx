@@ -14,6 +14,7 @@ import { Live } from './Live.tsx';
 import { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
+import { TeamBar } from './TeamBar.tsx';
 import { t, tCount } from './i18n.ts';
 
 function durationText(startedAtMs: number | null, now: number): string {
@@ -157,7 +158,9 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
   const churchName = account.church?.name ?? t('app.name');
 
   return (
-    <main class={running ? 'tm tm--wide' : 'tm tm--narrow'}>
+    <>
+    <TeamBar account={account} current="translate" onSignOut={onSignOut} />
+    <main class={running ? 'tm tm--wide' : 'tm tm--stage'}>
       <div class="tm-top">
         <span class="tm-top__app">
           <BrandMark size={28} />
@@ -241,5 +244,6 @@ export function Operator({ account, onSignOut }: { account: Account; onSignOut: 
         <Before account={account} languages={languages} mic={mic} starting={busy} onStart={start} onLanguages={saveLanguages} />
       )}
     </main>
+    </>
   );
 }

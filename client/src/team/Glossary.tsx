@@ -10,6 +10,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type GlossaryEntry, type GlossaryView } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
+import { TeamBar } from './TeamBar.tsx';
 import { t, tCount } from './i18n.ts';
 
 interface Draft {
@@ -76,6 +77,8 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
   const shown = (view?.entries ?? []).filter((e) => q === '' || Object.values(e.forms).some((f) => fold(f).includes(q)) || fold(e.note ?? '').includes(q));
 
   return (
+    <>
+    <TeamBar account={account} current="glossary" onSignOut={onSignOut} />
     <main class="tm tm--narrow">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team/settings">
@@ -253,6 +256,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         {preview !== null ? <pre class="tm-glossary__preview">{preview.text}</pre> : null}
       </Card>
     </main>
+    </>
   );
 }
 

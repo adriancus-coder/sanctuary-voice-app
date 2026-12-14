@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type Member, type PendingInvitation, type Role } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
+import { TeamBar } from './TeamBar.tsx';
 import { dateText, t, tCount } from './i18n.ts';
 
 /** How a person signs in, in a few words: "2 passkeys, password". */
@@ -61,6 +62,8 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
   };
 
   return (
+    <>
+    <TeamBar account={account} current="team" onSignOut={onSignOut} />
     <main class="tm tm--narrow">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team/settings">
@@ -211,6 +214,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
         />
       ) : null}
     </main>
+    </>
   );
 }
 

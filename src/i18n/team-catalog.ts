@@ -17,6 +17,9 @@ export const TEAM_BASE_LOCALE: TeamLocale = 'en';
 const en: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Sign out',
+  'nav.label': 'Pages',
+  'nav.translate': 'Translation',
+  'nav.team': 'Team',
   'app.language': 'Interface language',
   'app.loading': 'Loading…',
 
@@ -586,6 +589,9 @@ const en: Strings = {
 const ro: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Ieși din cont',
+  'nav.label': 'Pagini',
+  'nav.translate': 'Traducere',
+  'nav.team': 'Echipă',
   'app.language': 'Limba interfeței',
   'app.loading': 'Se încarcă…',
 
@@ -1155,6 +1161,9 @@ const ro: Strings = {
 const nb: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Logg ut',
+  'nav.label': 'Sider',
+  'nav.translate': 'Oversettelse',
+  'nav.team': 'Team',
   'app.language': 'Språk i grensesnittet',
   'app.loading': 'Laster…',
 

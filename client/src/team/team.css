@@ -10,11 +10,26 @@
   flex-direction: column;
   gap: var(--sv-space-5);
 }
-.tm--narrow {
+.tm--narrow,
+.tm--stage {
   max-width: 36rem;
 }
 .tm--wide {
   max-width: 88rem;
+}
+/* On a desktop the pages made of section cards (settings, team, glossary) are a
+   centred column, and the page before Start opens out to a stage. */
+@media (min-width: 68rem) {
+  .tm--narrow {
+    max-width: 44rem;
+  }
+  .tm--stage {
+    max-width: 75rem;
+  }
+  .tm {
+    padding-top: var(--sv-space-5);
+    padding-inline: var(--sv-space-5);
+  }
 }
 .tm--center {
   min-height: 100dvh;
@@ -136,6 +151,98 @@ button.tm-link {
   .tm-langswitch__item {
     padding-inline: var(--sv-space-2);
   }
+}
+
+/* ---- App bar (from 68rem up) -------------------------------------------- */
+/* Across the top of every signed-in team page: the mark and name, the pages,
+   the interface language, the account and sign out. Below 68rem it is not
+   there and the small top row above stays as it was. */
+.tm-appbar {
+  display: none;
+}
+@media (min-width: 68rem) {
+  .tm-appbar {
+    display: block;
+    background: var(--sv-surface);
+    border-bottom: 1px solid var(--sv-hairline);
+  }
+  .tm-top {
+    display: none;
+  }
+}
+.tm-appbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-4);
+  max-width: 88rem;
+  min-height: 64px;
+  margin-inline: auto;
+  padding: var(--sv-space-2) var(--sv-space-5);
+}
+.tm-appbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  min-height: var(--sv-touch);
+  color: var(--sv-text);
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+  letter-spacing: var(--sv-tracking-tight);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tm-appbar__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-1);
+  margin-inline: var(--sv-space-4) auto;
+}
+.tm-appbar__link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sv-touch);
+  padding-inline: var(--sv-space-4);
+  border-radius: var(--sv-radius-pill);
+  color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tm-appbar__link:hover {
+  color: var(--sv-text);
+  background: var(--sv-surface-2);
+}
+/* The page you are on: ink on the warm tint, with an amber bar under the word. */
+.tm-appbar__link.is-current {
+  color: var(--sv-text);
+  background: var(--sv-accent-tint);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-appbar__link.is-current::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--sv-space-4);
+  bottom: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sv-accent-strong);
+}
+.tm-appbar__account {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-text);
+  color: var(--sv-surface);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-appbar .sv-btn--ghost {
+  margin-inline-start: calc(-1 * var(--sv-space-2));
+  white-space: nowrap;
 }
 
 /* ---- Heading ------------------------------------------------------------- */
