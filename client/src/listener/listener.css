@@ -888,6 +888,27 @@
   overflow-wrap: anywhere;
   font-size: var(--lv-read-size, var(--sv-text-lg));
 }
+/* On the reading screen a song is read like the spoken text: from the line
+   start, at the reading size, the title and what comes next kept small. */
+.lv-song--reading {
+  padding-block: var(--sv-space-5) var(--sv-space-4);
+  text-align: start;
+}
+.lv-song--reading .lv-song__label {
+  justify-content: flex-start;
+}
+.lv-song--reading .lv-song__title {
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-song--reading .lv-song__section {
+  font-size: var(--sv-text-sm);
+}
+.lv-song--reading .lv-song__text {
+  margin-top: var(--sv-space-3);
+  font-size: var(--lv-read-size, 1.625rem);
+  line-height: 1.5;
+}
 .lv-song__next {
   margin-top: var(--sv-space-3);
   color: var(--sv-text-muted);

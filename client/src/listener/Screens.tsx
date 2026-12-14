@@ -728,7 +728,7 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
 
       {S.song.value ? (
         <div class="lv-readarea">
-          <Song onToggleSongVoice={props.onToggleSongVoice} />
+          <Song reading onToggleSongVoice={props.onToggleSongVoice} />
         </div>
       ) : (
         <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
@@ -881,14 +881,18 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
   );
 }
 
-/** Song (SPEC screen 4): the translated section, what comes next, and whether the voice reads it. */
-function Song({ onToggleSongVoice }: { onToggleSongVoice: (on: boolean) => void }): JSX.Element {
+/**
+ * Song (SPEC screen 4): the translated section, what comes next, and whether
+ * the voice reads it. On the reading screen (`reading`) the section is set like
+ * the spoken text, at the same size, and the voice choice is behind "Opțiuni".
+ */
+function Song({ onToggleSongVoice, reading }: { onToggleSongVoice: (on: boolean) => void; reading?: boolean }): JSX.Element {
   const s = S.song.value;
   if (!s) return <></>;
   // "The voice reads the verses — once, at the start of the verse": a label and its explanation.
   const [voiceLabel, voiceHint] = t('song.voiceReadsVerses').split(' — ');
   return (
-    <section class="lv-song">
+    <section class={reading === true ? 'lv-song lv-song--reading' : 'lv-song'}>
       <p class="lv-song__label">
         <Icon name="note" size={18} /> {t('song.label')}
       </p>
@@ -903,9 +907,11 @@ function Song({ onToggleSongVoice }: { onToggleSongVoice: (on: boolean) => void 
           {s.nextLine !== null ? <p class="lv-song__nextline">{s.nextLine}</p> : null}
         </div>
       ) : null}
-      <div class="lv-song__voice">
-        <Switch checked={S.songVoice.value} onChange={onToggleSongVoice} label={voiceLabel ?? ''} {...(voiceHint !== undefined ? { hint: voiceHint.charAt(0).toLocaleUpperCase() + voiceHint.slice(1) } : {})} />
-      </div>
+      {reading === true ? null : (
+        <div class="lv-song__voice">
+          <Switch checked={S.songVoice.value} onChange={onToggleSongVoice} label={voiceLabel ?? ''} {...(voiceHint !== undefined ? { hint: voiceHint.charAt(0).toLocaleUpperCase() + voiceHint.slice(1) } : {})} />
+        </div>
+      )}
     </section>
   );
 }
