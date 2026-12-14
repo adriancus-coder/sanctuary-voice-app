@@ -7,7 +7,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `next` (`.github/workflows/check.yml`).
 - `main` and `dev` were not touched. `next` shares no history with them.
 
@@ -41,6 +41,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 | 46 | Listener link + QR on the operator's live screen ("Link pentru participanți": address, copy, QR in place, print sheet in a new tab so the live page stays open); same compact card before Start. Operator page lighter: listener limit + blocked phones in Settings (live keeps only the folded blocked list, to undo a mistaken block), speaker's language editor in Settings (before Start shows one line + "Schimbă în Setări"), song switches (send text / pause at songs) only in Settings → worship app (they were shown twice). New team keys `qr.liveTitle`, `speaker.summary`, `speaker.change` (en/ro/nb) |
 | 47 | Listener guided help + translated chat with the team (section 8). "Am o problemă" opens a guide: tap the issue or describe it (AI sorts it), one real fix at a time from the phone's own state, then "Scrie echipei": a chat in the listener's language, read by the team translated, answers translated back. Team side: list note + issue, fixes tried and conversation in the opened listener; "Mark resolved" closes it. 43 new listener strings (all 26 locales), 24 team keys (en/ro/nb) |
 | 49 | Songs (2026-12-14): the section being sung is asked for again (each missing language alone, after 1/3/8 s) when its lyrics translation failed, instead of listeners seeing nothing while the speech is paused; log line `song section not translated yet`. Speech resumes 1.5 s after a song is cleared (was 3 s) |
+| 48 | Operator microphone sound processing: folded "Procesare sunet" on the Microphone card (before Start and live): gain −12…+24 dB, noise reduction (browser / voice isolation where supported), low-cut filter, noise gate, compressor, limiter, echo cancellation, auto gain, input + sent meters, recommended preset and reset. Defaults change nothing. See section 9 |
 
 ## 2. Audit items: status
 
@@ -167,3 +168,13 @@ when they pick another.
 - Limits (`HelpDesk`, `src/server/live/help-desk.ts`): chat 10 per phone per 5 min, 2 s apart, 300 per church per hour; AI sorting 3 per phone per 10 min, 60 per church per hour. Without `GEMINI_API_KEY` sorting answers null (the phone goes to the team with the description ready) and messages show as written.
 - Memory only: a church's conversations are dropped at Stop, an idle one after 6 h, at most 40 messages per phone and 500 phones per church.
 - Not verified: the AI sorting and the translation have not run against real Gemini; a church language generated before #47 shows the 43 new strings in English until it is generated again (same as after #41).
+
+## 9. Operator microphone sound processing
+
+- Rules and defaults: `client/src/team/mic-processing.ts` (tested); audio: `client/src/team/mic.ts`; panel: `client/src/team/MicProcessing.tsx` on the Microphone card (`MicCard` in `Before.tsx`, used before Start and live). On the card, not in Settings: it belongs to this computer's input and is judged by the meters, sometimes during the service. Saved in `localStorage` (`sv.team.micProcessing`), per browser, not per church.
+- Defaults: everything off, gain 0 dB. Then the raw track is sent exactly as before this change. "Recomandat pentru microfon în sală" sets: browser noise suppression, low-cut 80 Hz, compressor, limiter. Never applied by itself.
+- Browser processing (`noiseSuppression`, `voiceIsolation` only where `getSupportedConstraints()` lists it, `echoCancellation`, `autoGainControl`) is asked at capture: changing it captures again (short gap, same path as choosing another microphone).
+- Our chain, changed live: gain → high-pass (Biquad, Q 0.707) → noise gate (AudioWorklet built from a Blob string, `gate-worklet.ts`; closes to −30 dB, not silence, after 400 ms 6 dB under the threshold) → compressor (−24 dB, 3:1, knee 12) → limiter (−3 dB, 20:1; forced on with any boost) → MediaStreamDestination. While the chain is on and its AudioContext runs, the destination track is sent; otherwise the raw track. Raw ↔ processed is swapped in place with `LocalAudioTrack.replaceTrack(…, { userProvidedTrack: true })`. Any tap on the page resumes a suspended context.
+- The main meter shows what is sent (post-chain); the panel also shows the input level, limiter reduction and gate state. Note: the server silence filter (H11, −50 dB for 15 s) sees the processed sound, so a strong gate or negative gain can make it pause sooner.
+- Not verified: never sent through real LiveKit or heard by Gemini; checked only in headless Chromium with a fake microphone (chain runs, gate loads, no console errors). Effect on recognition quality of each processor is untested; Safari/iOS untested.
+

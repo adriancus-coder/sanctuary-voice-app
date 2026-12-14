@@ -13,6 +13,7 @@ import { t, has, languageInTeamLang } from './i18n.ts';
 import { AddLanguage } from './AddLanguage.tsx';
 import { CARD_IDS } from './status-alerts.ts';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
+import { MicProcessing } from './MicProcessing.tsx';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -63,6 +64,7 @@ export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boole
             <Icon name={mic.hasSignal.value ? 'check' : 'mic'} size={18} />
             {mic.hasSignal.value ? t('mic.signal') : t('mic.noSignal')}
           </p>
+          <MicProcessing mic={mic} />
         </>
       ) : null}
       {live ? (

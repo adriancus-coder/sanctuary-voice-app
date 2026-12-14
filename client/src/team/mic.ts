@@ -2,11 +2,16 @@
  * The operator's microphone: choosing the device, showing its level, and
  * sending it to the church's room for translation.
  *
- * The same captured stream feeds both the level meter and the published track,
- * so what the meter shows is what the translator hears. Voice processing (echo
- * cancellation, noise suppression, automatic gain) is turned off: the input is
- * normally a feed from the mixing desk, and processing meant for calls would
- * pump and clip it.
+ * The meter measures what is sent, so what it shows is what the translator
+ * hears. By default nothing is processed (the input is normally a feed from the
+ * mixing desk, and processing meant for calls would pump and clip it) and the
+ * raw track is sent. The operator can turn on sound processing (mic-processing.ts):
+ * the browser's own (noise suppression, voice isolation, echo cancellation,
+ * automatic gain; captured again when changed) and our Web Audio chain
+ * (gain → high-pass → noise gate → compressor → limiter; changed live). While
+ * the chain is on, its output track is sent instead of the raw one; if the audio
+ * context is not running yet (no tap on the page), the raw track is sent until
+ * it is, then swapped in place.
  *
  * It recovers by itself: when the room is lost or the first connection fails it
  * tries again with backoff (1 s … 30 s) for as long as the operator wants to send;
@@ -22,12 +27,24 @@ import { signal } from '@preact/signals';
 import type { Room, LocalTrackPublication } from 'livekit-client';
 import { api, ApiError } from './api.ts';
 import { Backoff } from './backoff.ts';
+import { GATE_PROCESSOR, gateWorkletSource } from './gate-worklet.ts';
+import {
+  captureConstraints,
+  chainActive,
+  gainOfDb,
+  limiterOn,
+  meterOfRms,
+  needsRecapture,
+  parseProcessing,
+  type MicProcessing,
+} from './mic-processing.ts';
 
 export type MicPermission = 'unknown' | 'granted' | 'blocked' | 'none';
 export type MicSending = 'idle' | 'connecting' | 'sending' | 'failed';
 
 const DEVICE_KEY = 'sv.team.mic';
 const ENABLED_KEY = 'sv.team.micOn';
+const PROCESSING_KEY = 'sv.team.micProcessing';
 /** RMS above this (about −46 dBFS) counts as "there is signal". */
 const SIGNAL_RMS = 0.005;
 
@@ -42,9 +59,24 @@ export class OperatorMic {
   readonly failure = signal<string | null>(null);
   /** A failed send will be tried again by itself (the screen says so). */
   readonly retrying = signal(false);
+  /** Sound processing chosen on this computer. */
+  readonly processing = signal<MicProcessing>(OperatorMic.#savedProcessing());
+  /** The raw input before our chain, 0..1 (same scale as `level`). */
+  readonly inputLevel = signal(0);
+  /** How much the limiter is holding back right now, in dB (0 = nothing). */
+  readonly limitingDb = signal(0);
+  /** The noise gate is closed (only meaningful while it is on). */
+  readonly gateClosed = signal(false);
+  /** The noise gate could not be loaded in this browser. */
+  readonly gateUnavailable = signal(false);
+  /** Processing is chosen but waits for a tap on the page to start (raw sound is sent meanwhile). */
+  readonly processingWaiting = signal(false);
+  /** The browser knows strong voice isolation. */
+  readonly voiceIsolationSupported: boolean = OperatorMic.#voiceIsolation();
 
   #stream: MediaStream | null = null;
   #context: AudioContext | null = null;
+  #nodes: ChainNodes | null = null;
   #meterTimer: ReturnType<typeof setInterval> | null = null;
   #lastSignalAt = 0;
   #room: Room | null = null;
@@ -60,8 +92,65 @@ export class OperatorMic {
     void this.#deviceChanged();
   };
 
+  readonly #onTap = (): void => {
+    this.unlock();
+  };
+
   constructor() {
     navigator.mediaDevices.addEventListener('devicechange', this.#onDeviceChange);
+    // Any tap on the page may wake the audio context (browsers need a gesture for that).
+    document.addEventListener('pointerdown', this.#onTap, true);
+  }
+
+  static #savedProcessing(): MicProcessing {
+    try {
+      return parseProcessing(localStorage.getItem(PROCESSING_KEY));
+    } catch {
+      return parseProcessing(null);
+    }
+  }
+
+  static #voiceIsolation(): boolean {
+    try {
+      return (navigator.mediaDevices.getSupportedConstraints() as Record<string, boolean | undefined>)['voiceIsolation'] === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Wakes the audio context if a browser left it suspended. Safe to call any time. */
+  unlock(): void {
+    const context = this.#context;
+    if (context?.state === 'suspended') void context.resume().catch(() => undefined);
+  }
+
+  /** Applies a new processing choice: live for our chain, capturing again for the browser's own. */
+  async setProcessing(next: MicProcessing): Promise<void> {
+    const before = this.processing.value;
+    this.processing.value = next;
+    try {
+      localStorage.setItem(PROCESSING_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: the choice lasts until the page is closed */
+    }
+    this.unlock();
+    if (!this.#stream) return;
+    if (needsRecapture(before, next)) {
+      // Same path as choosing another microphone: a short gap, then the new capture is sent.
+      const id = this.deviceId.value;
+      if (id !== null) await this.select(id);
+      else await this.#reselectDefault();
+      return;
+    }
+    this.#applyChain();
+    await this.#syncSentTrack();
+  }
+
+  async #reselectDefault(): Promise<void> {
+    const wasSending = this.sending.value === 'sending';
+    if (wasSending) await this.#unpublishTrack();
+    await this.enable();
+    if (wasSending) await this.#publishTrack();
   }
 
   /** Whether the operator turned the microphone on here before (so a reload can resume it). */
@@ -104,9 +193,7 @@ export class OperatorMic {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         ...(deviceId !== null ? { deviceId: { exact: deviceId } } : {}),
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
+        ...captureConstraints(this.processing.value, this.voiceIsolationSupported),
         channelCount: 1,
       },
     });
@@ -121,23 +208,87 @@ export class OperatorMic {
     if (used !== undefined && used !== '') this.deviceId.value = used;
 
     const context = new AudioContext();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    context.createMediaStreamSource(stream).connect(analyser);
     this.#context = context;
-    const samples = new Float32Array(analyser.fftSize);
-    this.#meterTimer = setInterval(() => {
+    this.#nodes = await buildChain(context, stream, (open) => {
+      this.gateClosed.value = !open;
+    });
+    this.gateUnavailable.value = this.#nodes.gate === null;
+    this.#applyChain();
+    // A context that wakes later (after a tap) swaps the processed track in.
+    context.addEventListener('statechange', () => {
+      if (this.#context === context) void this.#syncSentTrack();
+    });
+    const nodes = this.#nodes;
+    const inSamples = new Float32Array(nodes.inputMeter.fftSize);
+    const outSamples = new Float32Array(nodes.outputMeter.fftSize);
+    const rmsOf = (analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>): number => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       for (const s of samples) sum += s * s;
-      const rms = Math.sqrt(sum / samples.length);
+      return Math.sqrt(sum / samples.length);
+    };
+    this.#meterTimer = setInterval(() => {
+      const inRms = rmsOf(nodes.inputMeter, inSamples);
+      // While the chain is off (or waiting to start), what is sent is the raw input.
+      const processed = chainActive(this.processing.value) && context.state === 'running';
+      const rms = processed ? rmsOf(nodes.outputMeter, outSamples) : inRms;
       // −60 dBFS … 0 dBFS → 0 … 1, so quiet speech still moves the meter.
-      const db = rms > 0 ? 20 * Math.log10(rms) : -100;
-      this.level.value = Math.max(0, Math.min(1, (db + 60) / 60));
+      this.inputLevel.value = meterOfRms(inRms);
+      this.level.value = meterOfRms(rms);
+      this.limitingDb.value = processed && limiterOn(this.processing.value) ? -nodes.limiter.reduction : 0;
       const now = Date.now();
       if (rms >= SIGNAL_RMS) this.#lastSignalAt = now;
       this.hasSignal.value = now - this.#lastSignalAt < 1500;
     }, 80);
+  }
+
+  /** Sets every node of our chain from the current choice and wires only the ones in use. */
+  #applyChain(): void {
+    const n = this.#nodes;
+    if (!n) return;
+    const p = this.processing.value;
+    const now = n.gain.context.currentTime;
+    n.gain.gain.setTargetAtTime(gainOfDb(p.gainDb), now, 0.02);
+    if (p.highPass > 0) n.highPass.frequency.setValueAtTime(p.highPass, now);
+    if (p.gate !== null) n.gate?.port.postMessage({ threshold: p.gate });
+    if (p.gate === null) this.gateClosed.value = false;
+
+    const chain: AudioNode[] = [n.gain];
+    if (p.highPass > 0) chain.push(n.highPass);
+    if (p.gate !== null && n.gate) chain.push(n.gate);
+    if (p.compressor) chain.push(n.compressor);
+    if (limiterOn(p)) chain.push(n.limiter);
+    chain.push(n.outputMeter);
+    for (const node of [n.gain, n.highPass, n.gate, n.compressor, n.limiter, n.outputMeter]) node?.disconnect();
+    for (let i = 1; i < chain.length; i++) {
+      const from = chain[i - 1];
+      const to = chain[i];
+      if (from && to) from.connect(to);
+    }
+    n.outputMeter.connect(n.destination);
+  }
+
+  /** The track that should be sent now: the chain's output when it is on and running, else the raw input. */
+  #trackToSend(): MediaStreamTrack | undefined {
+    const raw = this.#stream?.getAudioTracks()[0];
+    const active = chainActive(this.processing.value);
+    const running = this.#context?.state === 'running';
+    this.processingWaiting.value = active && !running && raw !== undefined;
+    if (!active || !running || !this.#nodes) return raw;
+    return this.#nodes.destination.stream.getAudioTracks()[0] ?? raw;
+  }
+
+  /** While sending, swaps raw ↔ processed in place (no new publication, no gap for listeners). */
+  async #syncSentTrack(): Promise<void> {
+    const wanted = this.#trackToSend();
+    const published = this.#publication?.track;
+    if (!wanted || !published || published.mediaStreamTrack === wanted) return;
+    try {
+      // userProvidedTrack: LiveKit must not stop or re-capture our tracks.
+      await published.replaceTrack(wanted, { userProvidedTrack: true });
+    } catch {
+      /* the next capture or publish sends the right one */
+    }
   }
 
   async #listDevices(): Promise<void> {
@@ -148,11 +299,16 @@ export class OperatorMic {
   #stopCapture(): void {
     if (this.#meterTimer !== null) clearInterval(this.#meterTimer);
     this.#meterTimer = null;
+    for (const track of this.#nodes?.destination.stream.getTracks() ?? []) track.stop();
+    this.#nodes = null;
     void this.#context?.close();
     this.#context = null;
     for (const track of this.#stream?.getTracks() ?? []) track.stop();
     this.#stream = null;
     this.level.value = 0;
+    this.inputLevel.value = 0;
+    this.limitingDb.value = 0;
+    this.gateClosed.value = false;
     this.hasSignal.value = false;
   }
 
@@ -283,7 +439,7 @@ export class OperatorMic {
   }
 
   async #publishTrack(): Promise<void> {
-    const track = this.#stream?.getAudioTracks()[0];
+    const track = this.#trackToSend();
     if (!track || !this.#room) return;
     // Speech must not be cut by discontinuous transmission; redundancy rides out packet loss.
     const { Track } = await import('livekit-client'); // already loaded by #connect
@@ -309,8 +465,75 @@ export class OperatorMic {
 
   dispose(): void {
     navigator.mediaDevices.removeEventListener('devicechange', this.#onDeviceChange);
+    document.removeEventListener('pointerdown', this.#onTap, true);
     this.#deviceRetry.reset();
     void this.unpublish();
     this.#stopCapture();
   }
+}
+
+interface ChainNodes {
+  readonly inputMeter: AnalyserNode;
+  readonly gain: GainNode;
+  readonly highPass: BiquadFilterNode;
+  /** Null where AudioWorklet is missing or would not load: the gate is then skipped. */
+  readonly gate: AudioWorkletNode | null;
+  readonly compressor: DynamicsCompressorNode;
+  readonly limiter: DynamicsCompressorNode;
+  readonly outputMeter: AnalyserNode;
+  readonly destination: MediaStreamAudioDestinationNode;
+}
+
+/** Loads the noise gate into this capture's audio context. */
+async function loadGate(context: AudioContext, onOpen: (open: boolean) => void): Promise<AudioWorkletNode | null> {
+  try {
+    const url = URL.createObjectURL(new Blob([gateWorkletSource()], { type: 'text/javascript' }));
+    try {
+      await context.audioWorklet.addModule(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const node = new AudioWorkletNode(context, GATE_PROCESSOR, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    node.port.onmessage = (e: MessageEvent<{ open?: boolean }>) => {
+      if (typeof e.data.open === 'boolean') onOpen(e.data.open);
+    };
+    return node;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Our chain's nodes, built once per capture. Settings for speech, not music:
+ * the compressor evens out a speaker who moves away from the microphone
+ * (−24 dB, 3:1, soft knee); the limiter only catches peaks (−3 dB, 20:1, fast).
+ */
+async function buildChain(context: AudioContext, stream: MediaStream, onGateOpen: (open: boolean) => void): Promise<ChainNodes> {
+  const source = context.createMediaStreamSource(stream);
+  const inputMeter = context.createAnalyser();
+  inputMeter.fftSize = 1024;
+  source.connect(inputMeter);
+  const gain = context.createGain();
+  source.connect(gain);
+  const highPass = context.createBiquadFilter();
+  highPass.type = 'highpass';
+  highPass.Q.value = Math.SQRT1_2;
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -24;
+  compressor.knee.value = 12;
+  compressor.ratio.value = 3;
+  compressor.attack.value = 0.01;
+  compressor.release.value = 0.25;
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.1;
+  const outputMeter = context.createAnalyser();
+  outputMeter.fftSize = 1024;
+  const destination = context.createMediaStreamDestination();
+  destination.channelCount = 1;
+  const gate = await loadGate(context, onGateOpen);
+  return { inputMeter, gain, highPass, gate, compressor, limiter, outputMeter, destination };
 }
