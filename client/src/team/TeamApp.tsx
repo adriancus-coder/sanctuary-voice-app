@@ -7,7 +7,7 @@
 import './team.css';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, TextField } from '../ui/index.ts';
+import { BrandMark, Button, Card, TextField } from '../ui/index.ts';
 import { api, ApiError, type Account } from './api.ts';
 import { Operator } from './Operator.tsx';
 import { QrPrint } from './QrPrint.tsx';
@@ -48,6 +48,16 @@ export function LanguageSwitch(): JSX.Element {
   );
 }
 
+/** The brand mark and name above the sign-in, first-run, invitation and reset cards (desktop). */
+function AuthBrand(): JSX.Element {
+  return (
+    <p class="tm-authbrand">
+      <BrandMark size={48} />
+      <span>{t('app.name')}</span>
+    </p>
+  );
+}
+
 export function TeamApp(): JSX.Element {
   const [account, setAccount] = useState<Account | null>(null);
   const [needsFirstRun, setNeedsFirstRun] = useState(false);
@@ -72,6 +82,7 @@ export function TeamApp(): JSX.Element {
     const token = new URLSearchParams(location.search).get('token') ?? '';
     return (
       <main class="tm tm--center">
+        <AuthBrand />
         {path === '/team/invite' ? <InvitePage token={token} /> : <ResetPage token={token} />}
         <LanguageSwitch />
       </main>
@@ -94,6 +105,7 @@ export function TeamApp(): JSX.Element {
   }
   return (
     <main class="tm tm--center">
+      <AuthBrand />
       {needsFirstRun ? <FirstRun onDone={setAccount} /> : <SignIn onDone={setAccount} />}
       <LanguageSwitch />
     </main>

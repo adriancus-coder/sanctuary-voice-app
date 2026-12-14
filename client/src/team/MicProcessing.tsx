@@ -54,9 +54,9 @@ export function MicProcessing({ mic }: { mic: OperatorMic }): JSX.Element {
         <p class="tm-muted tm-small">{t('proc.intro')}</p>
 
         <p class="tm-select__label">{t('proc.input')}</p>
-        <LevelMeter level={mic.inputLevel.value} label={t('proc.input')} />
+        <LevelMeter level={mic.inputLevel.value} label={t('proc.input')} segments={24} />
         <p class="tm-select__label">{t('proc.sent')}</p>
-        <LevelMeter level={mic.level.value} label={t('proc.sent')} tone={mic.hasSignal.value ? 'ok' : 'accent'} />
+        <LevelMeter level={mic.level.value} label={t('proc.sent')} tone={mic.hasSignal.value ? 'ok' : 'accent'} segments={24} />
         {mic.processingWaiting.value ? <p class="tm-warning">{t('proc.waiting')}</p> : null}
 
         <p class="tm-select__label tm-gap-top">{t('proc.gain')}</p>

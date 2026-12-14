@@ -8,7 +8,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
-import { Button, RoundButton, Pill, Switch, VoiceBars, Icon } from '../ui/index.ts';
+import { Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
@@ -76,12 +76,12 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
     return rank(a.code) - rank(b.code);
   });
   const churchName = S.church.value?.church.name ?? '';
+  // "Arată steaguri la limbi": off (or a language with no sensible flag) shows the code instead.
+  const showFlags = S.church.value?.showFlags !== false;
   return (
     <main class="lv lv--choose">
       <header class="lv-brand">
-        <span class="lv-brand__mark" aria-hidden="true">
-          <Icon name="church" />
-        </span>
+        <BrandMark size={44} />
         <div class="lv-brand__text">
           <h1 class="lv-church">{churchName}</h1>
           {S.service.value?.running === true ? (
@@ -107,9 +107,14 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
                 onChoose(lang.code);
               }}
             >
-              {/* No flags: a language is not a country. The remembered one shows headphones. */}
-              <span class="lv-lang__mark" aria-hidden="true">
-                {highlighted ? <Icon name="headphones" size={22} /> : lang.code.split('-')[0]?.toUpperCase()}
+              {/* The flag is decoration; the language's own name below is the label. The remembered one also shows headphones. */}
+              <span class="lv-lang__top" aria-hidden="true">
+                <Flag code={lang.code} show={showFlags} />
+                {highlighted ? (
+                  <span class="lv-lang__chosen">
+                    <Icon name="headphones" size={18} />
+                  </span>
+                ) : null}
               </span>
               <span class="lv-lang__name">{lang.nativeName}</span>
               <span class="lv-lang__line">{lang.listenLine}</span>
@@ -118,7 +123,9 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
         })}
       </div>
       <div class="lv-hint">
-        <Icon name="headphones" />
+        <span class="lv-tileicon" aria-hidden="true">
+          <Icon name="headphones" size={22} />
+        </span>
         <p class="lv-note">{t('choose.headsetNote')}</p>
       </div>
       <DeviceChip />
@@ -134,7 +141,12 @@ export interface WaitingProps {
 export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): JSX.Element {
   return (
     <main class="lv lv--waiting">
-      <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+      <header class="lv-brand">
+        <BrandMark size={44} />
+        <div class="lv-brand__text">
+          <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+        </div>
+      </header>
       <div class="lv-waiting-body">
         <h2 class="lv-heading">{t('waiting.heading')}</h2>
         <p class="lv-note">{t('waiting.note')}</p>
@@ -299,9 +311,7 @@ export function Listen(props: ListenProps): JSX.Element {
   return (
     <main class="lv lv--listen">
       <header class="lv-brand">
-        <span class="lv-brand__mark" aria-hidden="true">
-          <Icon name="church" />
-        </span>
+        <BrandMark size={44} />
         <div class="lv-brand__text">
           <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
           <Pill icon="language" class="lv-langpill" onClick={props.onChangeLanguage}>
@@ -338,31 +348,53 @@ export function Listen(props: ListenProps): JSX.Element {
       )}
 
       <div class="lv-switches">
-        <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
+        <OptionRow icon="text">
+          <Switch checked={S.showText.value} onChange={props.onToggleText} label={t('listen.showText')} />
+        </OptionRow>
         {/* During a song the same choice sits right under the lyrics. */}
-        {S.song.value ? null : <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />}
-        <VoicePicker onChange={props.onChangeVoice} />
+        {S.song.value ? null : (
+          <OptionRow icon="note">
+            <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />
+          </OptionRow>
+        )}
+        <OptionRow icon="voice">
+          <VoicePicker onChange={props.onChangeVoice} />
+        </OptionRow>
       </div>
 
-      <footer class="lv-foot">
-        <p class="lv-note">{t('listen.screenStaysOn')}</p>
-        <div class="lv-foot__row">
-          {S.deviceCode.value !== null ? (
-            <span class="lv-phonechip">
-              <Icon name="phone" size={18} />
-              <DeviceChip />
-            </span>
-          ) : null}
-          <Button variant="outline" icon="alert" onClick={props.onProblem} aria-haspopup="dialog">
-            {t('action.haveProblem')}
-          </Button>
-        </div>
+      <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
+
+      {/* The phone's code and the way to help, always in reach at the bottom. */}
+      <footer class="lv-bottombar">
+        {S.deviceCode.value !== null ? (
+          <span class="lv-phonechip">
+            <Icon name="phone" size={18} />
+            <DeviceChip />
+          </span>
+        ) : (
+          <span />
+        )}
+        <Button variant="outline" icon="alert" onClick={props.onProblem} aria-haspopup="dialog">
+          {t('action.haveProblem')}
+        </Button>
       </footer>
 
       <TeamMessage onDismiss={props.onDismissMessage} />
       <ConfirmHeadphones onConfirm={props.onConfirmHeadphones} onCancel={props.onCancelHeadphones} />
       {S.banner.value !== null ? <QuickSignal text={S.banner.value.text} /> : null}
     </main>
+  );
+}
+
+/** One row of the options card: its picture, then the control. */
+function OptionRow({ icon, children }: { icon: IconName; children: ComponentChildren }): JSX.Element {
+  return (
+    <div class="lv-option">
+      <span class="lv-tileicon" aria-hidden="true">
+        <Icon name={icon} size={20} />
+      </span>
+      <div class="lv-option__control">{children}</div>
+    </div>
   );
 }
 
@@ -464,7 +496,7 @@ function SpeakingArea({
   return (
     <section class="lv-speaking">
       {/* The play control in the middle of the voice: bars on both sides move only while the translation plays. */}
-      <div class="lv-stage">
+      <div class={moving ? 'lv-stage is-playing' : 'lv-stage'}>
         <VoiceBars active={moving} count={9} />
         {control ?? <span class="lv-stage__gap" />}
         <span class="lv-stage__mirror">
@@ -481,7 +513,12 @@ function SpeakingArea({
         </>
       ) : (
         // Until the engine has recognised the speaker's language there is nothing true to say.
-        source !== null && <p class="lv-speakerpill">{t('listen.speakingNow', { language: sourceName(source) })}</p>
+        source !== null && (
+          <p class="lv-speakerpill">
+            <Icon name="mic" size={16} />
+            <span>{t('listen.speakingNow', { language: sourceName(source) })}</span>
+          </p>
+        )
       )}
     </section>
   );
@@ -522,10 +559,13 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
   const held = S.heldForHeadphones.value;
   return (
     <main class="lv lv--read" style={{ '--lv-read-scale': String(1 + size * 0.14) }}>
-      <header class="lv-top">
-        <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+      <header class="lv-brand lv-brand--read">
+        <BrandMark size={36} />
+        <div class="lv-brand__text">
+          <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+        </div>
         {props.running ? (
-          <span class="lv-live">
+          <span class="lv-livepill">
             <span class="lv-live__dot" aria-hidden="true" />
             {t('live')}
           </span>
@@ -534,49 +574,52 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
 
       <AudioBreak />
 
-      <div class="lv-readtools">
-        <Button
-          variant="ghost"
-          icon="text"
-          onClick={() => {
-            props.onToggleText(false);
-          }}
-        >
-          {t('read.hideText')}
-        </Button>
-        <div class="lv-readtools__size">
-          <button
-            type="button"
-            class="lv-sizebtn"
-            aria-label={t('read.smaller')}
-            disabled={size <= -2}
+      {/* The live text card: its tools on top, the text flowing under them. */}
+      <section class="lv-readcard">
+        <div class="lv-readtools">
+          <Button
+            variant="ghost"
+            icon="text"
             onClick={() => {
-              props.onTextSize(-1);
+              props.onToggleText(false);
             }}
           >
-            <span aria-hidden="true">A</span>
-          </button>
-          <button
-            type="button"
-            class="lv-sizebtn lv-sizebtn--larger"
-            aria-label={t('read.larger')}
-            disabled={size >= 4}
-            onClick={() => {
-              props.onTextSize(1);
-            }}
-          >
-            <span aria-hidden="true">A</span>
-          </button>
+            {t('read.hideText')}
+          </Button>
+          <div class="lv-readtools__size">
+            <button
+              type="button"
+              class="lv-sizebtn"
+              aria-label={t('read.smaller')}
+              disabled={size <= -2}
+              onClick={() => {
+                props.onTextSize(-1);
+              }}
+            >
+              <span aria-hidden="true">A</span>
+            </button>
+            <button
+              type="button"
+              class="lv-sizebtn lv-sizebtn--larger"
+              aria-label={t('read.larger')}
+              disabled={size >= 4}
+              onClick={() => {
+                props.onTextSize(1);
+              }}
+            >
+              <span aria-hidden="true">A</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      {S.song.value ? (
-        <div class="lv-readarea">
-          <Song onToggleSongVoice={props.onToggleSongVoice} />
-        </div>
-      ) : (
-        <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
-      )}
+        {S.song.value ? (
+          <div class="lv-readarea">
+            <Song onToggleSongVoice={props.onToggleSongVoice} />
+          </div>
+        ) : (
+          <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
+        )}
+      </section>
 
       <footer class="lv-playerbar">
         <VoiceBars active={playing && !muted} size="sm" />

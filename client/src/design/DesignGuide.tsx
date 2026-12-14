@@ -1,7 +1,20 @@
 import type { JSX } from 'preact';
 import './design-guide.css';
 import { useState } from 'preact/hooks';
-import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon } from '../ui/index.ts';
+import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
+import { FLAG_IDS, flagFor } from '../../../src/lib/flags.ts';
+
+/** One language code per drawn flag, found through the mapping itself. */
+const FLAG_LANGUAGE: Readonly<Record<string, string>> = Object.fromEntries(
+  ['ro', 'nb', 'en', 'en-us', 'ru', 'es', 'pt', 'pt-br', 'fr', 'de', 'it', 'nl', 'sv', 'da', 'fi', 'is', 'pl', 'uk', 'hu', 'cs', 'sk', 'bg', 'el', 'tr', 'zh', 'ko', 'ja', 'et', 'lv', 'lt', 'sr', 'hr', 'hy', 'ka', 'he', 'vi', 'th', 'id', 'hi'].map((code) => [flagFor(code) ?? code, code]),
+);
+
+/** The whole stroke icon set, so a new icon is checked against its family. */
+const ICONS: readonly IconName[] = [
+  'play', 'pause', 'mic', 'mic-off', 'language', 'note', 'check', 'alert', 'arrow-left', 'plus', 'qr', 'headphones', 'text', 'volume',
+  'signal', 'close', 'print', 'refresh', 'message', 'block', 'church', 'stand', 'sit', 'pray', 'book', 'phone', 'settings', 'users',
+  'link', 'copy', 'sign-out', 'key', 'voice', 'mail', 'info',
+];
 
 function Swatch({ name, varName, on }: { name: string; varName: string; on?: string }): JSX.Element {
   return (
@@ -42,6 +55,58 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
           <Swatch name="OK" varName="--sv-ok" />
           <Swatch name="Problem" varName="--sv-problem" />
           <Swatch name="Warning" varName="--sv-warning" />
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Brand</h4>
+        <div class="dg-row dg-row--mid">
+          <BrandMark size={44} />
+          <BrandMark size={28} />
+          <strong>Sanctuary Voice</strong>
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Flags</h4>
+        <div class="dg-flags">
+          {FLAG_IDS.map((id) => (
+            <span key={id} class="dg-flag" title={id}>
+              <Flag code={FLAG_LANGUAGE[id] ?? id} />
+            </span>
+          ))}
+          <Flag code="ar" />
+          <Flag code="fa" />
+          <Flag code="nb" show={false} />
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Icons</h4>
+        <div class="dg-icons">
+          {ICONS.map((name) => (
+            <span key={name} class="dg-icon" title={name}>
+              <Icon name={name} />
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Surfaces</h4>
+        <div class="dg-tiles">
+          <div class="dg-tile">
+            <span>Raised</span>
+            <code>--sv-surface-raised · --sv-hairline · --sv-raise</code>
+          </div>
+          <div class="dg-tile dg-tile--selected">
+            <span>Selected</span>
+            <code>--sv-glow</code>
+          </div>
+          <div class="dg-tile dg-tile--tint">
+            <span>Tint</span>
+            <code>--sv-accent-tint</code>
+          </div>
         </div>
       </section>
 
@@ -98,7 +163,7 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
         <div class="dg-stack dg-stack--wide">
           <div class="dg-meterrow">
             <Icon name="mic" size={20} />
-            <LevelMeter level={0.62} label="Microfon" />
+            <LevelMeter level={0.62} label="Microfon" segments={24} />
           </div>
           <div class="dg-meterrow">
             <Icon name="signal" size={20} />
@@ -110,11 +175,11 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
       <section class="dg-section">
         <h4 class="dg-label">Cards &amp; notices</h4>
         <div class="dg-cards">
-          <Card title="Microfon">
+          <Card title="Microfon" icon="mic">
             <p class="dg-muted">Se aude semnal. Vorbitorul vorbește acum în română.</p>
             <LevelMeter level={0.55} />
           </Card>
-          <Card title="Română">
+          <Card title="Română" icon="language">
             <p class="dg-muted">12 ascultători</p>
             <VoiceBars active={playing} size="sm" />
           </Card>

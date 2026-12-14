@@ -206,6 +206,42 @@ describe('church settings', () => {
     await t.app.close();
   });
 
+  it('shows flags by default, tells the listener page, and only the owner can turn them off', async () => {
+    const t = await freshApp();
+    const jar = await owner(t);
+    const church = t.ctx.churches.list()[0];
+    const slug = church?.slug ?? '';
+    const info = async (): Promise<boolean | undefined> => (await t.app.inject({ method: 'GET', url: `/api/churches/${slug}` })).json<{ showFlags?: boolean }>().showFlags;
+
+    const first = await inj(t.app, jar, 'GET', '/api/team/settings');
+    assert.equal(first.json<{ settings: { showFlags: boolean } }>().settings.showFlags, true);
+    assert.equal(await info(), true);
+
+    const off = await inj(t.app, jar, 'PATCH', '/api/team/settings', { showFlags: false });
+    assert.equal(off.statusCode, 200);
+    assert.equal(off.json<{ settings: { showFlags: boolean } }>().settings.showFlags, false);
+    assert.equal(await info(), false);
+    assert.equal(t.ctx.churchSettings.get(church?.id ?? '').showFlags, false);
+
+    // Another setting leaves it as it was, and it leaves the other settings alone.
+    const other = await inj(t.app, jar, 'PATCH', '/api/team/settings', { requireHeadphones: false });
+    assert.equal(other.json<{ settings: { showFlags: boolean; requireHeadphones: boolean } }>().settings.showFlags, false);
+    assert.equal(await info(), false);
+
+    const on = await inj(t.app, jar, 'PATCH', '/api/team/settings', { showFlags: true });
+    assert.equal(on.json<{ settings: { showFlags: boolean; requireHeadphones: boolean } }>().settings.showFlags, true);
+    assert.equal(on.json<{ settings: { showFlags: boolean; requireHeadphones: boolean } }>().settings.requireHeadphones, false);
+    assert.equal(await info(), true);
+
+    const bad = await inj(t.app, jar, 'PATCH', '/api/team/settings', { showFlags: 'yes' });
+    assert.equal(bad.statusCode, 400);
+    // Not signed in: the setting cannot be changed.
+    const anonymous = await t.app.inject({ method: 'PATCH', url: '/api/team/settings', payload: { showFlags: false } });
+    assert.ok(anonymous.statusCode === 401 || anonymous.statusCode === 403, `status ${String(anonymous.statusCode)}`);
+    assert.equal(await info(), true);
+    await t.app.close();
+  });
+
   it('keeps the speaker languages the owner sets, and a running service follows them (H10)', async () => {
     const transport = new MockTransport();
     const engine = new MockEngine({ clock: new FakeClock(), speechThreshold: 2 });

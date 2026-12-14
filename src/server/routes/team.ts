@@ -214,6 +214,8 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
         voiceName: z.string().min(1).max(60).nullable().optional(),
         listenerLimit: z.number().int().positive().max(100_000).nullable().optional(),
         requireHeadphones: z.boolean().optional(),
+        /** "Arată steaguri la limbi". */
+        showFlags: z.boolean().optional(),
         /** The speaker's languages, the usual one first; [] goes back to the default. */
         speakerLanguages: z.array(z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i)).max(MAX_SPEAKER_LANGUAGES).optional(),
       }),

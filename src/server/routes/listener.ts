@@ -56,6 +56,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       androidApkUrl: ctx.config.android.apkUrl,
       // "Cere căști pentru ascultare": acted on by the installed app only.
       requireHeadphones: ctx.churchSettings.get(church.id).requireHeadphones,
+      // "Arată steaguri la limbi": a flag beside each language, or its code.
+      showFlags: ctx.churchSettings.get(church.id).showFlags,
     });
   });
 

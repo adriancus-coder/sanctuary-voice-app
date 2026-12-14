@@ -376,6 +376,17 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 13,
+    name: 'show_flags',
+    up: (db) => {
+      db.exec(`
+        -- "Arată steaguri la limbi": a small flag beside each language on the
+        -- listener, line-out and team screens. On unless the church turns it off.
+        ALTER TABLE church_settings ADD COLUMN show_flags INTEGER NOT NULL DEFAULT 1;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

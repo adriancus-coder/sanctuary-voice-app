@@ -139,7 +139,7 @@ export function MonitorCard({ service }: { service: ServiceSnapshot }): JSX.Elem
   const boost = boostDb(volume);
 
   return (
-    <Card title={t('monitor.title')} class="tm-monitor">
+    <Card title={t('monitor.title')} icon="headphones" class="tm-monitor">
       <p class="tm-muted">{t('monitor.intro')}</p>
 
       {options.length === 0 ? (

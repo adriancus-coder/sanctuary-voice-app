@@ -52,7 +52,7 @@ export function YourSignIn(): JSX.Element {
   };
 
   return (
-    <Card title={t('access.title')} id="sign-in">
+    <Card title={t('access.title')} icon="key" id="sign-in">
       {error !== null ? (
         <p class="tm-error" role="alert">
           {error}

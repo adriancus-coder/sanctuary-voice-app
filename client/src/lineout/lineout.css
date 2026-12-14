@@ -16,17 +16,36 @@
   justify-content: center;
 }
 .lo__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
   margin: 0;
   color: var(--sv-text-muted);
   font-weight: var(--sv-weight-medium);
 }
 .lo__language {
-  margin: var(--sv-space-1) 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2) var(--sv-space-4);
+  margin: var(--sv-space-3) 0 0;
   font-size: clamp(3rem, 15vw, 5.5rem);
   font-weight: var(--sv-weight-bold);
   line-height: 1;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+/* The flag beside the language, large enough to be told apart across a sound desk. */
+.lo__language .sv-flag {
+  width: 54px;
+  height: 36px;
+  border-radius: 8px;
+}
+.lo__language .sv-flag--code {
+  width: auto;
+  padding-inline: var(--sv-space-2);
+  font-size: var(--sv-text-base);
+  letter-spacing: 0.04em;
 }
 .lo__question {
   margin: var(--sv-space-2) 0 0;
@@ -42,10 +61,38 @@
   flex-direction: column;
   gap: var(--sv-space-3);
 }
+/* One tile per language: its flag, then its name. */
+.lo__lang {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--sv-space-3) var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+  color: var(--sv-text);
+  font: inherit;
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--sv-dur-fast) var(--sv-ease);
+}
+.lo__lang:hover {
+  border-color: var(--sv-text-muted);
+}
 .lo__signal {
   display: flex;
   flex-direction: column;
   gap: var(--sv-space-3);
+  padding: var(--sv-space-4);
+  border-radius: var(--sv-radius-lg);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
 }
 .lo__signal .sv-meter {
   height: 20px;
@@ -61,7 +108,9 @@
 }
 .lo__rows {
   margin: 0;
-  background: var(--sv-surface);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
   border-radius: var(--sv-radius);
   padding: var(--sv-space-1) var(--sv-space-4);
 }
@@ -72,7 +121,7 @@
   flex-wrap: wrap;
   gap: var(--sv-space-1) var(--sv-space-4);
   padding: var(--sv-space-3) 0;
-  border-bottom: 1px solid var(--sv-surface-2);
+  border-bottom: 1px solid var(--sv-hairline);
 }
 .lo__rows > div:last-child {
   border-bottom: 0;

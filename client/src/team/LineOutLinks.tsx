@@ -45,7 +45,7 @@ export function LineOutLinks({ account }: { account: Account }): JSX.Element {
   };
 
   return (
-    <Card title={t('lineout.links')} id="line-out">
+    <Card title={t('lineout.links')} icon="volume" id="line-out">
       <p class="tm-muted">{t('lineout.intro')}</p>
       {error !== null ? (
         <p class="tm-error tm-gap-top" role="alert">
@@ -141,7 +141,7 @@ export function LineOutLinks({ account }: { account: Account }): JSX.Element {
 /** Screen 6, left column: which outputs are connected, and whether each is sending sound. */
 export function LineOutCard({ outputs }: { outputs: readonly ListenerInfo[] }): JSX.Element {
   return (
-    <Card title={t('lineout.title')}>
+    <Card title={t('lineout.title')} icon="volume">
       {outputs.length === 0 ? (
         <p class="tm-muted">{t('lineout.none')}</p>
       ) : (

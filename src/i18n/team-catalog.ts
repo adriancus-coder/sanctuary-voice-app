@@ -17,6 +17,9 @@ export const TEAM_BASE_LOCALE: TeamLocale = 'en';
 const en: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Sign out',
+  'nav.label': 'Pages',
+  'nav.translate': 'Translation',
+  'nav.team': 'Team',
   'app.language': 'Interface language',
   'app.loading': 'Loading…',
 
@@ -132,6 +135,14 @@ const en: Strings = {
 
   'start.action': 'Start the translation',
   'start.needLanguage': 'Add a language to be able to start.',
+  'start.hint': 'Phones that are waiting move to the translation by themselves.',
+  'ready.mic.ok': 'The microphone has signal',
+  'ready.mic.silent': 'No signal from the microphone yet',
+  'ready.mic.off': 'The microphone is not on',
+  'ready.languages.none': 'No translation language',
+  'count.languages.one': '1 translation language',
+  'count.languages.few': '{n} translation languages',
+  'count.languages.many': '{n} translation languages',
   'stop.action': 'Stop the translation',
   'stop.confirm': 'Stop the translation for everyone?',
   'bar.label': 'Service status',
@@ -309,6 +320,9 @@ const en: Strings = {
   'settings.requireHeadphones': 'Require headphones for listening',
   'settings.requireHeadphonesHint':
     'In the installed app the sound plays only while wired or Bluetooth headphones are connected, so the translation is not heard out loud in the room. A browser cannot tell, so nothing changes there. The audio output for the mixer is not affected.',
+  'settings.showFlags': 'Show flags next to languages',
+  'settings.showFlagsHint':
+    'A small flag beside each language name, on the listeners\' phones and here. A language with no fitting flag (Arabic, for example) shows its code. When off, every language shows its code.',
   'settings.ownerOnly': 'Only the owner can change this.',
   'settings.glossary': 'Glossary',
   'settings.glossaryNote': 'Biblical names, church terms and your own expressions, and how each is said in every language, so the translation uses them the same way every time.',
@@ -583,6 +597,9 @@ const en: Strings = {
 const ro: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Ieși din cont',
+  'nav.label': 'Pagini',
+  'nav.translate': 'Traducere',
+  'nav.team': 'Echipă',
   'app.language': 'Limba interfeței',
   'app.loading': 'Se încarcă…',
 
@@ -698,6 +715,14 @@ const ro: Strings = {
 
   'start.action': 'Pornește traducerea',
   'start.needLanguage': 'Adaugă o limbă ca să poți porni.',
+  'start.hint': 'Telefoanele care așteaptă trec singure la traducere.',
+  'ready.mic.ok': 'Microfonul are semnal',
+  'ready.mic.silent': 'Microfonul nu are semnal încă',
+  'ready.mic.off': 'Microfonul nu este pornit',
+  'ready.languages.none': 'Nicio limbă de traducere',
+  'count.languages.one': 'o limbă de traducere',
+  'count.languages.few': '{n} limbi de traducere',
+  'count.languages.many': '{n} de limbi de traducere',
   'stop.action': 'Oprește traducerea',
   'stop.confirm': 'Oprești traducerea pentru toți?',
   'bar.label': 'Starea slujbei',
@@ -875,6 +900,9 @@ const ro: Strings = {
   'settings.requireHeadphones': 'Cere căști pentru ascultare',
   'settings.requireHeadphonesHint':
     'În aplicația instalată sunetul merge doar cât timp sunt conectate căști cu fir sau Bluetooth, ca traducerea să nu se audă tare în sală. Un browser nu poate ști asta, așa că acolo nu se schimbă nimic. Ieșirea audio pentru mixer nu este afectată.',
+  'settings.showFlags': 'Arată steaguri la limbi',
+  'settings.showFlagsHint':
+    'Un steag mic lângă numele fiecărei limbi, pe telefoanele ascultătorilor și aici. O limbă fără un steag potrivit (de exemplu araba) arată codul limbii. Oprit, toate limbile arată codul.',
   'settings.ownerOnly': 'Doar proprietarul poate schimba asta.',
   'settings.glossary': 'Glosar',
   'settings.glossaryNote': 'Nume biblice, termeni bisericești și expresiile voastre, cu felul în care se spun în fiecare limbă, ca traducerea să le folosească la fel de fiecare dată.',
@@ -1149,6 +1177,9 @@ const ro: Strings = {
 const nb: Strings = {
   'app.name': 'Sanctuary Voice',
   'app.signOut': 'Logg ut',
+  'nav.label': 'Sider',
+  'nav.translate': 'Oversettelse',
+  'nav.team': 'Team',
   'app.language': 'Språk i grensesnittet',
   'app.loading': 'Laster…',
 
@@ -1264,6 +1295,14 @@ const nb: Strings = {
 
   'start.action': 'Start oversettelsen',
   'start.needLanguage': 'Legg til et språk for å kunne starte.',
+  'start.hint': 'Telefoner som venter, går over til oversettelsen av seg selv.',
+  'ready.mic.ok': 'Mikrofonen har signal',
+  'ready.mic.silent': 'Ingen signal fra mikrofonen ennå',
+  'ready.mic.off': 'Mikrofonen er ikke på',
+  'ready.languages.none': 'Ingen oversettelsesspråk',
+  'count.languages.one': '1 oversettelsesspråk',
+  'count.languages.few': '{n} oversettelsesspråk',
+  'count.languages.many': '{n} oversettelsesspråk',
   'stop.action': 'Stopp oversettelsen',
   'stop.confirm': 'Stoppe oversettelsen for alle?',
   'bar.label': 'Status for gudstjenesten',
@@ -1441,6 +1480,9 @@ const nb: Strings = {
   'settings.requireHeadphones': 'Krev hodetelefoner for å lytte',
   'settings.requireHeadphonesHint':
     'I den installerte appen spilles lyden bare mens hodetelefoner med ledning eller Bluetooth er koblet til, slik at oversettelsen ikke høres høyt i salen. En nettleser kan ikke vite dette, så der endres ingenting. Lydutgangen til mikseren påvirkes ikke.',
+  'settings.showFlags': 'Vis flagg ved språkene',
+  'settings.showFlagsHint':
+    'Et lite flagg ved siden av hvert språknavn, på lytternes telefoner og her. Et språk uten et passende flagg (for eksempel arabisk) viser språkkoden. Når dette er av, viser alle språk koden.',
   'settings.ownerOnly': 'Bare eieren kan endre dette.',
   'settings.glossary': 'Ordliste',
   'settings.glossaryNote': 'Bibelske navn, kirkelige ord og egne uttrykk, og hvordan hvert sies på hvert språk, slik at oversettelsen bruker dem likt hver gang.',

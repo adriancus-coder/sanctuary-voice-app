@@ -19,6 +19,8 @@ export interface ChurchInfo {
   readonly androidApkUrl?: string | null;
   /** The church asks for headphones; only the installed app can act on it. */
   readonly requireHeadphones?: boolean;
+  /** "Arată steaguri la limbi": false shows the language code instead (absent from an older server: flags are shown). */
+  readonly showFlags?: boolean;
 }
 export interface Bundle {
   readonly lang: string;

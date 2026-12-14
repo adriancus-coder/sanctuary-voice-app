@@ -10,15 +10,19 @@ import { Button, Card, Switch } from '../ui/index.ts';
 import { api, type Account } from './api.ts';
 import { errorText } from './TeamApp.tsx';
 import { LanguageSwitch } from './TeamApp.tsx';
+import { TeamBar } from './TeamBar.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
 import { YourSignIn } from './YourSignIn.tsx';
 import { ListenerRules } from './ListenerRules.tsx';
 import { SpeakerLanguages } from './SpeakerLanguages.tsx';
 import { t } from './i18n.ts';
+import { showFlags } from './flags.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   return (
+    <>
+    <TeamBar account={account} current="settings" onSignOut={onSignOut} />
     <main class="tm tm--narrow">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team">
@@ -38,7 +42,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
       <SpeakerLanguages owner={account.role === 'owner'} />
       <ListeningSettings account={account} />
       <ListenerRules account={account} place="settings" />
-      <Card title={t('settings.glossary')} id="glossary">
+      <Card title={t('settings.glossary')} icon="book" id="glossary">
         <p class="tm-muted">{t('settings.glossaryNote')}</p>
         <div class="tm-gap-top">
           <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
@@ -49,7 +53,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
       <LineOutLinks account={account} />
       <WorshipSettings account={account} />
       <YourSignIn />
-      <Card title={t('settings.team')} id="team">
+      <Card title={t('settings.team')} icon="users" id="team">
         <p class="tm-muted">{t('settings.teamNote')}</p>
         <div class="tm-gap-top">
           <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
@@ -58,6 +62,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </Card>
     </main>
+    </>
   );
 }
 
@@ -68,6 +73,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
  */
 function ListeningSettings({ account }: { account: Account }): JSX.Element {
   const [required, setRequired] = useState<boolean | null>(null);
+  const [flags, setFlags] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const owner = account.role === 'owner';
 
@@ -76,11 +82,29 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
       .settings()
       .then((r) => {
         setRequired(r.settings.requireHeadphones);
+        setFlags(r.settings.showFlags !== false);
       })
       .catch((err: unknown) => {
         setError(errorText(err));
       });
   }, []);
+
+  function changeFlags(next: boolean): void {
+    const before = flags;
+    setFlags(next);
+    setError(null);
+    api
+      .setShowFlags(next)
+      .then((r) => {
+        setFlags(r.settings.showFlags !== false);
+        // The cards on this page that show languages follow at once.
+        showFlags.value = r.settings.showFlags !== false;
+      })
+      .catch((err: unknown) => {
+        setFlags(before);
+        setError(errorText(err));
+      });
+  }
 
   function change(next: boolean): void {
     const before = required;
@@ -98,7 +122,7 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
   }
 
   return (
-    <Card title={t('settings.listening')} id="listening">
+    <Card title={t('settings.listening')} icon="headphones" id="listening">
       <Switch
         label={t('settings.requireHeadphones')}
         hint={t('settings.requireHeadphonesHint')}
@@ -106,6 +130,7 @@ function ListeningSettings({ account }: { account: Account }): JSX.Element {
         disabled={!owner || required === null}
         onChange={change}
       />
+      <Switch label={t('settings.showFlags')} hint={t('settings.showFlagsHint')} checked={flags ?? true} disabled={!owner || flags === null} onChange={changeFlags} />
       {!owner ? <p class="tm-muted tm-gap-top">{t('settings.ownerOnly')}</p> : null}
       {error !== null ? (
         <p class="tm-error tm-gap-top" role="alert">

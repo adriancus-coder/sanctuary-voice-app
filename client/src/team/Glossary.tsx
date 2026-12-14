@@ -10,6 +10,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type GlossaryEntry, type GlossaryView } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
+import { TeamBar } from './TeamBar.tsx';
 import { t, tCount } from './i18n.ts';
 
 interface Draft {
@@ -76,6 +77,8 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
   const shown = (view?.entries ?? []).filter((e) => q === '' || Object.values(e.forms).some((f) => fold(f).includes(q)) || fold(e.note ?? '').includes(q));
 
   return (
+    <>
+    <TeamBar account={account} current="glossary" onSignOut={onSignOut} />
     <main class="tm tm--narrow">
       <div class="tm-top">
         <a class="tm-link tm-top__back" href="/team/settings">
@@ -93,12 +96,12 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         </div>
       </header>
 
-      <Card title={t('glossary.how')}>
+      <Card title={t('glossary.how')} icon="info">
         <p class="tm-muted">{t('glossary.intro')}</p>
         <p class="tm-muted tm-gap-top">{t('glossary.when')}</p>
       </Card>
 
-      <Card title={view ? tCount('terms', view.entries.length) : t('glossary.terms')}>
+      <Card title={view ? tCount('terms', view.entries.length) : t('glossary.terms')} icon="book">
         {error !== null ? (
           <p class="tm-error" role="alert">
             {error}
@@ -226,7 +229,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         </ul>
       </Card>
 
-      <Card title={t('glossary.liveTitle')}>
+      <Card title={t('glossary.liveTitle')} icon="signal">
         <p class="tm-muted">{t('glossary.liveNote')}</p>
         <div class="tm-row tm-gap-top">
           {languages
@@ -253,6 +256,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
         {preview !== null ? <pre class="tm-glossary__preview">{preview.text}</pre> : null}
       </Card>
     </main>
+    </>
   );
 }
 

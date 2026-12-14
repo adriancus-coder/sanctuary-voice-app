@@ -10,11 +10,26 @@
   flex-direction: column;
   gap: var(--sv-space-5);
 }
-.tm--narrow {
+.tm--narrow,
+.tm--stage {
   max-width: 36rem;
 }
 .tm--wide {
   max-width: 88rem;
+}
+/* On a desktop the pages made of section cards (settings, team, glossary) are a
+   centred column, and the page before Start opens out to a stage. */
+@media (min-width: 68rem) {
+  .tm--narrow {
+    max-width: 44rem;
+  }
+  .tm--stage {
+    max-width: 75rem;
+  }
+  .tm {
+    padding-top: var(--sv-space-5);
+    padding-inline: var(--sv-space-5);
+  }
 }
 .tm--center {
   min-height: 100dvh;
@@ -23,6 +38,25 @@
 }
 .tm-auth {
   width: min(26rem, 100%);
+}
+/* The mark and name above the card. Desktop only: below 68rem these pages stay as they were. */
+.tm-authbrand {
+  display: none;
+}
+@media (min-width: 68rem) {
+  .tm-authbrand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sv-space-3);
+    margin: 0;
+    font-size: var(--sv-text-lg);
+    font-weight: var(--sv-weight-semibold);
+    letter-spacing: var(--sv-tracking-tight);
+  }
+  .tm-auth {
+    padding: var(--sv-space-6);
+  }
 }
 .tm-auth form {
   display: flex;
@@ -76,6 +110,9 @@ button.tm-link {
   gap: var(--sv-space-2) var(--sv-space-3);
 }
 .tm-top__app {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
   flex: 1 0 auto;
   margin-inline-end: auto;
   color: var(--sv-text-muted);
@@ -135,6 +172,116 @@ button.tm-link {
   }
 }
 
+/* ---- App bar (from 68rem up) -------------------------------------------- */
+/* Across the top of every signed-in team page: the mark and name, the pages,
+   the interface language, the account and sign out. Below 68rem it is not
+   there and the small top row above stays as it was. */
+.tm-appbar {
+  display: none;
+}
+@media (min-width: 68rem) {
+  .tm-appbar {
+    display: block;
+    background: var(--sv-surface);
+    border-bottom: 1px solid var(--sv-hairline);
+  }
+  .tm-top {
+    display: none;
+  }
+}
+.tm-appbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  max-width: 88rem;
+  min-height: 64px;
+  margin-inline: auto;
+  padding: var(--sv-space-2) var(--sv-space-4);
+}
+.tm-appbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  min-height: var(--sv-touch);
+  color: var(--sv-text);
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+  letter-spacing: var(--sv-tracking-tight);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tm-appbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline: var(--sv-space-2) auto;
+}
+.tm-appbar__link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sv-touch);
+  padding-inline: var(--sv-space-3);
+  border-radius: var(--sv-radius-pill);
+  color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tm-appbar__link:hover {
+  color: var(--sv-text);
+  background: var(--sv-surface-2);
+}
+/* The page you are on: ink on the warm tint, with an amber bar under the word. */
+.tm-appbar__link.is-current {
+  color: var(--sv-text);
+  background: var(--sv-accent-tint);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-appbar__link.is-current::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--sv-space-3);
+  bottom: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sv-accent-strong);
+}
+.tm-appbar__account {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-text);
+  color: var(--sv-surface);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-appbar .sv-btn--ghost {
+  margin-inline-start: calc(-1 * var(--sv-space-2));
+  padding-inline: var(--sv-space-3);
+  white-space: nowrap;
+}
+/* With room to spare, the bar breathes. */
+@media (min-width: 80rem) {
+  .tm-appbar__inner {
+    gap: var(--sv-space-4);
+    padding-inline: var(--sv-space-5);
+  }
+  .tm-appbar__nav {
+    gap: var(--sv-space-1);
+    margin-inline-start: var(--sv-space-4);
+  }
+  .tm-appbar__link {
+    padding-inline: var(--sv-space-4);
+  }
+  .tm-appbar__link.is-current::after {
+    inset-inline: var(--sv-space-4);
+  }
+}
+
 /* ---- Heading ------------------------------------------------------------- */
 .tm-head {
   display: flex;
@@ -184,6 +331,7 @@ button.tm-link {
 .tm-link {
   display: inline-flex;
   align-items: center;
+  gap: var(--sv-space-2);
   min-height: var(--sv-touch);
   padding-inline: var(--sv-space-2);
   margin-inline: calc(-1 * var(--sv-space-2));
@@ -500,7 +648,7 @@ a.tm-statusbar__alert:hover {
 .tm-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--sv-space-1);
+  gap: var(--sv-space-2);
   min-height: var(--sv-touch);
   padding: 0 var(--sv-space-4);
   border-radius: var(--sv-radius-pill);
@@ -656,6 +804,147 @@ a.tm-statusbar__alert:hover {
   overflow-wrap: anywhere;
 }
 
+/* ---- Before start on a desktop (from 68rem): hero panel, three cards ------ */
+.tm-before--wide {
+  gap: var(--sv-space-5);
+}
+/* The dark panel across the page: the state, the church, what is ready, and
+   the one action. It is a piece of the dark world set into the light page. */
+.tm-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sv-space-7);
+  padding: var(--sv-space-7);
+  border-radius: 28px;
+  background:
+    radial-gradient(52% 130% at 88% 50%, rgba(245, 184, 61, 0.14), transparent 70%),
+    var(--sv-bg);
+  color: var(--sv-text);
+  box-shadow: var(--sv-shadow);
+}
+/* Large, faint voice bars behind the content. They do not move: decoration. */
+.tm-hero__bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--sv-space-7);
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(to right, transparent 12%, #000 70%);
+  mask-image: linear-gradient(to right, transparent 12%, #000 70%);
+  pointer-events: none;
+}
+.tm-hero__bars span {
+  flex: none;
+  width: 10px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-surface-2);
+}
+.tm-hero__main,
+.tm-hero__action {
+  position: relative;
+}
+.tm-hero__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sv-space-4);
+  min-width: 0;
+}
+.tm-hero__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  padding: var(--sv-space-1) var(--sv-space-3);
+  border-radius: var(--sv-radius-pill);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-hero__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-off);
+}
+.tm-hero__title {
+  margin: 0;
+  font-size: var(--sv-text-3xl);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-tight);
+  letter-spacing: var(--sv-tracking-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tm-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2) var(--sv-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-hero__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  color: var(--sv-text);
+}
+.tm-hero__fact svg {
+  flex: none;
+  color: var(--sv-ok);
+}
+/* Not ready: said in the warning colour, with the warning sign, not by colour alone. */
+.tm-hero__fact.is-warning,
+.tm-hero__fact.is-warning svg {
+  color: var(--sv-warning);
+}
+.tm-hero__fact.is-unknown {
+  color: var(--sv-text-muted);
+}
+.tm-hero__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-4);
+  max-width: 22rem;
+  text-align: center;
+}
+.tm-hero__action .sv-btn {
+  min-height: 72px;
+  padding-inline: var(--sv-space-7);
+  border-radius: var(--sv-radius-lg);
+  font-size: var(--sv-text-lg);
+  box-shadow: var(--sv-glow-ring);
+}
+.tm-hero__action .sv-btn:disabled {
+  box-shadow: none;
+}
+.tm-hero__hint {
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  line-height: var(--sv-leading-normal);
+}
+/* Microphone, languages, listener link: one row, wrapping when the page narrows. */
+.tm-before__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--sv-space-4);
+  align-items: start;
+}
+.tm-before__cards .tm-plink__code {
+  max-width: 14rem;
+  margin-inline: auto;
+}
+
 /* Before Start: the speaker's language in one line, changed in Settings. */
 .tm-speakerline {
   display: flex;
@@ -668,6 +957,12 @@ a.tm-statusbar__alert:hover {
 .tm-speakerline .tm-link {
   margin-inline: 0;
   padding-inline: 0;
+}
+/* The same line inside the languages card (desktop). */
+.tm-speakerline--incard {
+  margin-top: var(--sv-space-4);
+  padding-top: var(--sv-space-3);
+  border-top: 1px solid var(--sv-hairline);
 }
 
 /* Live screen: the listener link and QR for late arrivals, compact until asked. */
@@ -692,10 +987,16 @@ a.tm-statusbar__alert:hover {
   flex-direction: column;
   gap: var(--sv-space-3);
 }
+/* Two columns on a phone, as many as fit on a tablet, one row on a desktop. */
 .tm-signals__row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--sv-space-3);
+}
+@media (min-width: 68rem) {
+  .tm-signals__row {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
 }
 /* One tap, one sentence on every phone: warm tiles with a picture, so the
    operator finds "Ne ridicăm" without reading. */
@@ -709,7 +1010,8 @@ a.tm-statusbar__alert:hover {
   padding: var(--sv-space-3) var(--sv-space-4) var(--sv-space-4);
   border: 1px solid color-mix(in srgb, var(--sv-accent) 45%, var(--sv-border));
   border-radius: var(--sv-radius);
-  background: color-mix(in srgb, var(--sv-accent) 14%, var(--sv-surface));
+  background: var(--sv-accent-tint);
+  box-shadow: var(--sv-raise);
   color: var(--sv-text);
   font: inherit;
   font-size: var(--sv-text-md);
@@ -743,6 +1045,7 @@ a.tm-statusbar__alert:hover {
 .tm-signal--other {
   border: 2px dashed var(--sv-border-strong);
   background: transparent;
+  box-shadow: none;
 }
 .tm-signal--other .tm-signal__icon {
   background: var(--sv-surface-2);
@@ -800,7 +1103,7 @@ a.tm-statusbar__alert:hover {
 }
 @media (min-width: 68rem) {
   .tm-live__grid {
-    grid-template-columns: 21rem minmax(0, 1fr);
+    grid-template-columns: 23rem minmax(0, 1fr);
   }
 }
 
@@ -810,23 +1113,23 @@ a.tm-statusbar__alert:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
   gap: var(--sv-space-2);
 }
 .tm-langrow {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--sv-space-1);
+  gap: var(--sv-space-2);
   min-width: 0;
   padding: var(--sv-space-3);
-  border: 1px solid var(--sv-border);
+  border: 1px solid var(--sv-hairline);
   border-radius: var(--sv-radius-sm);
-  background: var(--sv-surface-2);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
 }
 .tm-langrow.has-listeners {
-  background: color-mix(in srgb, var(--sv-ok) 8%, var(--sv-surface));
-  border-color: color-mix(in srgb, var(--sv-ok) 35%, var(--sv-border));
+  border-color: color-mix(in srgb, var(--sv-ok) 40%, var(--sv-border));
 }
 .tm-langrow.is-problem {
   background: var(--sv-problem-tint);
@@ -839,17 +1142,6 @@ a.tm-statusbar__alert:hover {
   min-width: 0;
   max-width: 100%;
 }
-.tm-langrow__code {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--sv-surface);
-  border: 1px solid var(--sv-border);
-  color: var(--sv-text-muted);
-  font-size: var(--sv-text-xs);
-  font-weight: var(--sv-weight-bold);
-  letter-spacing: 0.04em;
-}
 .tm-langrow__name {
   min-width: 0;
   overflow: hidden;
@@ -857,16 +1149,36 @@ a.tm-statusbar__alert:hover {
   white-space: nowrap;
   font-weight: var(--sv-weight-semibold);
 }
+/* The status pill: "n ascultători" in the ok colour, "în așteptare" quiet. */
 .tm-langrow__count {
-  font-size: var(--sv-text-base);
-  font-weight: var(--sv-weight-bold);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px var(--sv-space-2);
+  border-radius: var(--sv-radius-pill);
+  background: color-mix(in srgb, var(--sv-ok) 8%, var(--sv-surface));
+  color: var(--sv-ok);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: var(--sv-leading-snug);
+  white-space: nowrap;
 }
 .tm-langrow__count.is-waiting {
-  font-size: var(--sv-text-base);
-  font-weight: var(--sv-weight-medium);
+  background: var(--sv-surface-2);
   color: var(--sv-text-muted);
+  font-weight: var(--sv-weight-medium);
+}
+.tm-langrow__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--sv-radius-round);
+  background: currentColor;
+}
+.tm-langrow__count.is-waiting .tm-langrow__dot {
+  background: var(--sv-off);
 }
 .tm-langrow__note {
   color: var(--sv-text-muted);
@@ -1652,8 +1964,10 @@ a.sv-btn {
   margin: var(--sv-space-3) 0 0;
 }
 
-/* The phone's help guide and its conversation with the team, inside an opened listener. */
-.tm-help {
+/* The phone's help guide and its conversation with the team, inside an opened
+   listener. (Scoped to the block: a card's folded "Mai multe detalii" is a
+   <details> with the same class and must not get this line under it.) */
+div.tm-help {
   display: flex;
   flex-direction: column;
   gap: var(--sv-space-2);

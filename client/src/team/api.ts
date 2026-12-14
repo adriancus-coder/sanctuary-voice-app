@@ -140,6 +140,8 @@ export interface ChurchSettings {
   readonly voiceName: string | null;
   readonly listenerLimit: number | null;
   readonly requireHeadphones: boolean;
+  /** "Arată steaguri la limbi" (absent from an older server: flags are shown). */
+  readonly showFlags?: boolean;
   /** The speaker languages the church set, the usual one first; empty when it uses the default. */
   readonly speakerLanguages: readonly string[];
   /** The speaker languages in use: the church's own, or the default. */
@@ -247,6 +249,7 @@ export const api = {
   glossaryLiveInstruction: (language: string) => call<{ instruction: string }>('GET', `/api/team/glossary/live-instruction?language=${enc(language)}`),
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
   setRequireHeadphones: (requireHeadphones: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { requireHeadphones }),
+  setShowFlags: (showFlags: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { showFlags }),
   setSpeakerLanguages: (speakerLanguages: readonly string[]) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { speakerLanguages }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
 
