@@ -52,7 +52,7 @@ Server to server, called by the worship app's server. Answers are
 | `GET /api/bridge/events` | pairing token | The church's single live service (`live` while it runs) |
 | `POST /api/bridge/connect` `{ svEventId, worshipEventName }` | pairing token | Returns a bridge token for today's connection |
 | `POST /api/bridge/exchange` `{ code }` | a typed connection code | Same result as connect |
-| `GET /api/bridge/status` | bridge token | Whether the connection is still valid |
+| `GET /api/bridge/status` | bridge token | Whether the connection is still valid, and `songTranslation: { available, quotaSpentUntil }`: whether song lyrics can be translated now, and if the Google key's daily limit is spent, until when (ms) |
 | `POST /api/bridge/revoke` | bridge token | Ends this connection |
 | `POST /api/bridge/unpair` | pairing token | Ends the pairing |
 
@@ -64,6 +64,7 @@ handshake:
 | worship app → here | `setlist.sections` | Every section: `hash`, `text`, `title`, `label` (up to 600) |
 | worship app → here | `song.current` | The section on screen, its language, and optionally the next section's label and hash |
 | worship app → here | `song.clear` | No song on screen |
+| worship app → here | `screen.language` | `{ lang }` or `{ lang: null }`: the language its translation screen shows, so songs are translated into it even with no listener in it (the worship app does not send this yet) |
 | here → worship app | `bridge.ready` | The event id and the target languages |
 | here → worship app | `translation.partial` | A line in progress: `{ entryId, partial: true, translations: { lang: text } }` |
 | here → worship app | `translation.final` | A finished line: `{ id, translations: { lang: text } }` |
@@ -73,16 +74,30 @@ Listeners' phones fetch a prepared song voice from
 
 ## How songs are prepared
 
-- Each section is translated as text once per language and remembered by its
-  hash, so a repeated chorus costs nothing more.
+- One request to the text model per song: its title, its section labels
+  ("Verse 1", "Chorus") and every section, into every target language at once.
+  Only the setlist is translated ahead: the song on screen, then the next one,
+  then the rest in order.
+- Target languages are those of the listeners connected now, plus the
+  worship app's screen language if it sent one; never the sung language. A
+  listener in a new language gets the section on screen first (within about a
+  second), then the next section, then the rest. A language nobody hears any
+  more gets nothing new.
+- Every title, label and section is kept in the database per church, keyed by
+  a hash of its text, the two languages, the model and the glossary terms
+  used, so the same text is never asked for twice, across a reconnect, a
+  restart or a week. A glossary change makes only the affected entries stale.
+  They are deleted with the church (`docs/PRIVACY.md`).
 - Voice is prepared ahead: the first section of each song, then one step ahead
-  of what is on screen, and only for languages someone is listening to.
-- The setlist does not say which language a song is in. It is learned from the
-  first `song.current` and remembered while the server runs.
-- Song titles stay as written; section labels ("Verse 1", "Chorus") are
-  translated.
-- Translations and voices are held in memory only (voices within 48 MB) and are
-  dropped when the service stops; lyrics when the worship app disconnects.
+  of what is on screen, and only for languages someone is listening to. Voices
+  are held in memory (within 48 MB) and dropped when the service stops.
+- The setlist does not say which language a song is in. It is learned from
+  `song.current` and kept per church; before that, the church's speaker
+  language is assumed.
+- When the Google key's daily limit is spent, no text is asked for until the
+  time Google gave (or midnight Pacific). A section without a translation is
+  shown to listeners as sung, marked "not translated", and the speech is not
+  paused for it. The operator sees the reason and the time on the Live tab.
 
 ## What is stored
 
@@ -97,6 +112,7 @@ one.
 | --- | --- | --- |
 | The worship app rejects the pairing code | The code is older than 10 minutes or was already used | Make a new code |
 | The Songs card says not connected on a service day | Yesterday's connection has expired (12 hours) | Connect the event again from the worship app |
+| Lyrics are shown as sung, marked "not translated", and the Live tab says the daily limit is reached | The Google key's daily request limit (500 a day on the free tier) is spent | Wait until the time shown, or use a paid key; Settings shows today's requests |
 | Songs appear but nothing is read aloud | The listener turned song voice off, or the voice was not ready in time | The text is still shown; the next section is prepared ahead |
 | Listeners in one language see no song | The song is in that language | Expected |
 | The worship app shows no speech text | Sending the translation is switched off, or the service is not started | Switch it on under Songs → Connection settings; start the translation |

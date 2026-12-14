@@ -7,14 +7,18 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { Button, Card, Switch } from '../ui/index.ts';
-import { api, type Account, type BridgeCode, type BridgeView, type ServiceSnapshot } from './api.ts';
+import { api, type Account, type BridgeCode, type BridgeView, type ServiceSnapshot, type TextUsage } from './api.ts';
+import { CARD_IDS } from './status-alerts.ts';
 import { errorText } from './TeamApp.tsx';
 import { clockText, dateTimeText, t } from './i18n.ts';
 
 const POLL_MS = 5000;
 
-/** The bridge's state, re-read every few seconds while the page is visible. */
-function useBridge(): { view: BridgeView | null; reload: () => void } {
+/**
+ * The bridge's state, re-read every few seconds while the page is visible and
+ * `enabled` (the live screen reads it only while the service runs).
+ */
+export function useBridge(enabled = true): { view: BridgeView | null; reload: () => void } {
   const [view, setView] = useState<BridgeView | null>(null);
   const reload = useCallback(() => {
     void api
@@ -23,6 +27,7 @@ function useBridge(): { view: BridgeView | null; reload: () => void } {
       .catch(() => undefined);
   }, []);
   useEffect(() => {
+    if (!enabled) return;
     reload();
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') reload();
@@ -30,8 +35,29 @@ function useBridge(): { view: BridgeView | null; reload: () => void } {
     return () => {
       clearInterval(timer);
     };
-  }, [reload]);
+  }, [reload, enabled]);
   return { view, reload };
+}
+
+/** Until about when (ms) song lyrics cannot be translated, while the worship app is connected: the Google key's daily limit. */
+export function songsSpentUntil(view: BridgeView | null): number | null {
+  if (!view?.online || view.quotaSpentUntil === null) return null;
+  const until = Date.parse(view.quotaSpentUntil);
+  return Number.isFinite(until) ? until : null;
+}
+
+/** Why the lyrics are not being translated now, if they are not: the daily limit, or no one to translate them for. */
+function SongsTranslationNote({ view }: { view: BridgeView }): JSX.Element | null {
+  const until = songsSpentUntil(view);
+  if (until !== null) {
+    return (
+      <p class="tm-warning tm-small tm-gap-top" role="status">
+        {t('songs.quotaSpent', { time: clockText(until) })}
+      </p>
+    );
+  }
+  if (view.canTranslate && view.songs.sections > 0 && view.songs.targets.length === 0) return <p class="tm-muted tm-small tm-gap-top">{t('songs.noTargets')}</p>;
+  return null;
 }
 
 function SendTextSwitch({ view, reload }: { view: BridgeView; reload: () => void }): JSX.Element {
@@ -90,19 +116,19 @@ function SongPauseNotice({ service }: { service: ServiceSnapshot }): JSX.Element
   );
 }
 
-/** Screen 6, left column: "Cântări". */
-export function SongsCard({ service }: { service: ServiceSnapshot }): JSX.Element {
-  const { view } = useBridge();
-  if (!view) return <Card title={t('songs.title')} icon="note" />;
+/** Screen 6, left column: "Cântări". `view` is read by the operator's screen, which also shows it in the status bar. */
+export function SongsCard({ service, view }: { service: ServiceSnapshot; view: BridgeView | null }): JSX.Element {
+  if (!view) return <Card title={t('songs.title')} icon="note" id={CARD_IDS.songs} />;
   const paired = view.pairings[0];
   const { songs } = view;
   return (
-    <Card title={t('songs.title')} icon="note">
+    <Card title={t('songs.title')} icon="note" id={CARD_IDS.songs}>
       {view.online ? (
         <>
           <p class="tm-status is-ok">{t('songs.connected')}</p>
           <p class="tm-songs__now">{songs.current ? t('songs.now', { title: songs.current.title, label: songs.current.label }) : t('songs.none')}</p>
           <p class="tm-muted tm-small">{songs.sections > 0 ? t('songs.prepared', { done: songs.translated, total: songs.sections }) : t('songs.waiting')}</p>
+          <SongsTranslationNote view={view} />
           <SongPauseNotice service={service} />
           {!view.canTranslate ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noTranslator')}</p> : !view.canVoice ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noVoice')}</p> : null}
         </>
@@ -137,6 +163,36 @@ function CodePanel({ title, code, steps, onHide }: { title: string; code: Bridge
         {t('worship.codeHide')}
       </Button>
     </div>
+  );
+}
+
+/**
+ * How many text translation requests went to Google today, and when its daily
+ * limit starts again, or until when it is spent. Read with the bridge's state.
+ */
+function TextUsageSection({ stamp }: { stamp: BridgeView }): JSX.Element | null {
+  const [usage, setUsage] = useState<TextUsage | null>(null);
+  useEffect(() => {
+    void api
+      .usage()
+      .then(setUsage)
+      .catch(() => undefined);
+  }, [stamp]);
+  if (!usage?.configured) return null;
+  const spent = usage.quotaSpentUntil !== null ? Date.parse(usage.quotaSpentUntil) : null;
+  return (
+    <section class="tm-set" aria-labelledby="tm-usage-heading">
+      <h4 class="tm-set__heading" id="tm-usage-heading">
+        {t('usage.heading')}
+      </h4>
+      <p>{t('usage.count', { count: usage.textRequests })}</p>
+      {spent !== null ? (
+        <p class="tm-warning tm-small">{t('usage.spent', { time: clockText(spent) })}</p>
+      ) : (
+        <p class="tm-muted tm-small">{t('usage.reset', { time: clockText(Date.parse(usage.resetsAt)) })}</p>
+      )}
+      <p class="tm-muted tm-small">{t('usage.note')}</p>
+    </section>
   );
 }
 
@@ -315,6 +371,7 @@ export function WorshipSettings({ account }: { account: Account }): JSX.Element 
       <section class="tm-set">
         <PauseAtSongsSwitch view={view} reload={reload} />
       </section>
+      <TextUsageSection stamp={view} />
     </Card>
   );
 }

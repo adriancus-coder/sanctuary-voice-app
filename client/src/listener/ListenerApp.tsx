@@ -374,7 +374,7 @@ export function ListenerApp(): JSX.Element {
         S.sourceFlow.value = S.addToFlow(S.sourceFlow.value, message);
         break;
       case 'song':
-        S.song.value = { title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel, nextLine: message.nextLine };
+        S.song.value = { title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel, nextLine: message.nextLine, translated: message.translated !== false };
         // The voice reads the section once, as it starts — unless the person turned that off.
         audio.current?.stopCue();
         if (S.songVoice.value && message.audioUrl !== null) void audio.current?.playCue(message.audioUrl, SONG_VOICE_MAX_MS);

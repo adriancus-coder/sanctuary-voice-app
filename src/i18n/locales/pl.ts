@@ -26,6 +26,7 @@ export const pl: Strings = {
   'read.larger': 'Większy tekst',
   'song.label': 'Pieśń',
   'song.next': 'Dalej: {section}',
+  'song.asSung': 'Teraz bez tłumaczenia. Pokazane tak, jak jest śpiewane.',
   'song.voiceReadsVerses': 'Głos czyta wersy — raz, na początku zwrotki',
   'waiting.heading': 'Wkrótce się zacznie',
   'waiting.note': 'Tłumaczenie jeszcze się nie zaczęło. Ten ekran uruchomi się sam.',

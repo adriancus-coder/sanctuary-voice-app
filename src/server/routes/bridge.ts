@@ -40,6 +40,10 @@ const bodyOf = (request: FastifyRequest): Record<string, unknown> => (typeof req
 
 export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): void {
   const languagesOf = (churchId: string): string[] => ctx.churchLanguages.list(churchId).map((l) => l.code);
+  const spentUntil = (): string | null => {
+    const until = ctx.textQuota.spentUntil;
+    return until !== null ? new Date(until).toISOString() : null;
+  };
 
   /** The body of a successful exchange or paired connect. */
   const grant = (churchId: string, pairingId: string | null, eventName: string): Record<string, unknown> => {
@@ -119,6 +123,8 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
       targetLanguages: languagesOf(connection.churchId),
       expiresAt: Date.parse(connection.expiresAt),
       lastSeenAt: connection.lastSeenAt !== null ? Date.parse(connection.lastSeenAt) : null,
+      // Song lyrics cannot be translated while the text model's daily quota is spent: until when (ms), else null.
+      songTranslation: { available: ctx.songs.canTranslate && ctx.textQuota.open, quotaSpentUntil: ctx.textQuota.spentUntil },
     });
   });
 
@@ -146,6 +152,8 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
       connections: ctx.bridgeStore.connections(churchId).map(view),
       online: ctx.bridge.isConnected(churchId),
       songs: ctx.songs.status(churchId),
+      // While the text model's daily quota is spent, songs cannot be translated: until when.
+      quotaSpentUntil: spentUntil(),
       canTranslate: ctx.songs.canTranslate,
       canVoice: ctx.songs.canVoice,
       sendText: ctx.churchSettings.get(churchId).bridgeText,

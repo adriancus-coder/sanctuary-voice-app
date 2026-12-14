@@ -387,6 +387,52 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 14,
+    name: 'text_usage',
+    up: (db) => {
+      db.exec(`
+        -- Requests to the text model per day (Pacific time, when Google's daily quota resets).
+        CREATE TABLE text_usage (
+          day       TEXT PRIMARY KEY,
+          requests  INTEGER NOT NULL
+        ) STRICT;
+      `);
+    },
+  },
+  {
+    version: 15,
+    name: 'song_translation',
+    up: (db) => {
+      db.exec(`
+        -- Song lyrics translated for the listeners, kept so a song sung again
+        -- costs no request. The lyrics are the church's own content: stored
+        -- with the church and deleted with it. Kept by the source text's
+        -- SHA-256, the two languages, the model and the glossary terms used
+        -- (a hash of the terms that occur in the text; '' for none), so a
+        -- glossary change makes only the entries it touches stale.
+        CREATE TABLE song_translation (
+          church_id    TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          kind         TEXT NOT NULL CHECK (kind IN ('title', 'label', 'section')),
+          text_hash    TEXT NOT NULL,
+          source_lang  TEXT NOT NULL,
+          target_lang  TEXT NOT NULL,
+          model        TEXT NOT NULL,
+          glossary     TEXT NOT NULL,
+          translation  TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          used_at      TEXT NOT NULL,
+          PRIMARY KEY (church_id, kind, text_hash, source_lang, target_lang, model, glossary)
+        ) STRICT;
+        -- The language the church's songs are sung in, as the worship app last said.
+        CREATE TABLE song_language (
+          church_id  TEXT PRIMARY KEY REFERENCES church(id) ON DELETE CASCADE,
+          lang       TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

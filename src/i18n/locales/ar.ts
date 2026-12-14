@@ -26,6 +26,7 @@ export const ar: Strings = {
   'read.larger': 'نص أكبر',
   'song.label': 'ترنيمة',
   'song.next': 'التالي: {section}',
+  'song.asSung': 'غير مترجم الآن. يُعرض كما يُرتَّل.',
   'song.voiceReadsVerses': 'الصوت يقرأ الأبيات — مرة واحدة، في بداية المقطع',
   'waiting.heading': 'تبدأ قريبًا',
   'waiting.note': 'لم تبدأ الترجمة بعد. ستبدأ هذه الشاشة وحدها.',

@@ -26,6 +26,7 @@ export const ja: Strings = {
   'read.larger': '文字を大きく',
   'song.label': '賛美',
   'song.next': '次: {section}',
+  'song.asSung': '現在は翻訳されていません。歌われている言葉のまま表示しています。',
   'song.voiceReadsVerses': '音声が歌詞を読みます — 節の始めに一度だけ',
   'waiting.heading': 'まもなく始まります',
   'waiting.note': '通訳はまだ始まっていません。この画面は自動的に始まります。',

@@ -26,6 +26,7 @@ export const de: Strings = {
   'read.larger': 'Größere Schrift',
   'song.label': 'Lied',
   'song.next': 'Als Nächstes: {section}',
+  'song.asSung': 'Gerade nicht übersetzt. So angezeigt, wie gesungen wird.',
   'song.voiceReadsVerses': 'Die Stimme liest die Verse — einmal, am Anfang der Strophe',
   'waiting.heading': 'Gleich geht es los',
   'waiting.note': 'Die Übersetzung hat noch nicht begonnen. Dieser Bildschirm startet von selbst.',

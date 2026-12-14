@@ -26,6 +26,7 @@ export const ko: Strings = {
   'read.larger': '글자 크게',
   'song.label': '찬양',
   'song.next': '다음: {section}',
+  'song.asSung': '지금은 번역되지 않았습니다. 부르는 그대로 표시됩니다.',
   'song.voiceReadsVerses': '음성이 가사를 읽습니다 — 절이 시작될 때 한 번',
   'waiting.heading': '곧 시작합니다',
   'waiting.note': '통역이 아직 시작되지 않았습니다. 이 화면은 자동으로 시작됩니다.',

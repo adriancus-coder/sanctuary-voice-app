@@ -26,6 +26,7 @@ export const hu: Strings = {
   'read.larger': 'Nagyobb szöveg',
   'song.label': 'Ének',
   'song.next': 'Következik: {section}',
+  'song.asSung': 'Most nincs fordítás. Úgy látható, ahogy éneklik.',
   'song.voiceReadsVerses': 'A hang felolvassa a sorokat — egyszer, a versszak elején',
   'waiting.heading': 'Hamarosan kezdődik',
   'waiting.note': 'A fordítás még nem kezdődött el. Ez a képernyő magától indul.',

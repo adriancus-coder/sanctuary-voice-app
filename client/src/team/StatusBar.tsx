@@ -10,7 +10,7 @@ import type { EventLanguage, ListenerInfo, ServiceSnapshot } from './api.ts';
 import { hasProblem } from './ListenerDetail.tsx';
 import type { OperatorMic } from './mic.ts';
 import { MIC_SILENT_MS, statusAlerts, type StatusAlert } from './status-alerts.ts';
-import { t, tCount } from './i18n.ts';
+import { clockText, t, tCount } from './i18n.ts';
 
 /** True once this device's microphone has been sending without any sound for MIC_SILENT_MS. */
 function useMicSilent(mic: OperatorMic): boolean {
@@ -47,6 +47,8 @@ function textOf(alert: StatusAlert, languages: readonly EventLanguage[]): string
       return t('bar.langDown', { languages: names });
     case 'langWaiting':
       return t('bar.langWaiting', { languages: names });
+    case 'songsQuota':
+      return t('bar.songsQuota', { time: clockText(alert.until ?? Date.now()) });
     case 'phones':
       return t('bar.problems', { phones: tCount('phones', alert.count) });
   }
@@ -58,6 +60,8 @@ export interface StatusBarProps {
   readonly listeners: readonly ListenerInfo[];
   readonly mic: OperatorMic;
   readonly linkLost: boolean;
+  /** Song lyrics cannot be translated until about then (ms): the Google key's daily limit. */
+  readonly songsSpentUntil: number | null;
   /** "42 de minute", as the heading says it. */
   readonly duration: string;
   readonly churchName: string;
@@ -70,9 +74,9 @@ export interface StatusBarProps {
  * for how long, where, for how many), what needs attention, and the one
  * action that ends it. It stays at the top while the page scrolls.
  */
-export function StatusBar({ service, languages, listeners, mic, linkLost, duration, churchName, actions }: StatusBarProps): JSX.Element {
+export function StatusBar({ service, languages, listeners, mic, linkLost, songsSpentUntil, duration, churchName, actions }: StatusBarProps): JSX.Element {
   const micSilent = useMicSilent(mic);
-  const alerts = statusAlerts({ linkLost, service, troubled: listeners.filter(hasProblem).length, micSending: mic.sending.value, micSilent });
+  const alerts = statusAlerts({ linkLost, service, troubled: listeners.filter(hasProblem).length, micSending: mic.sending.value, micSilent, songsSpentUntil });
   // Once the page has scrolled past where the bar starts, it is "stuck" at the top: on a phone it then folds to one line.
   const sentinel = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);

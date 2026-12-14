@@ -62,7 +62,8 @@ export type ServerMessage =
   /** A message from the team: typed text (already in the listener's language) or a built-in one the phone words itself. */
   | { readonly t: 'message'; readonly text: string | null; readonly preset: string | null }
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
-  | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null }
+  /** A song section; `translated` false: it could not be translated now and is shown as sung. */
+  | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null; readonly translated: boolean }
   | { readonly t: 'song-clear' }
   /** The church's event languages changed (one added mid-service): the phones' language pickers update. */
   | { readonly t: 'languages'; readonly languages: readonly ListenerLanguage[] }

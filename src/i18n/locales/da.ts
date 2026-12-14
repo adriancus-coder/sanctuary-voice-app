@@ -26,6 +26,7 @@ export const da: Strings = {
   'read.larger': 'Større tekst',
   'song.label': 'Sang',
   'song.next': 'Næste: {section}',
+  'song.asSung': 'Ikke oversat lige nu. Vises, som det synges.',
   'song.voiceReadsVerses': 'Stemmen læser versene — én gang, i starten af verset',
   'waiting.heading': 'Starter snart',
   'waiting.note': 'Oversættelsen er ikke startet endnu. Denne skærm starter af sig selv.',

@@ -3,7 +3,10 @@
  * app's server connects to (its token in the handshake), and the link between
  * that socket and this church's live service.
  *
- * Worship app → here: `setlist.sections`, `song.current`, `song.clear`.
+ * Worship app → here: `setlist.sections`, `song.current`, `song.clear`, and
+ * `screen.language` ({ lang } or { lang: null }): the language its translation
+ * screen shows, which songs are then translated into even with nobody
+ * listening in it.
  * Here → worship app: `bridge.ready`, `translation.partial`, `translation.final`
  * — the live speech translation, and during a song the translated section, per
  * target language.
@@ -30,6 +33,7 @@ const sectionSchema = z.object({
   label: z.string().max(120).default(''),
 });
 const setlistSchema = z.array(sectionSchema).max(600);
+const screenSchema = z.object({ lang: z.string().regex(/^[a-zA-Z-]{2,8}$/).nullable() });
 const currentSchema = sectionSchema.extend({
   lang: z.string().regex(/^[a-zA-Z-]{2,8}$/),
   nextLabel: z.string().max(120).optional(),
@@ -53,6 +57,7 @@ interface FromWorship {
   'setlist.sections': (payload: unknown) => void;
   'song.current': (payload: unknown) => void;
   'song.clear': () => void;
+  'screen.language': (payload: unknown) => void;
 }
 type NoEvents = Record<string, never>;
 type BridgeSocket = Socket<FromWorship, ToWorship, NoEvents, SocketData>;
@@ -86,7 +91,7 @@ export class BridgeHub {
         void deps.songs.relearn(churchId);
       },
       onStopped: (churchId) => {
-        // Translated lyrics are not kept after the service; consumers end with the service.
+        // The voices go with the service (translated lyrics stay on disk); consumers end with it.
         deps.songs.forgetTranslations(churchId);
         this.#songSent.delete(churchId);
         for (const socket of this.#sockets.get(churchId) ?? []) socket.data.consuming = [];
@@ -190,10 +195,19 @@ export class BridgeHub {
     socket.on('song.current', (payload) => {
       const song = currentSchema.safeParse(payload);
       if (!alive() || !song.success) return;
-      this.#d.songPause.songOn(churchId);
-      void this.#d.songs.setCurrent(churchId, song.data).then(() => {
+      // The speech is paused for the song only once its lyrics reach the listeners: a section that
+      // could not be translated (the daily quota is spent) leaves them the speech translation,
+      // also when an earlier, translated section had paused it.
+      void this.#d.songs.setCurrent(churchId, song.data).then(({ translated }) => {
+        if (!translated) this.#d.songPause.songOff(churchId);
+        else if (this.#d.songs.inSong(churchId)) this.#d.songPause.songOn(churchId);
         this.#emitSong(churchId);
       });
+    });
+    socket.on('screen.language', (payload) => {
+      const screen = screenSchema.safeParse(payload);
+      if (!alive() || !screen.success) return;
+      void this.#d.songs.setScreenLanguage(churchId, screen.data.lang);
     });
     socket.on('song.clear', () => {
       if (!alive()) return;

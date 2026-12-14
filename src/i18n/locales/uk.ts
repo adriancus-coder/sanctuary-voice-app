@@ -26,6 +26,7 @@ export const uk: Strings = {
   'read.larger': 'Більший текст',
   'song.label': 'Пісня',
   'song.next': 'Далі: {section}',
+  'song.asSung': 'Зараз без перекладу. Показано так, як співається.',
   'song.voiceReadsVerses': 'Голос читає рядки — один раз, на початку куплету',
   'waiting.heading': 'Незабаром почнеться',
   'waiting.note': 'Переклад ще не почався. Цей екран запуститься сам.',

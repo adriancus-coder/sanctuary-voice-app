@@ -22,6 +22,16 @@
  * on for minutes. The SDK applies it to each attempt of its own retries (up to
  * five attempts; checked against a local server that never answers). Callers
  * that cannot wait that long (a song section) keep their own, shorter deadline.
+ *
+ * Retries: the SDK retries 408, 409, 429 and 5xx by default. Each request here
+ * passes the documented per-request `retry_codes` without 429, so a spent daily
+ * quota is not asked again four times; quota.ts tells a daily quota from a
+ * short rate limit and retries only the latter.
+ *
+ * A whole song is one request (`translateItems`): its title, section names and
+ * sections, into every wanted language at once, as JSON keyed by language and
+ * then by part. Two levels of objects, within what the structured-output docs
+ * accept ("flatten nested objects": nothing deeper).
  */
 import { GoogleGenAI } from '@google/genai';
 import { textGlossaryBlock, type GlossaryHint } from '../glossary/glossary.ts';
@@ -36,6 +46,19 @@ export interface TranslateRequest {
   readonly source?: string;
   readonly kind: TranslationKind;
   /** The church's glossary terms that occur in the text (see glossary.ts); only the terms are sent, never the church. */
+  readonly glossary?: readonly GlossaryHint[];
+}
+
+/**
+ * Several parts of one text (a song: its title, its section names, its
+ * sections), keyed by the caller, to translate into several languages in one
+ * request.
+ */
+export interface ItemsRequest {
+  readonly items: Readonly<Record<string, string>>;
+  readonly targets: readonly string[];
+  readonly source?: string;
+  readonly kind: 'song';
   readonly glossary?: readonly GlossaryHint[];
 }
 
@@ -55,11 +78,23 @@ export interface TextTranslator {
    * `translate` on its own.
    */
   translateStrings?(request: StringsRequest): Promise<Record<string, string>>;
+  /**
+   * Translates the parts of one song into every target language in a single
+   * request: language → part key → text. Optional: without it, each part is
+   * sent through `translate`.
+   */
+  translateItems?(request: ItemsRequest): Promise<Record<string, Record<string, string>>>;
+  /** The model that translates, part of what a stored translation is kept by. */
+  readonly model?: string | undefined;
 }
 
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
 /** One short text comes back in a second or two. */
 export const TEXT_TIMEOUT_MS = 15_000;
+/** A whole song into a few languages is a longer answer. */
+export const SONG_TIMEOUT_MS = 45_000;
+/** The SDK's default retry codes without 429 (see the note at the top). */
+const RETRY_CODES = ['408', '409', '5XX'];
 /** A whole set of interface strings is one larger answer. */
 export const STRINGS_TIMEOUT_MS = 60_000;
 
@@ -83,6 +118,40 @@ export function systemInstruction(request: TranslateRequest): string {
 export function buildPrompt(request: TranslateRequest): string {
   const source = request.source !== undefined ? `Source language: ${request.source}\n` : '';
   return `${source}Target languages: ${request.targets.join(', ')}\nText:\n${request.text}`;
+}
+
+/** The instruction for the parts of one song. Exported for the test. */
+export function itemsInstruction(request: ItemsRequest): string {
+  return `${INSTRUCTIONS.song} The input is a JSON object with the parts of one song: "t" is its title (keep it short and natural, keep names), keys starting with "l" are the names of its sections (such as Verse 1, Chorus, Bridge: use the usual word in the target language and keep the numbers), keys starting with "s" are the lyrics of its sections. Translate every part into each target language: ${request.targets.join(', ')}.${textGlossaryBlock(request.glossary)} Reply only with JSON: one key per target language code, its value an object with every input key and its translation.`;
+}
+
+/** The prompt body for the parts of one song. Exported for the test. */
+export function itemsPrompt(request: ItemsRequest): string {
+  const source = request.source !== undefined ? `Source language: ${request.source}\n` : '';
+  return `${source}Target languages: ${request.targets.join(', ')}\nParts:\n${JSON.stringify(request.items, null, 1)}`;
+}
+
+/** Reads a song reply: language → part → text, keeping only asked-for, non-empty text. */
+export function parseItems(raw: string, targets: readonly string[], keys: readonly string[]): Record<string, Record<string, string>> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('The translator did not return valid JSON.');
+  }
+  if (typeof parsed !== 'object' || parsed === null) throw new Error('The translator did not return an object.');
+  const out: Record<string, Record<string, string>> = {};
+  for (const target of targets) {
+    const byKey: unknown = (parsed as Record<string, unknown>)[target];
+    if (typeof byKey !== 'object' || byKey === null) continue;
+    const kept: Record<string, string> = {};
+    for (const key of keys) {
+      const value = (byKey as Record<string, unknown>)[key];
+      if (typeof value === 'string' && value.trim().length > 0) kept[key] = value.trim();
+    }
+    out[target] = kept;
+  }
+  return out;
 }
 
 /** The instruction for an interface string set. Exported for the test. */
@@ -118,6 +187,10 @@ export class GeminiTextTranslator implements TextTranslator {
   readonly #timeoutMs: number;
   readonly #stringsTimeoutMs: number;
 
+  get model(): string {
+    return this.#model;
+  }
+
   constructor(options: { apiKey: string; model?: string; timeoutMs?: number; stringsTimeoutMs?: number }) {
     this.#ai = new GoogleGenAI({ apiKey: options.apiKey, httpOptions: { apiVersion: 'v1beta' } });
     this.#model = options.model ?? TEXT_MODEL;
@@ -136,7 +209,7 @@ export class GeminiTextTranslator implements TextTranslator {
       response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: [...request.targets] } },
       generation_config: { thinking_level: 'minimal' },
       store: false,
-    }, { timeout_ms: this.#timeoutMs });
+    }, { timeout_ms: this.#timeoutMs, retry_codes: RETRY_CODES });
     const text = interaction.output_text;
     if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
     const out = parseTranslations(text, request.targets);
@@ -157,22 +230,56 @@ export class GeminiTextTranslator implements TextTranslator {
       response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: keys } },
       generation_config: { thinking_level: 'minimal' },
       store: false,
-    }, { timeout_ms: this.#stringsTimeoutMs });
+    }, { timeout_ms: this.#stringsTimeoutMs, retry_codes: RETRY_CODES });
     const text = interaction.output_text;
     if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
     return parseStrings(text, keys);
+  }
+
+  async translateItems(request: ItemsRequest): Promise<Record<string, Record<string, string>>> {
+    const keys = Object.keys(request.items);
+    if (keys.length === 0 || request.targets.length === 0) return {};
+    const parts: Record<string, { type: 'string' }> = {};
+    for (const key of keys) parts[key] = { type: 'string' };
+    const properties: Record<string, { type: 'object'; properties: Record<string, { type: 'string' }>; required: string[] }> = {};
+    for (const target of request.targets) properties[target] = { type: 'object', properties: parts, required: keys };
+    const interaction = await this.#ai.interactions.create({
+      model: this.#model,
+      system_instruction: itemsInstruction(request),
+      input: itemsPrompt(request),
+      response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties, required: [...request.targets] } },
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+    }, { timeout_ms: SONG_TIMEOUT_MS, retry_codes: RETRY_CODES });
+    const text = interaction.output_text;
+    if (typeof text !== 'string' || text.length === 0) throw new Error('The translator returned no text.');
+    return parseItems(text, request.targets, keys);
   }
 }
 
 /** A deterministic stand-in for tests: "[nb] text". Records what it was asked. */
 export class MockTextTranslator implements TextTranslator {
   readonly calls: TranslateRequest[] = [];
+  readonly model = 'mock';
   fail = false;
   translate(request: TranslateRequest): Promise<Record<string, string>> {
     this.calls.push(request);
     if (this.fail) return Promise.reject(new Error('mock translator failure'));
     const out: Record<string, string> = {};
     for (const target of request.targets) out[target] = `[${target}] ${request.text}`;
+    return Promise.resolve(out);
+  }
+
+  /** Song requests: "[nb] text" for every part and language. */
+  readonly itemCalls: ItemsRequest[] = [];
+  translateItems(request: ItemsRequest): Promise<Record<string, Record<string, string>>> {
+    this.itemCalls.push(request);
+    if (this.fail) return Promise.reject(new Error('mock translator failure'));
+    const out: Record<string, Record<string, string>> = {};
+    for (const target of request.targets) {
+      out[target] = {};
+      for (const [key, value] of Object.entries(request.items)) out[target][key] = `[${target}] ${value}`;
+    }
     return Promise.resolve(out);
   }
 

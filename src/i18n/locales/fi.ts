@@ -26,6 +26,7 @@ export const fi: Strings = {
   'read.larger': 'Suurempi teksti',
   'song.label': 'Laulu',
   'song.next': 'Seuraavaksi: {section}',
+  'song.asSung': 'Ei käännetty juuri nyt. Näytetään niin kuin lauletaan.',
   'song.voiceReadsVerses': 'Ääni lukee säkeet — kerran, säkeistön alussa',
   'waiting.heading': 'Alkaa pian',
   'waiting.note': 'Käännös ei ole vielä alkanut. Tämä näkymä käynnistyy itsestään.',

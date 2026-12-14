@@ -18,6 +18,8 @@ export interface SongView {
   readonly nextLabel: string | null;
   /** The first line of the section that follows, already in this language. */
   readonly nextLine: string | null;
+  /** False when it could not be translated now: the section is shown as sung. */
+  readonly translated: boolean;
 }
 
 /** A finished paragraph of text. */

@@ -26,6 +26,7 @@ export const bg: Strings = {
   'read.larger': 'По-голям текст',
   'song.label': 'Песен',
   'song.next': 'Следва: {section}',
+  'song.asSung': 'Засега без превод. Показано така, както се пее.',
   'song.voiceReadsVerses': 'Гласът чете стиховете — веднъж, в началото на строфата',
   'waiting.heading': 'Започва скоро',
   'waiting.note': 'Преводът още не е започнал. Този екран ще започне сам.',

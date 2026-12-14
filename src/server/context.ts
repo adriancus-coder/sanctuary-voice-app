@@ -31,6 +31,8 @@ import { HelpDesk } from './live/help-desk.ts';
 import { GeminiVoiceSynth, type VoiceSynth } from './ai/voice.ts';
 import { BridgeStore } from './bridge/store.ts';
 import { SongService } from './bridge/songs.ts';
+import { SongTranslationStore } from './bridge/song-store.ts';
+import { MeteredTranslator, TextQuota, TextUsageStore } from './ai/quota.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
 import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
@@ -65,6 +67,9 @@ export interface AppContext {
   readonly signalService: SignalService;
   /** Text translation and speech synthesis; null when no engine key is configured. */
   readonly translator: TextTranslator | null;
+  /** The text model's daily quota (closed while it is spent) and the requests counted per day. */
+  readonly textQuota: TextQuota;
+  readonly textUsage: TextUsageStore;
   readonly voice: VoiceSynth | null;
   /** The bridge to the worship app: what is stored, the songs in memory, the live socket. */
   readonly bridgeStore: BridgeStore;
@@ -104,7 +109,11 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     overrides.mailer ??
     (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : config.isProduction ? new NoMailer() : new MemoryMailer(log));
   const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl, androidFingerprints: config.android.fingerprints });
-  const translator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
+  const engineTranslator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
+  // Every caller goes through the meter: each request is counted, and none is sent while the daily quota is spent.
+  const textQuota = new TextQuota();
+  const textUsage = new TextUsageStore(db);
+  const translator = engineTranslator !== null ? new MeteredTranslator({ inner: engineTranslator, quota: textQuota, usage: textUsage, log }) : null;
   const voice = overrides.voice !== undefined ? overrides.voice : config.gemini ? new GeminiVoiceSynth({ apiKey: config.gemini.apiKey }) : null;
   const helpTriage = overrides.helpTriage !== undefined ? overrides.helpTriage : config.gemini ? new GeminiHelpTriage({ apiKey: config.gemini.apiKey }) : null;
   const help = new HelpDesk();
@@ -131,7 +140,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const interfaceStrings = new InterfaceStringStore(db);
-  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor });
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null });
   const songPause = new SongPause({
     apply: (churchId, view) => {
       live.setSongPause(churchId, view);
@@ -167,6 +176,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     signalCues,
     signalService,
     translator,
+    textQuota,
+    textUsage,
     voice,
     bridgeStore,
     songs,

@@ -26,6 +26,7 @@ export const zh: Strings = {
   'read.larger': '放大文字',
   'song.label': '诗歌',
   'song.next': '下一段：{section}',
+  'song.asSung': '暂时没有翻译。按演唱原文显示。',
   'song.voiceReadsVerses': '语音朗读歌词 — 每段开始时读一次',
   'waiting.heading': '即将开始',
   'waiting.note': '翻译还没有开始。这个画面会自动开始。',

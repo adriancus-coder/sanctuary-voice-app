@@ -917,7 +917,13 @@ function Song({ onToggleSongVoice, reading }: { onToggleSongVoice: (on: boolean)
       </p>
       <h2 class="lv-song__title">{s.title}</h2>
       <p class="lv-song__section">{s.section}</p>
-      <p class="lv-song__text" lang={S.language.value ?? undefined} dir={bundle.value?.dir ?? 'ltr'}>
+      {/* Not translated now (the daily limit of the translation is reached): the lyrics as sung, and saying so. */}
+      {s.translated ? null : (
+        <p class="lv-song__assung" role="note">
+          <Icon name="info" size={16} /> {t('song.asSung')}
+        </p>
+      )}
+      <p class="lv-song__text" lang={s.translated ? (S.language.value ?? undefined) : undefined} dir={s.translated ? (bundle.value?.dir ?? 'ltr') : 'auto'}>
         {s.text}
       </p>
       {s.nextLabel !== null ? (
