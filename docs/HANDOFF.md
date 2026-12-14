@@ -14,7 +14,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
 - Until 2026-12-14 `main` and `dev` held the old app and were not touched;
   `next` shares no history with it. On 2026-12-14 the old `main` was archived
@@ -261,3 +261,73 @@ screen). Now `/` is the front page and that screen is at `/listen`.
 - **Social preview**: title, description, `og:` and `twitter:` tags in the page's language, `hreflang` links for the four and `x-default`, one image without words, `client/public/social/preview.jpg` (1200x630).
 - Checked: `npm run check`; headless Chromium on the built app, four languages at 320, 390, 430, 768, 960, 1280 and 1440 px (no sideways scroll, nothing clipped); what `/` and `/<church>` download; language by browser, by switch and remembered; the join form with a wrong address, a pasted link and no script; the installed app both ways; the service worker with and without a network; reduced motion (nothing moves, nothing hidden); a focus ring on every keyboard stop.
 - Not verified: a real phone; Safari; a real social network's preview; the Android app itself at `/` (its header was sent by hand, and whether a given Android version still sends it is not known; the page's first script covers the other case).
+
+## 14. The operator's microphone survives a tab change (#55)
+
+Reported on production: during a service, opening Settings (or Team, or
+Glossary) stopped the translation for every listener. The tabs were plain
+links, so each loaded a new page, and the microphone lived inside the Live
+screen (`Operator.tsx`), which was disposed with it.
+
+- **Tabs inside the page** (`client/src/team/nav.ts`): a click on a link to
+  one of the four tabs is caught once for the whole app and becomes
+  `history.pushState`; back and forward fire `popstate` and the app follows.
+  Each tab keeps its address (`/team`, `/team/members`, `/team/glossary`,
+  `/team/settings`, with any `#place`), so a reload or a shared link opens
+  the right tab. Left to the browser: the QR sheet, line-out links, other
+  sites, links to a place on the same page, clicks with a modifier key or
+  the middle button. After a move the page goes to the `#place` or the top
+  and focus moves to the page; the window title names the tab.
+- **One live session** (`live-session.ts`, wired in `session-browser.ts`):
+  made when the person signs in on a working page, ended when they sign out.
+  It holds the microphone, its sending to the room, the realtime
+  connection, the screen-awake lock and the leave question. The microphone
+  is sent exactly while the service runs, whatever tab is open. The Live
+  screen and the slim bar only show it. The app bar is drawn once by
+  `TeamApp`.
+- **One sending tab per browser**: a Web Lock
+  (`sanctuary-voice-operator-mic`) decides which tab sends; the operator's
+  room identity is their account, so two sending tabs would push each other
+  out of the room. A second tab waits and takes over when the first closes.
+  The QR sheet and the emailed-link pages never take the microphone.
+- **Slim bar** (`LiveStrip.tsx`) on Team, Glossary and Settings while the
+  service runs: "Live · N minutes", what this device's microphone is doing
+  (sending with its level, reconnecting, or not sent from here), and "Back
+  to Live". Stopping stays on Live.
+- **Leaving**: while the service runs the page asks the browser's leave
+  question (`beforeunload`, added only while it runs, so the page can still
+  use the back/forward cache otherwise). The browser shows its own wording,
+  and only after the person has interacted with the page. Signing out during
+  a service asks in the app first; if this device sends the microphone it
+  says the translation will stop for everyone.
+- **LiveKit page leave**: `disconnectOnPageLeave` is off in `mic.ts`.
+  LiveKit disconnects on `beforeunload`, which also fires when the operator
+  chooses to stay, and that cut the translation. The room is left on
+  `pagehide` instead and joined again if the page comes back from the
+  back/forward cache.
+
+Other ways the microphone can stop during a service, checked:
+- **Screen locking**: the screen-awake lock is held for the whole service on
+  every tab and taken again when the page is visible again. If the person
+  locks a phone by hand, or the system refuses the lock (battery saver),
+  what happens depends on the browser: Android Chrome normally keeps
+  capturing; Safari on iPhone interrupts capture in the background. A web
+  page cannot prevent either. Use a laptop or a phone kept unlocked on power.
+- **Browser in the background**: a suspended audio context is woken when
+  the page is visible again (while it is suspended the raw microphone is
+  sent, as before). LiveKit always disconnects when the browser freezes a
+  page (`freeze`; it cannot be turned off); Chrome does not normally freeze a
+  page that uses the microphone, and if it does, the microphone rejoins by
+  itself with backoff when the page resumes.
+- **Bluetooth or USB microphone changing**: unchanged and already handled:
+  an input that ends is captured again (the remembered one, else the
+  default) and sent again; when the remembered one is plugged back in it is
+  used again. Not tried with real devices.
+- **Still open**: if the team sign-in expires during a long service, a
+  reconnect after a break is refused and not retried; the operator's own
+  listening (the "Ascultă traducerea" card) stops when they leave the Live
+  tab, which does not affect listeners.
+- Checked: `npm run check` (12 new tests in `nav.test.ts` and
+  `live-session.test.ts`); headless Chromium with a fake microphone against
+  a local LiveKit server (see PROGRESS.md). Not verified: a real room,
+  Safari, iPhone, real device changes.
