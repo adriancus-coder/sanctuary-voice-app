@@ -1157,7 +1157,7 @@ a.tm-statusbar__alert:hover {
   max-width: 100%;
   padding: 3px var(--sv-space-2);
   border-radius: var(--sv-radius-pill);
-  background: color-mix(in srgb, var(--sv-ok) 12%, var(--sv-surface));
+  background: color-mix(in srgb, var(--sv-ok) 8%, var(--sv-surface));
   color: var(--sv-ok);
   font-size: var(--sv-text-sm);
   font-weight: var(--sv-weight-semibold);

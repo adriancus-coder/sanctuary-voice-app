@@ -349,7 +349,7 @@
   --sv-meter-step: calc(100% / var(--sv-meter-segments, 20));
   height: 16px;
   border-radius: 3px;
-  background: var(--sv-border);
+  background: var(--sv-border-strong);
   -webkit-mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(var(--sv-meter-step) - 3px), transparent calc(var(--sv-meter-step) - 3px), transparent var(--sv-meter-step));
   mask-image: repeating-linear-gradient(to right, #000 0, #000 calc(var(--sv-meter-step) - 3px), transparent calc(var(--sv-meter-step) - 3px), transparent var(--sv-meter-step));
 }
