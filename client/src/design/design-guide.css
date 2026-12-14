@@ -181,3 +181,11 @@
   border: 1px solid var(--sv-hairline);
   background: var(--sv-surface-raised);
 }
+
+/* Every flag the app can draw, then the badge for a language without one. */
+.dg-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2) var(--sv-space-3);
+}

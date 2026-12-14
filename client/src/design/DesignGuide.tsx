@@ -1,7 +1,13 @@
 import type { JSX } from 'preact';
 import './design-guide.css';
 import { useState } from 'preact/hooks';
-import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark, type IconName } from '../ui/index.ts';
+import { Button, RoundButton, Card, Pill, Switch, TextField, LevelMeter, VoiceBars, Banner, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
+import { FLAG_IDS, flagFor } from '../../../src/lib/flags.ts';
+
+/** One language code per drawn flag, found through the mapping itself. */
+const FLAG_LANGUAGE: Readonly<Record<string, string>> = Object.fromEntries(
+  ['ro', 'nb', 'en', 'en-us', 'ru', 'es', 'pt', 'pt-br', 'fr', 'de', 'it', 'nl', 'sv', 'da', 'fi', 'is', 'pl', 'uk', 'hu', 'cs', 'sk', 'bg', 'el', 'tr', 'zh', 'ko', 'ja', 'et', 'lv', 'lt', 'sr', 'hr', 'hy', 'ka', 'he', 'vi', 'th', 'id', 'hi'].map((code) => [flagFor(code) ?? code, code]),
+);
 
 /** The whole stroke icon set, so a new icon is checked against its family. */
 const ICONS: readonly IconName[] = [
@@ -58,6 +64,20 @@ function World({ theme, title, note }: { theme: 'dark' | 'light'; title: string;
           <BrandMark size={44} />
           <BrandMark size={28} />
           <strong>Sanctuary Voice</strong>
+        </div>
+      </section>
+
+      <section class="dg-section">
+        <h4 class="dg-label">Flags</h4>
+        <div class="dg-flags">
+          {FLAG_IDS.map((id) => (
+            <span key={id} class="dg-flag" title={id}>
+              <Flag code={FLAG_LANGUAGE[id] ?? id} />
+            </span>
+          ))}
+          <Flag code="ar" />
+          <Flag code="fa" />
+          <Flag code="nb" show={false} />
         </div>
       </section>
 

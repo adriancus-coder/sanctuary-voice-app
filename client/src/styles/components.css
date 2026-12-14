@@ -110,6 +110,42 @@
   display: block;
 }
 
+/* ---- Flag ---------------------------------------------------------------- */
+/* A small flag beside a language, or a neutral badge with the language code
+   where there is no sensible flag. Decoration: the name beside it is the label. */
+.sv-flag {
+  flex: none;
+  display: block;
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--sv-hairline);
+}
+.sv-flag--sm {
+  width: 24px;
+  height: 16px;
+  border-radius: 4px;
+}
+.sv-flag--code {
+  display: inline-grid;
+  place-items: center;
+  width: auto;
+  min-width: 30px;
+  padding-inline: 5px;
+  background: var(--sv-surface-2);
+  color: var(--sv-text-muted);
+  font-size: 0.6875rem;
+  font-weight: var(--sv-weight-bold);
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+.sv-flag--code.sv-flag--sm {
+  min-width: 24px;
+  padding-inline: 4px;
+  font-size: 0.625rem;
+}
+
 /* ---- Card --------------------------------------------------------------- */
 .sv-card {
   background: var(--sv-surface);
