@@ -27,8 +27,9 @@ export function readingSizeRem(step: number): number {
 }
 
 /**
- * From this step up a line holds few words, so long words may be hyphenated
- * instead of leaving half-empty lines.
+ * From this step up a line holds only two or three words, so words are
+ * hyphenated more readily (from nine letters, not twelve) instead of leaving
+ * half-empty lines.
  */
 export function readingHyphenates(step: number): boolean {
   return readingSizeRem(step) >= 2;

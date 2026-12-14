@@ -34,7 +34,7 @@ test('a step outside the range, or not a number, is brought back', () => {
   assert.equal(readingSizeRem(99), readingSizeRem(READING_STEP_MAX));
 });
 
-test('long words are hyphenated only at the large steps', () => {
+test('words are hyphenated more readily only at the large steps', () => {
   assert.equal(readingHyphenates(READING_STEP_MIN), false);
   assert.equal(readingHyphenates(0), false);
   assert.equal(readingHyphenates(READING_STEP_MAX), true);

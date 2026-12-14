@@ -619,15 +619,24 @@
   font-size: var(--lv-read-size, 1.625rem);
   line-height: 1.5;
 }
+/* A word too long for the line (a Norwegian or German compound) is divided at
+   a syllable, with a hyphen, where the phone knows the language; only words of
+   twelve letters or more, so ordinary text is left whole. */
+.lv-flow,
+.lv-song--reading .lv-song__text {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+  hyphenate-limit-chars: 12 4 4;
+}
 .lv-flow:focus-visible {
   outline-offset: -2px;
 }
-/* At the large sizes a line holds two or three words: a long word is divided
-   at a syllable rather than leaving the line half empty. */
+/* At the large sizes a line holds two or three words, so shorter words may be
+   divided too, rather than leaving the line half empty. */
 .lv--read.is-hyphenated .lv-flow,
 .lv--read.is-hyphenated .lv-song__text {
-  -webkit-hyphens: auto;
-  hyphens: auto;
   hyphenate-limit-chars: 9 4 4;
 }
 /* The first paragraph sits at the bottom until the text fills the screen. */
