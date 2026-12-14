@@ -39,6 +39,25 @@
 .tm-auth {
   width: min(26rem, 100%);
 }
+/* The mark and name above the card. Desktop only: below 68rem these pages stay as they were. */
+.tm-authbrand {
+  display: none;
+}
+@media (min-width: 68rem) {
+  .tm-authbrand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sv-space-3);
+    margin: 0;
+    font-size: var(--sv-text-lg);
+    font-weight: var(--sv-weight-semibold);
+    letter-spacing: var(--sv-tracking-tight);
+  }
+  .tm-auth {
+    padding: var(--sv-space-6);
+  }
+}
 .tm-auth form {
   display: flex;
   flex-direction: column;
