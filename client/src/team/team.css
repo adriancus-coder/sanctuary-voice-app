@@ -825,6 +825,14 @@ a.tm-statusbar__alert:hover {
   color: var(--sv-text);
   box-shadow: var(--sv-shadow);
 }
+/* A page's heading (team, glossary, settings): the same panel, lower, so the
+   page's own content starts sooner. Without an action it is one column. */
+.tm-hero--page {
+  padding-block: var(--sv-space-6);
+}
+.tm-hero--plain {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* Large, faint voice bars behind the content. They do not move: decoration. */
 .tm-hero__bars {
   position: absolute;
@@ -874,6 +882,12 @@ a.tm-statusbar__alert:hover {
   border-radius: var(--sv-radius-round);
   background: var(--sv-off);
 }
+.tm-hero__heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+  min-width: 0;
+}
 .tm-hero__title {
   margin: 0;
   font-size: var(--sv-text-3xl);
@@ -882,6 +896,15 @@ a.tm-statusbar__alert:hover {
   letter-spacing: var(--sv-tracking-tight);
   overflow-wrap: anywhere;
   text-wrap: balance;
+}
+.tm-hero--page .tm-hero__title {
+  font-size: var(--sv-text-2xl);
+}
+.tm-hero__sub {
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-md);
+  overflow-wrap: anywhere;
 }
 .tm-hero__facts {
   display: flex;
@@ -899,6 +922,9 @@ a.tm-statusbar__alert:hover {
 }
 .tm-hero__fact svg {
   flex: none;
+  color: var(--sv-accent);
+}
+.tm-hero__fact.is-ok svg {
   color: var(--sv-ok);
 }
 /* Not ready: said in the warning colour, with the warning sign, not by colour alone. */
@@ -917,14 +943,15 @@ a.tm-statusbar__alert:hover {
   max-width: 22rem;
   text-align: center;
 }
-.tm-hero__action .sv-btn {
+/* Before Start the button is the stage's one large, glowing control. */
+.tm-hero--stage .tm-hero__action .sv-btn {
   min-height: 72px;
   padding-inline: var(--sv-space-7);
   border-radius: var(--sv-radius-lg);
   font-size: var(--sv-text-lg);
   box-shadow: var(--sv-glow-ring);
 }
-.tm-hero__action .sv-btn:disabled {
+.tm-hero--stage .tm-hero__action .sv-btn:disabled {
   box-shadow: none;
 }
 .tm-hero__hint {
