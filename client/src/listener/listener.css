@@ -470,78 +470,98 @@
   text-wrap: balance;
 }
 
-/* Listen and read (screen 3) */
+/* Listen and read (screen 3): the text is the screen. A one-line header, the
+   text on the page itself (no card), a compact bar at the bottom. */
 .lv--read {
   height: 100dvh;
   min-height: 0;
-  padding-bottom: 0;
-  gap: var(--sv-space-3);
+  padding-block: var(--sv-space-3) 0;
+  gap: var(--sv-space-2);
 }
-/* The live text card: the reading tools on top, the text flowing under them. */
-.lv-readcard {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  margin-bottom: var(--sv-space-3);
-  border-radius: var(--sv-radius-lg);
-  border: 1px solid var(--sv-hairline);
-  background: var(--sv-surface-raised);
-  box-shadow: var(--sv-raise);
-  overflow: hidden;
-}
-.lv-readcard .lv-flow,
-.lv-readcard .lv-readarea {
-  padding-inline: var(--sv-space-4);
-}
-.lv-readtools {
+/* Header: the mark, the church with "live" under it, and the text size at the end. */
+.lv-readhead {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sv-space-3);
-  padding: var(--sv-space-2) var(--sv-space-3) var(--sv-space-2) var(--sv-space-2);
-  border-bottom: 1px solid var(--sv-hairline);
+  min-height: var(--sv-touch);
 }
-/* Read screen header: the mark and name on one line, the live pill at its end. */
-.lv-brand--read {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.lv-brand--read .lv-brand__text {
+.lv-readhead__text {
   flex: 1 1 auto;
-}
-.lv-brand--read .lv-church {
-  font-size: var(--sv-text-md);
-}
-.lv-brand--read .lv-livepill {
-  flex: none;
-}
-.lv-readtools__size {
+  min-width: 0;
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv-readhead .lv-church {
+  font-size: var(--sv-text-base);
+  line-height: var(--sv-leading-snug);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv-readhead__live {
+  display: flex;
+  align-items: center;
   gap: var(--sv-space-2);
+  margin: 0;
+  color: var(--sv-accent);
+  font-size: var(--sv-text-xs);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-snug);
+}
+.lv-readhead__live .lv-live__dot {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px rgba(245, 184, 61, 0.22);
+}
+/* On the narrowest phones the name needs the room the mark takes. */
+@media (max-width: 22.5rem) {
+  .lv-readhead .sv-mark {
+    display: none;
+  }
+}
+/* Smaller / larger: one control in two halves, a small A and a large A. */
+.lv-sizer {
+  flex: none;
+  display: flex;
+  border-radius: var(--sv-radius-sm);
+  border: 1px solid var(--sv-border-strong);
+  background: var(--sv-surface);
 }
 .lv-sizebtn {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--sv-radius-sm);
-  border: 1px solid var(--sv-hairline);
-  background: var(--sv-surface-2);
+  width: 46px;
+  height: var(--sv-touch);
+  border: 0;
+  border-radius: calc(var(--sv-radius-sm) - 1px);
+  background: transparent;
   color: var(--sv-text);
   font-family: var(--sv-font-read);
   font-size: 1rem;
   font-weight: var(--sv-weight-semibold);
+  line-height: 1;
   cursor: pointer;
+}
+.lv-sizebtn + .lv-sizebtn {
+  border-inline-start: 1px solid var(--sv-border-strong);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.lv-sizebtn:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
 }
 .lv-sizebtn--larger {
   font-size: 1.5rem;
 }
 .lv-sizebtn:hover:not(:disabled) {
-  border-color: var(--sv-text-muted);
+  background: var(--sv-surface-2);
 }
+/* At the end of the scale the letter fades; the button keeps its place. */
 .lv-sizebtn:disabled {
-  opacity: 0.4;
+  color: color-mix(in srgb, var(--sv-text-muted) 55%, transparent);
   cursor: default;
 }
 .lv-flow,
@@ -550,6 +570,11 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sv-border-strong) transparent;
+  /* Text leaving at the top fades out instead of being cut through a line. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.25rem);
+  mask-image: linear-gradient(to bottom, transparent, #000 1.25rem);
 }
 /* The reading area and, over its bottom edge, the way back to the new text. */
 .lv-flowwrap {
@@ -559,33 +584,58 @@
   display: flex;
   flex-direction: column;
 }
+/* While reading back, the last line dissolves under the button instead of colliding with it. */
+.lv-flowwrap.is-away::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 5rem;
+  background: linear-gradient(to bottom, transparent, var(--sv-bg) 85%);
+  pointer-events: none;
+}
 .lv-flow__jump {
+  z-index: 1;
   position: absolute;
   inset-block-end: var(--sv-space-3);
   inset-inline: 0;
   margin-inline: auto;
   width: max-content;
   max-width: calc(100% - var(--sv-space-6));
+  box-shadow: var(--sv-shadow);
 }
 .lv-flow {
   display: flex;
   flex-direction: column;
-  gap: 0.9em;
+  gap: 0.7em;
   /* A long word or a URL wraps instead of scrolling the text sideways. */
   overflow-wrap: anywhere;
   overflow-x: hidden;
   /* The app decides where the text sits (following the new text); the browser's
      own scroll anchoring would fight it when the text size changes. */
   overflow-anchor: none;
-  padding-block: var(--sv-space-2) var(--sv-space-5);
+  padding-block: var(--sv-space-5) var(--sv-space-4);
   font-family: var(--sv-font-read);
   font-size: var(--lv-read-size, 1.625rem);
-  line-height: var(--sv-leading-read);
+  line-height: 1.5;
+}
+.lv-flow:focus-visible {
+  outline-offset: -2px;
+}
+/* At the large sizes a line holds two or three words: a long word is divided
+   at a syllable rather than leaving the line half empty. */
+.lv--read.is-hyphenated .lv-flow,
+.lv--read.is-hyphenated .lv-song__text {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  hyphenate-limit-chars: 9 4 4;
 }
 /* The first paragraph sits at the bottom until the text fills the screen. */
 .lv-flow > :first-child {
   margin-top: auto;
 }
+/* Earlier text steps back but stays readable (7.9:1 on the page); the current
+   sentence is white; what is still being spoken is amber. */
 .lv-flow__p {
   margin: 0;
   color: var(--sv-text-muted);
@@ -603,56 +653,88 @@
   font-size: var(--sv-text-base);
   color: var(--sv-accent);
 }
-.lv-playerbar {
-  display: flex;
-  align-items: center;
-  gap: var(--sv-space-3);
+/* The compact bar: play / stop, a few voice bars, the language, "Opțiuni". */
+.lv-readbar {
+  flex: none;
+  container-type: inline-size;
   margin-inline: calc(var(--sv-space-4) * -1);
-  padding: var(--sv-space-3) var(--sv-space-4) calc(var(--sv-space-3) + env(safe-area-inset-bottom, 0px));
+  padding: var(--sv-space-2) var(--sv-space-4) calc(var(--sv-space-2) + env(safe-area-inset-bottom, 0px));
   background: var(--sv-surface-raised);
   border-top: 1px solid var(--sv-hairline);
 }
-.lv-playerbar__text {
+.lv-readbar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+}
+.lv-readbar__notice {
+  margin: 0 0 var(--sv-space-2);
+  color: var(--sv-accent);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-snug);
+}
+.lv-readbar__play {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  box-shadow: none;
+}
+.lv-readbar__play svg {
+  width: 22px;
+  height: 22px;
+}
+.lv-readbar__headphones {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--sv-accent);
+}
+.lv-readbar .sv-bars {
+  flex: none;
+  height: 22px;
+}
+.lv-readbar__lang {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.lv-playerbar__line {
-  font-weight: var(--sv-weight-medium);
+  font-weight: var(--sv-weight-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lv-playerbar__line--wrap {
-  white-space: normal;
-  color: var(--sv-text);
-}
-.lv-playerbar__headphones {
+.lv-optionsbtn {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  color: var(--sv-accent);
+  padding-inline: var(--sv-space-3);
 }
-.lv-playerbar__headphones svg {
-  width: 26px;
-  height: 26px;
+/* No room for the word beside the language: the picture alone, still a full target. */
+@container (max-width: 21.5rem) {
+  .lv-optionsbtn {
+    width: var(--sv-touch);
+    padding-inline: 0;
+  }
+  .lv-optionsbtn > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
-.lv-playerbar .lv-device {
-  margin: 0;
-  text-align: start;
-}
-.lv-playerbar__button {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  box-shadow: none;
-}
-.lv-playerbar__button svg {
-  width: 26px;
-  height: 26px;
+/* A wide, low screen (a phone on its side): every line of height goes to the text. */
+@media (orientation: landscape) and (max-height: 30rem) {
+  .lv--read {
+    padding-block-start: var(--sv-space-2);
+    gap: var(--sv-space-1);
+  }
+  .lv-flow {
+    padding-block: var(--sv-space-4) var(--sv-space-3);
+  }
+  .lv-readbar {
+    padding-block: var(--sv-space-1) calc(var(--sv-space-1) + env(safe-area-inset-bottom, 0px));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .lv-flow__p {

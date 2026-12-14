@@ -8,7 +8,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
-import { READING_STEP_MIN, READING_STEP_MAX, readingSizeRem } from '../../../src/lib/reading-size.ts';
+import { READING_STEP_MIN, READING_STEP_MAX, readingSizeRem, readingHyphenates } from '../../../src/lib/reading-size.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
@@ -315,7 +315,7 @@ function PlayButton({ state, small, onTogglePlay, onTapToHear }: { state: PlaySt
   const playing = S.playing.value;
   return (
     <RoundButton
-      {...(small === true ? { class: 'lv-playerbar__button' } : {})}
+      {...(small === true ? { class: 'lv-readbar__play' } : {})}
       icon={playing && !state.awaiting ? 'pause' : 'play'}
       label={state.awaiting ? t('audio.tapToHear') : playing ? t('listen.pause') : t('listen.play')}
       onClick={state.awaiting ? onTapToHear : onTogglePlay}
@@ -674,98 +674,95 @@ function latestText(flow: S.TextFlow): string {
 }
 
 /**
- * Listen and read (SPEC screen 3): the text flows up the screen — earlier
- * paragraphs muted, the current one white, what has only just arrived in amber —
- * above a small player bar.
+ * Listen and read (SPEC screen 3). With text on, the text is the screen: it
+ * takes all the height between a one-line header and a compact bar, earlier
+ * paragraphs dimmer, the current one white, what has only just arrived in
+ * amber. The bar holds the small play / stop button, a few voice bars and the
+ * language; everything else is behind "Opțiuni".
  */
 function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.Element {
   const { muted } = props;
-  const playing = S.playing.value;
   const size = S.textSize.value;
   const state = playState(muted);
-  const { held } = state;
   const [options, setOptions] = useState(false);
   return (
-    <main class="lv lv--read" style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
-      <header class="lv-brand lv-brand--read">
-        <BrandMark size={36} />
-        <div class="lv-brand__text">
+    <main class={readingHyphenates(size) ? 'lv lv--read is-hyphenated' : 'lv lv--read'} style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
+      <header class="lv-readhead">
+        <BrandMark size={32} />
+        <div class="lv-readhead__text">
           <h1 class="lv-church">{S.church.value?.church.name ?? ''}</h1>
+          {props.running ? (
+            <p class="lv-readhead__live">
+              <span class="lv-live__dot" aria-hidden="true" />
+              {t('live')}
+            </p>
+          ) : null}
         </div>
-        {props.running ? (
-          <span class="lv-livepill">
-            <span class="lv-live__dot" aria-hidden="true" />
-            {t('live')}
-          </span>
-        ) : null}
+        <div class="lv-sizer">
+          <button
+            type="button"
+            class="lv-sizebtn"
+            aria-label={t('read.smaller')}
+            disabled={size <= READING_STEP_MIN}
+            onClick={() => {
+              props.onTextSize(-1);
+            }}
+          >
+            <span aria-hidden="true">A</span>
+          </button>
+          <button
+            type="button"
+            class="lv-sizebtn lv-sizebtn--larger"
+            aria-label={t('read.larger')}
+            disabled={size >= READING_STEP_MAX}
+            onClick={() => {
+              props.onTextSize(1);
+            }}
+          >
+            <span aria-hidden="true">A</span>
+          </button>
+        </div>
       </header>
 
       <AudioBreak />
 
-      {/* The live text card: its tools on top, the text flowing under them. */}
-      <section class="lv-readcard">
-        <div class="lv-readtools">
+      {S.song.value ? (
+        <div class="lv-readarea">
+          <Song onToggleSongVoice={props.onToggleSongVoice} />
+        </div>
+      ) : (
+        <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
+      )}
+
+      <footer class="lv-readbar">
+        {/* What the person has to do before there is sound, said in words above the button. */}
+        {state.awaiting ? <p class="lv-readbar__notice">{t('audio.tapToHear')}</p> : null}
+        {state.held ? (
+          <p class="lv-readbar__notice" role="status">
+            {t('headphones.connect')}
+            {S.wantSound.value ? ` ${t('headphones.resumes')}` : ''}
+          </p>
+        ) : null}
+        <div class="lv-readbar__row">
+          {state.held ? (
+            // Nothing to press: connecting headphones is what brings the sound.
+            <span class="lv-readbar__headphones">
+              <Icon name="headphones" />
+            </span>
+          ) : (
+            <PlayButton state={state} small onTogglePlay={props.onTogglePlay} onTapToHear={props.onTapToHear} />
+          )}
+          <VoiceBars active={state.sounding} size="sm" count={5} />
+          <span class="lv-readbar__lang" lang={S.language.value ?? undefined}>
+            {languageName()}
+          </span>
           <OptionsButton
             open={options}
             onOpen={() => {
               setOptions(true);
             }}
           />
-          <div class="lv-readtools__size">
-            <button
-              type="button"
-              class="lv-sizebtn"
-              aria-label={t('read.smaller')}
-              disabled={size <= READING_STEP_MIN}
-              onClick={() => {
-                props.onTextSize(-1);
-              }}
-            >
-              <span aria-hidden="true">A</span>
-            </button>
-            <button
-              type="button"
-              class="lv-sizebtn lv-sizebtn--larger"
-              aria-label={t('read.larger')}
-              disabled={size >= READING_STEP_MAX}
-              onClick={() => {
-                props.onTextSize(1);
-              }}
-            >
-              <span aria-hidden="true">A</span>
-            </button>
-          </div>
         </div>
-
-        {S.song.value ? (
-          <div class="lv-readarea">
-            <Song onToggleSongVoice={props.onToggleSongVoice} />
-          </div>
-        ) : (
-          <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
-        )}
-      </section>
-
-      <footer class="lv-playerbar">
-        <VoiceBars active={state.sounding} size="sm" />
-        <div class="lv-playerbar__text">
-          {held ? (
-            <span class="lv-playerbar__line lv-playerbar__line--wrap" role="status">
-              {t('headphones.connect')}
-            </span>
-          ) : (
-            <span class="lv-playerbar__line">{playing ? t('read.listeningIn', { language: sourceName(S.language.value) }) : t('listen.heading.off')}</span>
-          )}
-          <DeviceChip />
-        </div>
-        {held ? (
-          // Nothing to press: connecting headphones is what brings the sound.
-          <span class="lv-playerbar__headphones">
-            <Icon name="headphones" />
-          </span>
-        ) : (
-          <PlayButton state={state} small onTogglePlay={props.onTogglePlay} onTapToHear={props.onTapToHear} />
-        )}
       </footer>
 
       {options ? (
@@ -845,7 +842,7 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
   }, []);
 
   return (
-    <div class="lv-flowwrap">
+    <div class={away ? 'lv-flowwrap is-away' : 'lv-flowwrap'}>
       <div
         class="lv-flow"
         ref={box}
