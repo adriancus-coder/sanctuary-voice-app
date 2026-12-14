@@ -579,7 +579,7 @@
   overflow-anchor: none;
   padding-block: var(--sv-space-2) var(--sv-space-5);
   font-family: var(--sv-font-read);
-  font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
+  font-size: var(--lv-read-size, 1.625rem);
   line-height: var(--sv-leading-read);
 }
 /* The first paragraph sits at the bottom until the text fills the screen. */
@@ -804,7 +804,7 @@
 .lv-song__text {
   white-space: pre-line;
   overflow-wrap: anywhere;
-  font-size: calc(var(--sv-text-lg) * var(--lv-read-scale, 1));
+  font-size: var(--lv-read-size, var(--sv-text-lg));
 }
 .lv-song__next {
   margin-top: var(--sv-space-3);

@@ -19,6 +19,7 @@ import { BundleLoader } from './bundle-loader.ts';
 import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
 import { headphoneReport } from '../../../src/lib/headphones.ts';
 import { streamTrackName } from '../../../src/lib/voices.ts';
+import { clampReadingStep } from '../../../src/lib/reading-size.ts';
 import * as S from './state.ts';
 import { roomCommandWait } from './room-command.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
@@ -562,7 +563,7 @@ export function ListenerApp(): JSX.Element {
     if (!on) audio.current?.stopCue();
   }
   function changeTextSize(step: number): void {
-    const size = Math.max(-2, Math.min(4, S.textSize.value + step));
+    const size = clampReadingStep(S.textSize.value + step);
     S.textSize.value = size;
     savePrefs(slug.current, { ...loadPrefs(slug.current), textSize: size });
   }

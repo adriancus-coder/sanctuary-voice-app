@@ -8,6 +8,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
+import { READING_STEP_MIN, READING_STEP_MAX, readingSizeRem } from '../../../src/lib/reading-size.ts';
 import { Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
@@ -558,7 +559,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
   const size = S.textSize.value;
   const held = S.heldForHeadphones.value;
   return (
-    <main class="lv lv--read" style={{ '--lv-read-scale': String(1 + size * 0.14) }}>
+    <main class="lv lv--read" style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
       <header class="lv-brand lv-brand--read">
         <BrandMark size={36} />
         <div class="lv-brand__text">
@@ -591,7 +592,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
               type="button"
               class="lv-sizebtn"
               aria-label={t('read.smaller')}
-              disabled={size <= -2}
+              disabled={size <= READING_STEP_MIN}
               onClick={() => {
                 props.onTextSize(-1);
               }}
@@ -602,7 +603,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
               type="button"
               class="lv-sizebtn lv-sizebtn--larger"
               aria-label={t('read.larger')}
-              disabled={size >= 4}
+              disabled={size >= READING_STEP_MAX}
               onClick={() => {
                 props.onTextSize(1);
               }}

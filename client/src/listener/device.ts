@@ -5,6 +5,7 @@
  * lives in localStorage, scoped per church slug so one phone can visit several.
  */
 import { normaliseVoice } from '../../../src/lib/voices.ts';
+import { clampReadingStep } from '../../../src/lib/reading-size.ts';
 
 export interface DevicePrefs {
   code: string | null;
@@ -36,7 +37,7 @@ export function loadPrefs(slug: string): DevicePrefs {
       voice: normaliseVoice(parsed.voice),
       text: parsed.text === true,
       songVoice: parsed.songVoice !== false,
-      textSize: typeof parsed.textSize === 'number' && Number.isFinite(parsed.textSize) ? Math.max(-2, Math.min(4, Math.round(parsed.textSize))) : 0,
+      textSize: clampReadingStep(parsed.textSize),
     };
   } catch {
     return { ...DEFAULTS };
