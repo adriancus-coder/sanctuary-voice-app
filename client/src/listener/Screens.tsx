@@ -290,6 +290,39 @@ function LiveState({ running }: { running: boolean }): JSX.Element | null {
   );
 }
 
+/**
+ * The state of the play / stop control, worked out in one place for the large
+ * button and for the small one in the reading bar, so the two can never
+ * follow different rules.
+ */
+interface PlayState {
+  /** The installed app keeps the sound off until headphones are connected: there is nothing to press. */
+  readonly held: boolean;
+  /** The sound was asked for but the phone wants a tap before it plays. */
+  readonly awaiting: boolean;
+  /** Translated sound is coming out now: the only time the voice bars move. */
+  readonly sounding: boolean;
+}
+function playState(muted: boolean): PlayState {
+  const held = S.heldForHeadphones.value;
+  const awaiting = !held && S.awaitingTap.value;
+  return { held, awaiting, sounding: S.playing.value && !awaiting && !muted };
+}
+
+/** The play / stop button itself, large or small. Null while the sound is held for headphones. */
+function PlayButton({ state, small, onTogglePlay, onTapToHear }: { state: PlayState; small?: boolean; onTogglePlay: () => void; onTapToHear: () => void }): JSX.Element | null {
+  if (state.held) return null;
+  const playing = S.playing.value;
+  return (
+    <RoundButton
+      {...(small === true ? { class: 'lv-playerbar__button' } : {})}
+      icon={playing && !state.awaiting ? 'pause' : 'play'}
+      label={state.awaiting ? t('audio.tapToHear') : playing ? t('listen.pause') : t('listen.play')}
+      onClick={state.awaiting ? onTapToHear : onTogglePlay}
+    />
+  );
+}
+
 export function Listen(props: ListenProps): JSX.Element {
   const running = S.service.value?.running ?? false;
   const playing = S.playing.value;
@@ -297,17 +330,11 @@ export function Listen(props: ListenProps): JSX.Element {
   const muted = langState?.muted ?? false;
   const source = S.service.value?.source ?? null;
 
-  if (S.showText.value) return <Read {...props} running={running} playing={playing} muted={muted} />;
+  if (S.showText.value) return <Read {...props} running={running} muted={muted} />;
 
-  const held = S.heldForHeadphones.value;
-  const awaiting = !held && S.awaitingTap.value;
-  const control = held ? null : (
-    <RoundButton
-      icon={playing && !awaiting ? 'pause' : 'play'}
-      label={awaiting ? t('audio.tapToHear') : playing ? t('listen.pause') : t('listen.play')}
-      onClick={awaiting ? props.onTapToHear : props.onTogglePlay}
-    />
-  );
+  const state = playState(muted);
+  const { held, awaiting } = state;
+  const control = held ? null : <PlayButton state={state} onTogglePlay={props.onTogglePlay} onTapToHear={props.onTapToHear} />;
 
   return (
     <main class="lv lv--listen">
@@ -554,10 +581,12 @@ function latestText(flow: S.TextFlow): string {
  * paragraphs muted, the current one white, what has only just arrived in amber —
  * above a small player bar.
  */
-function Read(props: ListenProps & { running: boolean; playing: boolean; muted: boolean }): JSX.Element {
-  const { playing, muted } = props;
+function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.Element {
+  const { muted } = props;
+  const playing = S.playing.value;
   const size = S.textSize.value;
-  const held = S.heldForHeadphones.value;
+  const state = playState(muted);
+  const { held } = state;
   return (
     <main class="lv lv--read" style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
       <header class="lv-brand lv-brand--read">
@@ -623,7 +652,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
       </section>
 
       <footer class="lv-playerbar">
-        <VoiceBars active={playing && !muted} size="sm" />
+        <VoiceBars active={state.sounding} size="sm" />
         <div class="lv-playerbar__text">
           {held ? (
             <span class="lv-playerbar__line lv-playerbar__line--wrap" role="status">
@@ -640,12 +669,7 @@ function Read(props: ListenProps & { running: boolean; playing: boolean; muted: 
             <Icon name="headphones" />
           </span>
         ) : (
-          <RoundButton
-            class="lv-playerbar__button"
-            icon={playing && !S.awaitingTap.value ? 'pause' : 'play'}
-            label={playing && !S.awaitingTap.value ? t('listen.pause') : S.awaitingTap.value ? t('audio.tapToHear') : t('listen.play')}
-            onClick={S.awaitingTap.value ? props.onTapToHear : props.onTogglePlay}
-          />
+          <PlayButton state={state} small onTogglePlay={props.onTogglePlay} onTapToHear={props.onTapToHear} />
         )}
       </footer>
 
