@@ -1,0 +1,299 @@
+<!doctype html>
+<!--
+  The front page, served at `/`. This file is a template: the server fills its
+  placeholders in one of four languages (the texts are in
+  src/i18n/front-catalog.ts, the filling in src/lib/front-page.ts). It has its
+  own styles and its own small script; it loads nothing of the listener or team
+  apps.
+-->
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      /* Before anything is drawn. The installed app, opened from its icon, is
+         not a visitor: it goes to the church this phone used last (or to the
+         listener's own "scan the code" screen). A visitor who chose another
+         language of this page earlier gets that language. */
+      (function () {
+        try {
+          var cap = window.Capacitor;
+          var installed =
+            (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) ||
+            window.matchMedia('(display-mode: standalone)').matches ||
+            navigator.standalone === true;
+          if (installed) {
+            var church = localStorage.getItem('sv:last-church');
+            location.replace(church ? '/' + encodeURIComponent(church) : '/listen');
+            return;
+          }
+          var chosen = localStorage.getItem('sv:front-lang');
+          var here = document.documentElement.lang;
+          if (chosen && chosen !== here && /^(ro|nb|en|ru)$/.test(chosen) && !/[?&]lang=/.test(location.search)) {
+            location.replace('/?lang=' + chosen + location.hash);
+          }
+        } catch (e) {
+          /* storage is closed (private mode): the page stays as it came */
+        }
+        /* Sections fade in as they are reached, but only if the page's script
+           arrives to show them; if it has not within a few seconds, nothing stays hidden. */
+        var root = document.documentElement;
+        root.classList.add('js');
+        setTimeout(function () {
+          if (!root.hasAttribute('data-front-ready')) root.classList.remove('js');
+        }, 4000);
+      })();
+    </script>
+    <title>{{t:meta.title}}</title>
+    <meta name="description" content="{{t:meta.description}}" />
+    <meta name="theme-color" content="#0E1320" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sanctuary Voice" />
+    <meta property="og:title" content="{{t:meta.title}}" />
+    <meta property="og:description" content="{{t:meta.description}}" />
+    <meta property="og:url" content="{{url}}" />
+    <meta property="og:locale" content="{{ogLocale}}" />
+    <meta property="og:image" content="{{base}}/social/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sanctuary Voice" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{t:meta.title}}" />
+    <meta name="twitter:description" content="{{t:meta.description}}" />
+    <meta name="twitter:image" content="{{base}}/social/preview.jpg" />
+    {{alternates}}
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/front/front.css" />
+  </head>
+  <body>
+    <nav class="nav" aria-label="{{t:nav.label}}">
+      <div class="nav-in">
+        <a class="brand" href="/">Sanctuary <em>Voice</em></a>
+        <div class="nav-links">
+          <a href="#how">{{t:nav.how}}</a>
+          <a href="#features">{{t:nav.features}}</a>
+          <a href="#languages">{{t:nav.languages}}</a>
+          <a href="#songs">{{t:nav.songs}}</a>
+          <a href="#churches">{{t:nav.churches}}</a>
+          <a href="/team">{{t:nav.team}}</a>
+          <a class="btn btn-cta" href="#join">{{t:nav.join}}</a>
+        </div>
+        {{languageSwitch}}
+      </div>
+    </nav>
+
+    <main>
+      <header class="hero">
+        <div class="beam beam-1" aria-hidden="true"></div>
+        <div class="beam beam-2" aria-hidden="true"></div>
+        <div class="beam beam-3" aria-hidden="true"></div>
+        <canvas id="fx" aria-hidden="true"></canvas>
+        <div class="hero-in">
+          <div>
+            <div class="eyebrow">{{t:hero.eyebrow}}</div>
+            <h1>{{t:hero.title}}</h1>
+            <p class="lead">{{t:hero.lead}}</p>
+            <div class="hero-ctas">
+              <a class="btn btn-cta" href="#churches">{{t:hero.ctaChurch}}</a>
+              <a class="btn btn-hair" href="#join">{{t:hero.ctaJoin}}</a>
+            </div>
+            <p class="hero-note">{{t:hero.note}}</p>
+          </div>
+          <div class="phone-stage">
+            <div class="phone" id="phone" role="img" aria-label="{{t:phone.label}}">
+              <div class="glare" aria-hidden="true"></div>
+              <div class="phone-bar" aria-hidden="true">
+                <span class="live-dot"></span>
+                <span class="smallcap">{{t:phone.live}}</span>
+                <span class="smallcap phone-langs">RO → NO · EN · RU</span>
+              </div>
+              <div class="phone-body" aria-hidden="true">
+                <div class="src-line" id="srcLine" lang="ro"><span class="caret"></span></div>
+                <div class="tr-line" id="trNo" lang="nb"><span class="tag">NO</span><span class="tr-text"></span></div>
+                <div class="tr-line" id="trEn" lang="en"><span class="tag">EN</span><span class="tr-text"></span></div>
+                <div class="tr-line" id="trRu" lang="ru"><span class="tag">RU</span><span class="tr-text"></span></div>
+              </div>
+              <div class="phone-foot" aria-hidden="true">{{t:phone.foot}}</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="facts">
+        <div class="facts-in">
+          <div class="fact"><span class="idx" aria-hidden="true">01</span><span><b>{{t:fact.1.strong}}</b> {{t:fact.1.text}}</span></div>
+          <div class="fact"><span class="idx" aria-hidden="true">02</span><span><b>{{t:fact.2.strong}}</b> {{t:fact.2.text}}</span></div>
+          <div class="fact"><span class="idx" aria-hidden="true">03</span><span><b>{{t:fact.3.strong}}</b> {{t:fact.3.text}}</span></div>
+        </div>
+      </div>
+
+      <section class="light section" id="how">
+        <div class="wrap">
+          <div class="sec-head" data-reveal>
+            <div class="eyebrow">{{t:how.eyebrow}}</div>
+            <h2>{{t:how.title}}</h2>
+            <p class="sub">{{t:how.sub}}</p>
+          </div>
+          <div class="order">
+            <div class="order-row" data-reveal>
+              <div class="order-time">09:52</div>
+              <h3>{{t:how.1.title}}</h3>
+              <p>{{t:how.1.text}}</p>
+            </div>
+            <div class="order-row" data-reveal>
+              <div class="order-time">09:55</div>
+              <h3>{{t:how.2.title}}</h3>
+              <p>{{t:how.2.text}}</p>
+            </div>
+            <div class="order-row" data-reveal>
+              <div class="order-time">10:00</div>
+              <h3>{{t:how.3.title}}</h3>
+              <p>{{t:how.3.text}}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="light section sect-tight" id="features">
+        <div class="wrap">
+          <div class="sec-head" data-reveal>
+            <div class="eyebrow">{{t:feat.eyebrow}}</div>
+            <h2>{{t:feat.title}}</h2>
+          </div>
+          <div class="features-grid">
+            <div class="fcard" data-reveal><h3>{{t:feat.1.title}}</h3><p>{{t:feat.1.text}}</p></div>
+            <div class="fcard" data-reveal><h3>{{t:feat.2.title}}</h3><p>{{t:feat.2.text}}</p></div>
+            <div class="fcard" data-reveal><h3>{{t:feat.3.title}}</h3><p>{{t:feat.3.text}}</p></div>
+            <div class="fcard" data-reveal><h3>{{t:feat.4.title}}</h3><p>{{t:feat.4.text}}</p></div>
+            <div class="fcard" data-reveal><h3>{{t:feat.5.title}}</h3><p>{{t:feat.5.text}}</p></div>
+            <div class="fcard" data-reveal><h3>{{t:feat.6.title}}</h3><p>{{t:feat.6.text}}</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="modes section" id="languages">
+        <div class="wrap">
+          <div class="sec-head" data-reveal>
+            <div class="eyebrow">{{t:lang.eyebrow}}</div>
+            <h2>{{t:lang.title}}</h2>
+            <p class="sub">{{t:lang.sub}}</p>
+          </div>
+          <div data-reveal>
+            <div class="mode-chips" role="group" aria-label="{{t:lang.choose}}">
+              <button class="chip on" type="button" data-listen="nb" data-hear="{{t:lang.hear.nb}}" lang="nb" aria-pressed="true">Norsk</button>
+              <button class="chip" type="button" data-listen="en" data-hear="{{t:lang.hear.en}}" lang="en" aria-pressed="false">English</button>
+              <button class="chip" type="button" data-listen="ro" data-hear="{{t:lang.hear.ro}}" lang="ro" aria-pressed="false">Română</button>
+              <button class="chip" type="button" data-listen="ru" data-hear="{{t:lang.hear.ru}}" lang="ru" aria-pressed="false">Русский</button>
+            </div>
+            <div class="mode-panel" id="listenPanel" data-speaker-ro="{{t:lang.speaker.ro}}" data-speaker-nb="{{t:lang.speaker.nb}}">
+              <div class="mode-col">
+                <span class="smallcap" id="speakerLabel">{{t:lang.speaker.ro}}</span>
+                <p class="mode-src" id="speakerLine" lang="ro">„Și vreau să înțelegeți, dragii mei, că atitudinea noastră față de valorile materiale ne descoperă cel mai sincer.”</p>
+              </div>
+              <div class="mode-col" aria-live="polite">
+                <span class="smallcap" id="hearLabel">{{t:lang.hear.nb}}</span>
+                <p class="mode-out" id="hearLine" lang="nb">«Og jeg vil at dere skal forstå, kjære venner, at holdningen vår til materielle verdier er det som avslører oss mest ærlig.»</p>
+              </div>
+              <p class="mode-desc">{{t:lang.desc}}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="light section" id="songs">
+        <div class="wrap">
+          <div class="sec-head" data-reveal>
+            <div class="eyebrow">{{t:songs.eyebrow}}</div>
+            <h2>{{t:songs.title}}</h2>
+          </div>
+          <div class="song-grid">
+            <div class="song-sheet" data-reveal>
+              <span class="label">{{t:songs.sheet.from}} · RO</span><br />
+              <span lang="ro">Tu ești lumina mea, Doamne,<br />în Tine mă încred.</span><br />
+              <span class="label">{{t:songs.sheet.phone}} · NO</span><br />
+              <span lang="nb">Du er mitt lys, Herre,<br />på deg stoler jeg.</span><br />
+              <span class="label">{{t:songs.sheet.phone}} · EN</span><br />
+              <span lang="en">You are my light, Lord,<br />in you I trust.</span>
+            </div>
+            <div class="song-copy" data-reveal>
+              <h3>{{t:songs.1.title}}</h3>
+              <p>{{t:songs.1.text}}</p>
+              <h3>{{t:songs.2.title}}</h3>
+              <p>{{t:songs.2.text}}</p>
+              <h3>{{t:songs.3.title}}</h3>
+              <p>{{t:songs.3.text}}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="join section" id="join">
+        <div class="join-in" data-reveal>
+          <div class="eyebrow eyebrow-center">{{t:join.eyebrow}}</div>
+          <h2>{{t:join.title}}</h2>
+          <p>{{t:join.text}}</p>
+          <form
+            class="join-form"
+            id="joinForm"
+            action="/"
+            data-checking="{{t:join.checking}}"
+            data-not-found="{{t:join.error.notFound}}"
+            data-connection="{{t:join.error.connection}}"
+            data-busy="{{t:join.error.busy}}"
+          >
+            <input
+              class="join-input"
+              id="joinAddress"
+              name="church"
+              placeholder="{{t:join.placeholder}}"
+              maxlength="120"
+              autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              inputmode="url"
+              enterkeyhint="go"
+              aria-label="{{t:join.input}}"
+              aria-describedby="joinHint joinError"
+            />
+            <button class="btn btn-cta" type="submit">{{t:join.button}}</button>
+          </form>
+          <p class="join-error" id="joinError" role="alert"></p>
+          <p class="join-hint" id="joinHint">{{t:join.hint}}</p>
+          <p class="join-note">{{t:join.note}}</p>
+        </div>
+      </section>
+
+      <section class="churches section" id="churches">
+        <div class="wrap churches-in">
+          <div data-reveal>
+            <div class="eyebrow">{{t:church.eyebrow}}</div>
+            <h2 class="churches-h2">{{t:church.title}}</h2>
+            <p class="sub">{{t:church.sub}}</p>
+            <ul class="checks">
+              <li>{{t:church.check.1}}</li>
+              <li>{{t:church.check.2}}</li>
+              <li>{{t:church.check.3}}</li>
+              <li>{{t:church.check.4}}</li>
+            </ul>
+          </div>
+          <div class="card" data-reveal>
+            <h3>{{t:church.card.title}}</h3>
+            <p>{{t:church.card.text}}</p>
+            {{churchCard}}
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-in">
+        <span>Sanctuary <em class="brand-em">Voice</em> — {{t:footer.tagline}}</span>
+        <span><a href="#join">{{t:footer.join}}</a> · <a href="/team">{{t:footer.team}}</a></span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/front/front.ts"></script>
+  </body>
+</html>
