@@ -2128,3 +2128,117 @@ div.tm-help {
     }
   }
 }
+
+/* The glossary: the terms wide, "how it works" above the live preview beside them.
+   The cards keep the phone's order in the page (how, terms, live). */
+@media (min-width: 68rem) {
+  .tm-cols--glossary {
+    grid-template-rows: auto 1fr;
+  }
+  .tm-cols--glossary > .tm-cols__main {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .tm-cols--glossary > .tm-cols__aside {
+    grid-column: 2;
+  }
+  .tm-glossary__search {
+    max-width: 22rem;
+  }
+  /* The add / edit form has room for its fields side by side. */
+  .tm-glossary__form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--sv-space-3) var(--sv-space-4);
+    padding: var(--sv-space-4);
+  }
+  .tm-glossary__form > p,
+  .tm-glossary__form > .tm-row {
+    grid-column: 1 / -1;
+  }
+}
+/* The terms as a table: one column per language, the actions at the row end. */
+.tm-tablewrap {
+  container-type: inline-size;
+  overflow-x: auto;
+  border-top: 1px solid var(--sv-border);
+}
+.tm-gtable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+.tm-gtable th,
+.tm-gtable td {
+  min-width: 8rem;
+  max-width: 18rem;
+  padding: var(--sv-space-3) var(--sv-space-4) var(--sv-space-3) 0;
+  border-bottom: 1px solid var(--sv-border);
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  background: var(--sv-surface-raised);
+}
+.tm-gtable th {
+  padding-block: var(--sv-space-2);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-medium);
+  white-space: nowrap;
+}
+/* The term itself and the actions stay put while the other languages scroll under them. */
+.tm-gtable th:first-child,
+.tm-gtable td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+.tm-gtable tbody td:first-child {
+  font-weight: var(--sv-weight-semibold);
+}
+.tm-gtable__note {
+  display: block;
+  margin-top: var(--sv-space-1);
+  font-weight: var(--sv-weight-regular);
+}
+.tm-gtable .tm-gtable__actions,
+.tm-gtable thead td {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  min-width: 0;
+  width: 1%;
+  padding-inline: var(--sv-space-2) 0;
+  white-space: nowrap;
+}
+.tm-gtable__actions .tm-row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+/* Wider than its card: a soft edge shows where the other languages slide under the fixed columns. */
+.tm-tablewrap.is-scrolling .tm-gtable th:first-child,
+.tm-tablewrap.is-scrolling .tm-gtable td:first-child {
+  box-shadow: 10px 0 10px -10px rgba(21, 25, 58, 0.22);
+}
+.tm-tablewrap.is-scrolling .tm-gtable .tm-gtable__actions,
+.tm-tablewrap.is-scrolling .tm-gtable thead td {
+  box-shadow: -10px 0 10px -10px rgba(21, 25, 58, 0.22);
+}
+.tm-tablewrap.is-scrolling .tm-gtable__wide > td:first-child {
+  box-shadow: none;
+}
+/* While the delete question is open under a row, the row and the question read as one. */
+.tm-gtable tr.is-asking td {
+  border-bottom-color: transparent;
+}
+/* A row that holds a form or a question: as wide as the card, not as the table, and it does not scroll away. */
+.tm-gtable__wide > td {
+  max-width: none;
+  padding-inline-end: 0;
+}
+.tm-gtable__inset {
+  position: sticky;
+  inset-inline-start: 0;
+  width: 100cqw;
+}
