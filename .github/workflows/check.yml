@@ -1,11 +1,12 @@
 name: Check
 
-# Typecheck, lint and tests (`npm run check`) on every pull request to `dev`,
-# so a PR shows a red mark before it is merged rather than after.
+# Typecheck, lint and tests (`npm run check`) on every pull request to `dev`
+# or `main`, so a PR shows a red mark before it is merged rather than after.
+# (Since 2026-12-16 the owner has work go straight to `main`; `dev` is paused.)
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
 
 permissions:
   contents: read
