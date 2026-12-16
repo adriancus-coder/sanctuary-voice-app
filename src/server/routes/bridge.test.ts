@@ -373,6 +373,100 @@ describe('worship bridge: the /bridge socket', () => {
     await t.app.close();
   });
 
+  it('the original sound at songs: off by default, in the room only while a song is on, out within a second of its end', async () => {
+    const s = stand();
+    const t = await freshApp({}, { ...s, songResumeAfterMs: 50 });
+    const { jar, slug, churchId } = await setup(t, ['ro', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    const phone = await listener(t, slug, 'en', 'CCCC');
+    const { grant } = await pairAndConnect(t, jar);
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+    const sent = () => t.ctx.live.snapshot(churchId).songOriginal;
+    const told = () => phone.received.filter((m): m is Extract<ServerMessage, { t: 'state' }> => m.t === 'state').at(-1)?.service.songOriginal;
+    const frame = Int16Array.from([1, 2, 3]);
+
+    // Off by default: a song sends nothing but its lyrics and voice.
+    assert.equal((await inj(t.app, jar, 'GET', '/api/team/bridge')).json<{ songOriginal: boolean }>().songOriginal, false);
+    const verse = { hash: SHA(5), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare' };
+    worship.socket.emit('song.current', { ...verse, lang: 'ro' });
+    await waitFor(() => phone.received.some((m) => m.t === 'song'));
+    assert.equal(s.transport.original.opened, 0);
+    assert.equal(sent(), false);
+
+    // Allowed mid-song: the original joins the song on screen, and the phones are told.
+    const on = await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: true });
+    assert.equal(on.json<{ songOriginal: boolean }>().songOriginal, true);
+    await waitFor(() => told() === true);
+    assert.equal(s.transport.original.open, true);
+    assert.equal(sent(), true);
+    s.transport.pushMic(frame);
+    assert.equal(s.transport.original.frames, 1);
+
+    // The song ends: out of the room at once, well within a second.
+    const clearedAt = Date.now();
+    worship.socket.emit('song.clear');
+    await waitFor(() => !s.transport.original.open && told() === false);
+    assert.ok(Date.now() - clearedAt < 1000, 'stopped within a second');
+    assert.equal(sent(), false);
+    s.transport.pushMic(frame);
+    assert.equal(s.transport.original.frames, 1, 'nothing relayed between songs');
+
+    // Every section of a song keeps the one track; the next song opens it again.
+    worship.socket.emit('song.current', { ...verse, lang: 'ro' });
+    await waitFor(() => sent());
+    worship.socket.emit('song.current', { ...verse, hash: SHA(6), label: 'Refren', text: 'Cât de mare ești', lang: 'ro' });
+    await waitFor(() => phone.received.filter((m) => m.t === 'song').length >= 3);
+    assert.equal(s.transport.original.opened, 2);
+
+    // Stopped and started mid-song: it comes back with the service.
+    await inj(t.app, jar, 'POST', '/api/live/stop');
+    assert.equal(s.transport.original.open, false);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    await waitFor(() => sent());
+    assert.equal(s.transport.original.open, true);
+
+    // Turned off mid-song: out at once.
+    await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: false });
+    await waitFor(() => !sent());
+    assert.equal(s.transport.original.open, false);
+
+    // On again, then the worship app leaves: no song, no original.
+    await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: true });
+    await waitFor(() => sent());
+    worship.socket.close();
+    await waitFor(() => !sent());
+    assert.equal(s.transport.original.open, false);
+    assert.equal((await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: 'yes' })).statusCode, 400);
+
+    phone.ws.close();
+    await t.app.close();
+  });
+
+  it('the original sound at songs: a microphone that does not send breaks nothing', async () => {
+    const s = stand();
+    s.transport.failOriginal = 'no room';
+    const t = await freshApp({}, s);
+    const { jar, slug, churchId } = await setup(t, ['ro', 'en']);
+    await inj(t.app, jar, 'POST', '/api/live/start');
+    await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: true });
+    const phone = await listener(t, slug, 'en', 'DDDD');
+    const { grant } = await pairAndConnect(t, jar);
+    const worship = await bridgeSocket(t, grant.bridgeToken);
+    await waitFor(() => worship.got.some((g) => g.event === 'bridge.ready'));
+    worship.socket.emit('song.current', { hash: SHA(7), title: 'Cântare', label: 'Strofa 1', text: 'Laudă', lang: 'ro' });
+    // The lyrics and their voice still arrive; the original is simply not in the room.
+    await waitFor(() => phone.received.some((m) => m.t === 'song' && m.audioUrl !== null));
+    assert.equal(t.ctx.live.snapshot(churchId).songOriginal, false);
+    // It is tried again with the next section once the room is back.
+    s.transport.failOriginal = null;
+    worship.socket.emit('song.current', { hash: SHA(8), title: 'Cântare', label: 'Refren', text: 'Aleluia', lang: 'ro' });
+    await waitFor(() => t.ctx.live.snapshot(churchId).songOriginal);
+    worship.socket.close();
+    phone.ws.close();
+    await t.app.close();
+  });
+
   it('while the daily quota is spent: no pause, the lyrics as sung, and the team and worship app are told until when', async () => {
     const s = stand();
     const t = await freshApp({}, { ...s, songResumeAfterMs: 50 });

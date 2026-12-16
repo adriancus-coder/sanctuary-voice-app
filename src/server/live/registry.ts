@@ -74,7 +74,7 @@ interface Entry {
 }
 
 function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PAUSE): ServiceSnapshot {
-  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause };
+  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause, songOriginal: false };
 }
 
 /**
@@ -105,6 +105,8 @@ export class LiveServiceRegistry {
   readonly #starting = new Map<string, Promise<void>>();
   /** Per church: the speech pause during songs, kept across a stop so a Start mid-song starts paused. */
   readonly #songPauses = new Map<string, SongPauseView>();
+  /** Churches whose original sound at songs is wanted now (a song is on and the church allows it). */
+  readonly #songOriginals = new Set<string>();
 
   constructor(options: RegistryOptions) {
     this.#config = options.config;
@@ -151,6 +153,16 @@ export class LiveServiceRegistry {
     const entry = this.#entries.get(churchId);
     if (entry) entry.service.setSongPause(view);
     else this.#hub.broadcastState(churchId, stoppedSnapshot(churchId, view));
+  }
+
+  /**
+   * Whether the operator's own sound goes to the room now: on while a song is on
+   * and the church allows it, off otherwise (see LiveService.setSongOriginal).
+   */
+  setSongOriginal(churchId: string, on: boolean): void {
+    if (on) this.#songOriginals.add(churchId);
+    else this.#songOriginals.delete(churchId);
+    this.#entries.get(churchId)?.service.setSongOriginal(on);
   }
 
   async start(churchId: string): Promise<ServiceSnapshot> {
@@ -210,6 +222,7 @@ export class LiveServiceRegistry {
     });
     const songPause = this.#songPauses.get(churchId);
     if (songPause) service.setSongPause(songPause);
+    if (this.#songOriginals.has(churchId)) service.setSongOriginal(true);
     await service.start();
     const stopPump = this.#scheduler.start(() => {
       service.pump();

@@ -51,6 +51,19 @@ export function channelKey(language: string, voice: string | null): string {
   return voice === null ? language : `${language}_${voice}`;
 }
 
+/**
+ * The LiveKit track the worker publishes the operator's own sound under while a
+ * song is on (and only then): the mixer's music and singing, as in the room.
+ */
+export const ORIGINAL_TRACK = 'song_original';
+
+/**
+ * The server's audio worker in the church's room: the only one allowed to hear
+ * the operator's microphone directly (it translates it, and relays it during a
+ * song as ORIGINAL_TRACK).
+ */
+export const WORKER_IDENTITY = 'worker';
+
 /** The LiveKit track a stream's translated audio is published under. */
 export function streamTrackName(language: string, voice: string | null = null): string {
   return `tr_${channelKey(language, voice)}`;

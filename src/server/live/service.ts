@@ -22,7 +22,7 @@
 import type { Engine, EngineSession, SessionEvent, SessionOptions } from '../../engine-test/types.ts';
 import { AudioPacer, type PacingEvent } from './pacing.ts';
 import { SourceLanguageState } from './language.ts';
-import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
+import type { MediaTransport, MicStream, OriginalRelay, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
 import { LevelStats, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
@@ -124,6 +124,11 @@ export interface ServiceSnapshot {
   readonly languages: readonly LanguageSnapshot[];
   /** Whether the speech translation is paused for a song. */
   readonly songPause: SongPauseView;
+  /**
+   * The operator's own sound (the mixer's music and singing) is in the room as
+   * its own track right now: only while a song is on and the church allows it.
+   */
+  readonly songOriginal: boolean;
 }
 
 export interface LiveServiceEvents {
@@ -247,6 +252,11 @@ export class LiveService {
   #flowsOpened = 0;
   #startedAtMs: number | null = null;
   #songPause: SongPauseView = NO_SONG_PAUSE;
+  /** Whether the original sound at songs is wanted now (a song is on, the church allows it). */
+  #originalWanted = false;
+  /** The original sound being relayed, once its track is in the room. */
+  #original: OriginalRelay | null = null;
+  #originalOpening: Promise<void> | null = null;
   /** Silence still to send to the engines after a pause began (ms). */
   #flushLeftMs = 0;
 
@@ -296,6 +306,8 @@ export class LiveService {
     });
     this.#running = true;
     this.#startedAtMs = this.#o.now();
+    // Started in the middle of a song the church sends the original of.
+    if (this.#originalWanted) this.#openOriginal();
     // Nothing is judged as silence in the first moments of a service.
     this.#silence = new SilenceGate(this.#silenceOptions, this.#startedAtMs);
     this.#sourceTurns = this.#silence.turns();
@@ -326,6 +338,51 @@ export class LiveService {
 
   get paused(): boolean {
     return this.#songPause.paused;
+  }
+
+  /**
+   * Puts the operator's own sound in the room as its own track while a song is
+   * on (on), and takes it out the moment the song ends (off). Outside a song the
+   * track does not exist, so no listener can hear it then.
+   */
+  setSongOriginal(on: boolean): void {
+    this.#originalWanted = on;
+    if (on) {
+      this.#openOriginal();
+      return;
+    }
+    const relay = this.#original;
+    this.#original = null;
+    if (relay) {
+      relay.close();
+      this.#emitState();
+    }
+  }
+
+  #openOriginal(): void {
+    if (!this.#running || this.#original !== null || this.#originalOpening !== null) return;
+    let failed = false;
+    const opening = this.#o.transport
+      .openOriginal()
+      .then((relay) => {
+        if (!this.#originalWanted || !this.#running) {
+          relay.close();
+          return;
+        }
+        this.#original = relay;
+        this.#emitState();
+      })
+      .catch((err: unknown) => {
+        // Tried again with the next section on screen; the song voice plays without it meanwhile.
+        failed = true;
+        this.#o.events.onNotice?.({ level: 'warn', message: `original sound at songs could not be sent: ${errorText(err)}` });
+      })
+      .finally(() => {
+        this.#originalOpening = null;
+        // The song ended and another began while it opened: follow what is wanted now.
+        if (!failed && this.#originalWanted && this.#original === null && this.#running) this.#openOriginal();
+      });
+    this.#originalOpening = opening;
   }
 
   #onMicFrame(pcm: Int16Array): void {
@@ -791,7 +848,7 @@ export class LiveService {
       reconnectFailing: s.reconnectFailing,
       capped: s.capped,
     }));
-    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause };
+    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null };
   }
 
   #emitState(): void {
@@ -801,6 +858,8 @@ export class LiveService {
   async stop(): Promise<void> {
     this.#running = false;
     this.#startedAtMs = null;
+    this.#original?.close();
+    this.#original = null;
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
     for (const session of sessions) await this.#stopSession(session);

@@ -91,6 +91,8 @@ export interface SongServiceDeps {
    * song can be translated ahead.
    */
   readonly likelySongLang?: (churchId: string) => string | null;
+  /** A song section is on screen (every section), or the song ended (cleared, the worship app left, the service ended). */
+  readonly onSongChange?: (churchId: string, inSong: boolean) => void;
   /** Total memory the prepared voices may take. */
   readonly voiceBudgetBytes?: number;
   /** Waits before asking again for a section being sung that came back untranslated. */
@@ -475,6 +477,7 @@ export class SongService {
     const church = this.#church(churchId);
     this.#singsIn(churchId, song.lang);
     church.current = song;
+    this.#d.onSongChange?.(churchId, true);
     const section = this.#remember(church, song);
     const inSetlist = church.setlist.find((s) => s.title === song.title);
     if (!inSetlist) church.setlist.push({ title: song.title, sections: [section] });
@@ -608,6 +611,7 @@ export class SongService {
     if (!church?.current) return;
     church.current = null;
     this.#d.hub.toChurch(churchId, { t: 'song-clear' });
+    this.#d.onSongChange?.(churchId, false);
   }
 
   /** The section in one language: translated when it is, otherwise as sung, marked as not translated. */

@@ -87,6 +87,11 @@ export interface ChurchSettings {
   /** Pause the speech translation while the worship app has a song on screen. */
   readonly pauseAtSongs: boolean;
   /**
+   * While a song is on, listeners and line-outs may also hear the operator's own
+   * sound (the mixer's music and singing) under the song voice. Off by default.
+   */
+  readonly songOriginal: boolean;
+  /**
    * "Arată steaguri la limbi": a small flag beside each language on the
    * listener, line-out and team screens. Off shows the language code instead.
    */
@@ -105,6 +110,7 @@ export interface ChurchSettingsPatch {
   readonly bridgeText?: boolean | undefined;
   readonly requireHeadphones?: boolean | undefined;
   readonly pauseAtSongs?: boolean | undefined;
+  readonly songOriginal?: boolean | undefined;
   readonly showFlags?: boolean | undefined;
   readonly speakerLanguages?: readonly string[] | undefined;
 }
@@ -115,6 +121,7 @@ interface SettingsRow {
   bridge_text: number;
   require_headphones: number;
   pause_at_songs: number;
+  song_original: number;
   show_flags: number;
   speaker_languages: string | null;
 }
@@ -137,7 +144,7 @@ function parseSpeakerLanguages(raw: string | null): string[] {
   return (raw ?? '').split(',').filter((c) => c.length > 0);
 }
 
-const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true, pauseAtSongs: true, showFlags: true, speakerLanguages: [] };
+const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true, pauseAtSongs: true, songOriginal: false, showFlags: true, speakerLanguages: [] };
 
 export class ChurchSettingsStore {
   readonly #db: DB;
@@ -146,9 +153,9 @@ export class ChurchSettingsStore {
   }
 
   get(churchId: string): ChurchSettings {
-    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, show_flags, speaker_languages FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
+    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
     if (!row) return DEFAULT_SETTINGS;
-    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1, pauseAtSongs: row.pause_at_songs === 1, showFlags: row.show_flags === 1, speakerLanguages: parseSpeakerLanguages(row.speaker_languages) };
+    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1, pauseAtSongs: row.pause_at_songs === 1, songOriginal: row.song_original === 1, showFlags: row.show_flags === 1, speakerLanguages: parseSpeakerLanguages(row.speaker_languages) };
   }
 
   update(churchId: string, patch: ChurchSettingsPatch): ChurchSettings {
@@ -159,16 +166,17 @@ export class ChurchSettingsStore {
       bridgeText: patch.bridgeText ?? current.bridgeText,
       requireHeadphones: patch.requireHeadphones ?? current.requireHeadphones,
       pauseAtSongs: patch.pauseAtSongs ?? current.pauseAtSongs,
+      songOriginal: patch.songOriginal ?? current.songOriginal,
       showFlags: patch.showFlags ?? current.showFlags,
       speakerLanguages: patch.speakerLanguages !== undefined ? cleanSpeakerLanguages(patch.speakerLanguages) : current.speakerLanguages,
     };
     this.#db
       .prepare(
-        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, show_flags, speaker_languages, updated_at)
-         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @pauseAtSongs, @showFlags, @speakerLanguages, @now)
-         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, pause_at_songs = @pauseAtSongs, show_flags = @showFlags, speaker_languages = @speakerLanguages, updated_at = @now`,
+        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages, updated_at)
+         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @pauseAtSongs, @songOriginal, @showFlags, @speakerLanguages, @now)
+         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, pause_at_songs = @pauseAtSongs, song_original = @songOriginal, show_flags = @showFlags, speaker_languages = @speakerLanguages, updated_at = @now`,
       )
-      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, pauseAtSongs: next.pauseAtSongs ? 1 : 0, showFlags: next.showFlags ? 1 : 0, speakerLanguages: next.speakerLanguages.length > 0 ? next.speakerLanguages.join(',') : null, now: nowIso() });
+      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, pauseAtSongs: next.pauseAtSongs ? 1 : 0, songOriginal: next.songOriginal ? 1 : 0, showFlags: next.showFlags ? 1 : 0, speakerLanguages: next.speakerLanguages.length > 0 ? next.speakerLanguages.join(',') : null, now: nowIso() });
     return next;
   }
 

@@ -16,30 +16,54 @@ interface Frame {
   samplesPerChannel: number;
 }
 
+/** One reader of a track (an AudioStream): its own queue, as the real library gives each stream every frame. */
+interface Reader {
+  readonly queue: Frame[];
+  wake: (() => void) | null;
+  readonly sampleRate: number;
+}
+
 class FakeTrack {
   readonly kind = 1;
-  readonly #queue: Frame[] = [];
+  /** Frames pushed before anyone reads: the first reader gets them. */
+  #backlog: Frame[] = [];
+  readonly readers: Reader[] = [];
   #ended = false;
-  #wake: (() => void) | null = null;
   push(samples: number[]): void {
     const data = Int16Array.from(samples);
-    this.#queue.push({ data, sampleRate: 16_000, channels: 1, samplesPerChannel: data.length });
-    this.#wake?.();
+    const frame = { data, sampleRate: 16_000, channels: 1, samplesPerChannel: data.length };
+    if (this.readers.length === 0) this.#backlog.push(frame);
+    for (const r of this.readers) {
+      r.queue.push(frame);
+      r.wake?.();
+    }
   }
   end(): void {
     this.#ended = true;
-    this.#wake?.();
+    for (const r of this.readers) r.wake?.();
   }
-  async *frames(): AsyncGenerator<Frame> {
-    for (;;) {
-      const next = this.#queue.shift();
-      if (next) {
-        yield next;
-        continue;
+  /** A new reader; registered at once, so frames pushed after the stream is made reach it. */
+  reader(sampleRate: number): AsyncGenerator<Frame> {
+    const reader: Reader = { queue: this.readers.length === 0 ? this.#backlog : [], wake: null, sampleRate };
+    this.#backlog = [];
+    this.readers.push(reader);
+    return this.#frames(reader);
+  }
+  async *#frames(reader: Reader): AsyncGenerator<Frame> {
+    try {
+      for (;;) {
+        const next = reader.queue.shift();
+        if (next) {
+          yield next;
+          continue;
+        }
+        if (this.#ended) return;
+        await new Promise<void>((resolve) => (reader.wake = resolve));
+        reader.wake = null;
       }
-      if (this.#ended) return;
-      await new Promise<void>((resolve) => (this.#wake = resolve));
-      this.#wake = null;
+    } finally {
+      // A stream that stops reading (break) lets go of the track, as the real one does.
+      this.readers.splice(this.readers.indexOf(reader), 1);
     }
   }
 }
@@ -53,7 +77,11 @@ interface World {
 class FakeSource {
   closed = false;
   readonly captured: Int16Array[] = [];
-  constructor(world: World) {
+  readonly sampleRate: number;
+  readonly queueMs: number | undefined;
+  constructor(world: World, sampleRate: number, queueMs?: number) {
+    this.sampleRate = sampleRate;
+    this.queueMs = queueMs;
     world.sources.push(this);
   }
   captureFrame(frame: Frame): Promise<void> {
@@ -115,17 +143,17 @@ function fakeRtc(world: World): NonNullable<LiveKitTransportDeps['loadRtc']> {
       }
     },
     AudioSource: class extends FakeSource {
-      constructor() {
-        super(world);
+      constructor(sampleRate: number, _channels: number, queueMs?: number) {
+        super(world, sampleRate, queueMs);
       }
     },
     AudioStream: class {
-      readonly #track: FakeTrack;
-      constructor(track: FakeTrack) {
-        this.#track = track;
+      readonly #frames: AsyncGenerator<Frame>;
+      constructor(track: FakeTrack, options?: { sampleRate?: number }) {
+        this.#frames = track.reader(options?.sampleRate ?? 48_000);
       }
       [Symbol.asyncIterator](): AsyncGenerator<Frame> {
-        return this.#track.frames();
+        return this.#frames;
       }
     },
     AudioFrame: class {
@@ -367,5 +395,95 @@ describe('LiveKit worker transport: the operator microphone', () => {
     old.push([1]);
     await settle();
     assert.deepEqual(got, [9], 'frames come from the new room only');
+  });
+});
+
+describe('LiveKit worker transport: the original sound at songs', () => {
+  function originalSource(world: World): FakeSource {
+    const source = world.sources.find((s) => s.sampleRate === 48_000);
+    assert.ok(source, 'a 48 kHz source for the original');
+    return source;
+  }
+
+  it('publishes the mic as it is while open, apart from the engine path, and takes it out of the room on close', async () => {
+    const { world, transport } = setup();
+    const mic = await transport.openMic();
+    const engine: number[] = [];
+    mic.onFrame((pcm) => engine.push(pcm[0] ?? -1));
+    const r = room(world, 0);
+    const a = new FakeTrack();
+    r.emit('trackSubscribed', a);
+    a.push([1]);
+    await settle();
+    assert.equal(r.published.length, 0, 'nothing but the translations outside a song');
+
+    const relay = await transport.openOriginal();
+    const published = r.published.find((p) => p.name === 'song_original');
+    assert.ok(published, 'the original track is in the room');
+    const source = originalSource(world);
+    assert.equal(source.queueMs, 100, 'a short queue: the original is not held back');
+    assert.equal(a.readers.length, 2, 'a second reader of the mic, the engine keeps its own');
+    a.push([2]);
+    a.push([3]);
+    await settle();
+    assert.deepEqual(source.captured.map((f) => f[0]), [2, 3]);
+    assert.deepEqual(engine, [1, 2, 3], 'the engine still gets every frame');
+
+    relay.close();
+    await settle();
+    assert.equal(published.unpublished, true, 'the track leaves the room when the song ends');
+    assert.equal(source.closed, true);
+    a.push([4]);
+    await settle();
+    assert.deepEqual(source.captured.map((f) => f[0]), [2, 3], 'nothing relayed after the song');
+    assert.equal(a.readers.length, 1, 'the relay let go of the mic');
+    assert.deepEqual(engine, [1, 2, 3, 4]);
+  });
+
+  it('opens without a mic (nothing breaks) and starts relaying when one is published', async () => {
+    const { world, transport } = setup();
+    await transport.openMic();
+    const relay = await transport.openOriginal();
+    const source = originalSource(world);
+    const a = new FakeTrack();
+    room(world, 0).emit('trackSubscribed', a);
+    a.push([5]);
+    await settle();
+    assert.deepEqual(source.captured.map((f) => f[0]), [5]);
+    relay.close();
+  });
+
+  it('follows the standby mic when the first ends, and is published again after a rejoin', async () => {
+    const { world, transport } = setup();
+    await transport.openMic();
+    const r = room(world, 0);
+    const a = new FakeTrack();
+    const b = new FakeTrack();
+    r.emit('trackSubscribed', a);
+    r.emit('trackSubscribed', b);
+    const relay = await transport.openOriginal();
+    const first = originalSource(world);
+    b.push([100]);
+    a.push([1]);
+    await settle();
+    assert.deepEqual(first.captured.map((f) => f[0]), [1], 'only the active mic');
+    a.end();
+    await settle();
+    b.push([101]);
+    await settle();
+    assert.deepEqual(first.captured.map((f) => f[0]), [1, 101], 'the standby is relayed once it takes over');
+
+    r.emit('disconnected', 'SIGNAL_CLOSE');
+    await settle();
+    const again = room(world, 1).published.find((p) => p.name === 'song_original');
+    assert.ok(again, 'the original is published again in the new room');
+    const fresh = new FakeTrack();
+    room(world, 1).emit('trackSubscribed', fresh);
+    fresh.push([9]);
+    await settle();
+    assert.deepEqual(again.source.captured.map((f) => f[0]), [9]);
+    relay.close();
+    await settle();
+    assert.equal(again.unpublished, true);
   });
 });

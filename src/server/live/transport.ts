@@ -24,9 +24,22 @@ export interface TrackSink {
   close(): void;
 }
 
+/** The operator's own sound, relayed unchanged to the room while a song is on. */
+export interface OriginalRelay {
+  /** Stops relaying and takes the track out of the room. */
+  close(): void;
+}
+
 export interface MediaTransport {
   /** Begin receiving the operator's microphone for this service. */
   openMic(): Promise<MicStream>;
+  /**
+   * Begin publishing the operator's microphone as it is (the mixer's music and
+   * singing) as its own track (ORIGINAL_TRACK), for listeners to hear under the
+   * song voice. Opened only while a song is on; closing it takes the track out
+   * of the room, so nobody can subscribe to it outside a song.
+   */
+  openOriginal(): Promise<OriginalRelay>;
   /**
    * Begin publishing one translated audio track. `language` is the stream's key:
    * the language code, or language and voice ("ro_Charon") for a chosen voice.
@@ -46,6 +59,10 @@ export class MockTransport implements MediaTransport {
   holdTracks = false;
   #held: (() => void)[] = [];
   #micClosed = false;
+  /** Test view of the original relay: whether it is open, how often it was opened, the mic frames it carried. */
+  readonly original = { open: false, opened: 0, frames: 0 };
+  /** Test control: the next openOriginal fails with this message. */
+  failOriginal: string | null = null;
 
   releaseTracks(): void {
     const held = this.#held;
@@ -58,6 +75,20 @@ export class MockTransport implements MediaTransport {
       onFrame: (h) => this.#micHandlers.push(h),
       close: () => {
         this.#micClosed = true;
+      },
+    });
+  }
+
+  openOriginal(): Promise<OriginalRelay> {
+    if (this.failOriginal !== null) return Promise.reject(new Error(this.failOriginal));
+    this.original.open = true;
+    this.original.opened++;
+    let closed = false;
+    return Promise.resolve({
+      close: () => {
+        if (closed) return;
+        closed = true;
+        this.original.open = false;
       },
     });
   }
@@ -84,12 +115,14 @@ export class MockTransport implements MediaTransport {
 
   close(): Promise<void> {
     this.#micClosed = true;
+    this.original.open = false;
     for (const t of this.tracks.values()) t.closed = true;
     return Promise.resolve();
   }
 
   /** Test helper: push a mic frame to every subscriber. */
   pushMic(pcm: Int16Array): void {
+    if (this.original.open) this.original.frames++;
     for (const h of this.#micHandlers) h(pcm);
   }
 
