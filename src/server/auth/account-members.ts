@@ -19,12 +19,15 @@
  *   7. the member's church (its slug is the church key) is not among the
  *      churches the token lists → no_church.
  *
- * On success the name and email follow the account service. A role is never
- * changed here, and owner rights are never given.
+ * On success the name and email follow the account service. With
+ * ROLES_FROM_ACCOUNT on, the role then follows the one set there
+ * (account-roles.ts); off, a role is never changed here and owner rights are
+ * never given.
  */
 import type { AppContext } from '../context.ts';
 import type { Account } from './accounts.ts';
 import type { AccountIdentity } from './account-sso.ts';
+import { applyAccountRole } from './account-roles.ts';
 
 export type Refusal = 'no_app' | 'no_email' | 'unknown' | 'disabled' | 'no_church' | 'unknown_church';
 
@@ -42,7 +45,7 @@ export function memberFor(ctx: AppContext, identity: AccountIdentity): MemberOut
     } else {
       const made = joinFromAccount(ctx, identity, identity.email, identity.churches);
       if (!made.ok) return made;
-      return { ok: true, account: made.account };
+      return { ok: true, account: applyAccountRole(ctx, made.account, identity).account };
     }
   }
   if (account.disabledAt !== null) return { ok: false, reason: 'disabled' };
@@ -51,7 +54,7 @@ export function memberFor(ctx: AppContext, identity: AccountIdentity): MemberOut
     ...(identity.name !== null ? { displayName: identity.name } : {}),
     ...(identity.email !== null && identity.emailVerified ? { email: identity.email } : {}),
   });
-  return { ok: true, account: updated };
+  return { ok: true, account: applyAccountRole(ctx, updated, identity).account };
 }
 
 /** Makes the member in the first church of the token this app knows, with the lowest role. */

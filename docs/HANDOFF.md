@@ -708,3 +708,49 @@ can then start, migration 18→19 keeps accounts, sessions and passkeys) and
 `ACCOUNT-AUTOCREATE-01` (made as guest). Headless Chromium at 390 px and
 1366 px as a guest and as the owner (promotion by one click). **Not
 verified**: Render, real phones, the real account service.
+
+## 22. Roles from the church account (ROLES-SIMPLE)
+
+The owner sets each person's role in one place, cont.sanctuaryvoice.com: Guest,
+Member or Admin, the same for every app (account repo PR 7, claim `app_roles` =
+church key → role, scope `roles`). This app translates them
+(`src/server/auth/account-roles.ts`):
+
+| Account | Here |
+| --- | --- |
+| guest | Guest (Oaspete) |
+| member | Operator |
+| admin | Owner (Proprietar) |
+
+- **Off until `ROLES_FROM_ACCOUNT=true`** (and only with the account sign-in
+  configured). Off: the app asks the same scopes as before and never changes a
+  role (tests `ROLES-SIMPLE-02`).
+- On: the sign-in asks for `openid profile email access roles`; the role is
+  applied in `memberFor` (every account sign-in, new people included) and in
+  `AccountRefresher.round` (every background refresh). The role is read from the
+  database at each request, so nobody is signed out.
+- **Live service**: while the church's service runs, a role is never lowered;
+  it waits for the next sign-in or refresh after the service stops. A higher
+  role applies at once.
+- **Never without an owner**: when the account would take the role from the
+  church's last active owner, they keep it; `account.role_kept_wanted` /
+  `role_kept_at` (migration 20) note it, a warning is logged ("would leave the
+  church without an owner") and owners see "Biserica ar rămâne fără
+  proprietar" on Echipă and on the live page (`/api/team/newcomers` →
+  `roleKept`). It clears when the role can be applied.
+- **No role for this church in the token**: the role stays (logged).
+- **Echipă**: for church-account members (`account_sub` set) the role is shown
+  with "(setat în contul bisericii)" and the link "Schimbă în contul bisericii"
+  (the account issuer); no role buttons, no one-click "Fă-l operator"; PATCH of
+  their role answers `409 role_from_account`. Stopping access, signing out and
+  the rest stay here. People who sign in the old way (not linked, LOCAL_SIGNIN)
+  keep a local role that the owner sets here as today.
+- Sessions started before the setting was turned on carry refresh tokens
+  without `roles`: their role changes at their next account sign-in.
+
+Verified: `npm run check`; tests `ROLES-SIMPLE-01…08` against a real
+`oidc-provider` (mapping at sign-in and refresh, off = today, last owner kept,
+live service, Members read-only, old sign-in keeps the role);
+`node scripts/browser-roles.ts` (Vite + test provider, headless Chromium at 360
+and 1280 px). **Not verified**: Render, the real account service, real phones.
+

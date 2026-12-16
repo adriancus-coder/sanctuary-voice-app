@@ -28,6 +28,11 @@ export interface Account {
   readonly joinedViaAccountAt: string | null;
   /** Made by the account sign-in and not yet looked at by an owner. */
   readonly newcomer: boolean;
+  /**
+   * ROLES-SIMPLE: the role the church account asks for but that is not applied,
+   * because it would leave the church without an owner; null when none.
+   */
+  readonly roleKeptWanted: Role | null;
 }
 
 interface AccountRow {
@@ -44,6 +49,7 @@ interface AccountRow {
   account_sub: string | null;
   joined_via_account_at: string | null;
   newcomer_seen_at: string | null;
+  role_kept_wanted: Role | null;
 }
 
 const toAccount = (r: AccountRow): Account => ({
@@ -59,6 +65,7 @@ const toAccount = (r: AccountRow): Account => ({
   accountSub: r.account_sub,
   joinedViaAccountAt: r.joined_via_account_at,
   newcomer: r.joined_via_account_at !== null && r.newcomer_seen_at === null,
+  roleKeptWanted: r.role_kept_wanted,
 });
 
 export class AccountStore {
@@ -184,6 +191,16 @@ export class AccountStore {
     const a = this.getById(id);
     if (!a) throw conflict('That account no longer exists.', 'not_found');
     return a;
+  }
+
+  /** Notes (or clears, with null) the role the church account asks for that is kept back to leave the church an owner. */
+  setRoleKept(id: string, wanted: Role | null): Account {
+    const current = this.getById(id);
+    if (!current) throw conflict('That account no longer exists.', 'not_found');
+    if (current.roleKeptWanted !== wanted) {
+      this.#db.prepare('UPDATE account SET role_kept_wanted = ?, role_kept_at = ? WHERE id = ?').run(wanted, wanted === null ? null : nowIso(), id);
+    }
+    return this.getById(id) ?? current;
   }
 
   setDisabled(id: string, disabled: boolean): Account {

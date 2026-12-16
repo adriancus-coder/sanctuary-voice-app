@@ -48,6 +48,8 @@ export function guestsFirst<T extends { readonly role: Role }>(list: readonly T[
 export function Members({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   const owner = account.role === 'owner';
   const [members, setMembers] = useState<Member[] | null>(null);
+  /** ROLES-SIMPLE: where roles are changed (the church account), when roles come from there. */
+  const [accountUrl, setAccountUrl] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingInvitation[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -60,6 +62,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
       .members()
       .then((r) => {
         setMembers(r.members);
+        setAccountUrl(r.accountUrl ?? null);
       })
       .catch((err: unknown) => {
         setError(errorText(err));
@@ -91,6 +94,13 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
   };
 
   const newcomers = owner ? (members ?? []).filter((m) => m.newcomer === true) : [];
+  const kept = owner ? (members ?? []).filter((m) => m.roleKept !== undefined && m.roleKept !== null) : [];
+  /** The link to the church account, where a church-account member's role is changed. */
+  const accountLink = accountUrl !== null ? (
+    <a class="tm-link" href={accountUrl} target="_blank" rel="noopener">
+      {t('team.roleInAccount')}
+    </a>
+  ) : null;
   /** Opens a member's actions (where the role is set) and brings the row into view. */
   const setRoleOf = (id: string): void => {
     setStopping(false);
@@ -134,10 +144,19 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
         </header>
       )}
 
+      {kept.length > 0 ? (
+        <div class="tm-newcomers">
+          <Banner tone="warning" icon="users" title={t('roleKept.title')} role="alert">
+            <p>{t('roleKept.text', { names: kept.map((m) => m.displayName).join(', ') })}</p>
+            {accountLink}
+          </Banner>
+        </div>
+      ) : null}
+
       {newcomers.length > 0 ? (
         <div class="tm-newcomers">
           <Banner tone="accent" icon="users" title={t('newcomers.title')}>
-            <p>{t('newcomers.text')}</p>
+            <p>{t(accountUrl !== null ? 'newcomers.textAccount' : 'newcomers.text')}</p>
             <ul class="tm-newcomers__list">
               {newcomers.map((m) => (
                 <li key={m.id}>
@@ -202,12 +221,14 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
                 <span class="tm-muted tm-small tm-outlink">{m.email}</span>
                 <span class="tm-people__role">
                   <span class="tm-muted tm-small">
-                    {t(`role.${m.role}`)}, {methods(m)}
+                    {t(`role.${m.role}`)}
+                    {m.roleFromAccount === true ? ` (${t('team.roleFromAccount')})` : ''}, {methods(m)}
                   </span>
                   {m.disabled ? <span class="tm-status is-bad">{t('team.stopped')}</span> : null}
+                  {owner && m.roleFromAccount === true ? accountLink : null}
                 </span>
               </div>
-              {owner && !m.isSelf && m.role === 'guest' && open !== m.id ? (
+              {owner && !m.isSelf && m.role === 'guest' && m.roleFromAccount !== true && open !== m.id ? (
                 // One click gives a guest the working role (ROLE-GUEST).
                 <Button
                   variant="primary"
@@ -260,7 +281,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
                   </div>
                 ) : (
                   <div class="tm-row tm-member__actions">
-                    {ROLE_MOVES[m.role].map((role) => (
+                    {(m.roleFromAccount === true ? [] : ROLE_MOVES[m.role]).map((role) => (
                       <Button
                         key={role}
                         variant="outline"

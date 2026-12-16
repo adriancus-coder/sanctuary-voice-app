@@ -3,7 +3,9 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/', 'out/', 'dist/', '.claude/', 'client/dist/', 'android/', 'coverage/'] },
+  { ignores: ['node_modules/', 'out/', 'dist/', '.claude/', 'client/dist/', 'android/', 'coverage/',
+    // Browser passes run by hand with the preinstalled Playwright (not a dependency, so not type-checked).
+    'scripts/'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,

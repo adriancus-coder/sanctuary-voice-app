@@ -278,6 +278,15 @@ Saving shows the **secret once**: copy it straight into Render (step 3).
 The team sign-in page then shows **"Intră cu contul bisericii"** first, and
 the passkey and password under it ("sau ca până acum").
 
+**3b. Roles from the church account (ROLES-SIMPLE, optional):** once the
+account service has the roles (its PR 7: every access Guest, Member or Admin),
+set `ROLES_FROM_ACCOUNT=true`. From the next account sign-in, everyone who signs
+in with the church account gets the role set there: Guest → Guest, Member →
+Operator, Admin → Owner. Echipă then shows those roles with "Schimbă în contul
+bisericii" instead of the role buttons. Sessions opened before the setting was
+turned on keep today's role until that person signs in again (their token was
+issued without the roles). Remove it (or `false`) to go back to setting roles here.
+
 **4. Later, when everyone signs in with the account:** set `LOCAL_SIGNIN=false`.
 The passkey, password and reset routes then refuse and the sign-in page shows
 only the account button. Set it back to `true` (or remove it) to bring them back.

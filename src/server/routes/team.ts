@@ -11,6 +11,7 @@ import type { AppContext } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, requireOwner, requireTeam } from '../auth/guard.ts';
+import { roleFromAccount } from '../auth/account-roles.ts';
 import { isEmail, normaliseEmail } from '../auth/tokens.ts';
 import { invitationEmail } from '../mail/templates.ts';
 import QRCode from 'qrcode';
@@ -44,6 +45,11 @@ function languagesChanged(ctx: AppContext, churchId: string): void {
   ctx.hub.toChurch(churchId, { t: 'languages', languages: listenerLanguages(ctx, churchId) });
 }
 
+/** Where the owner changes roles: the account service's home (https://cont.sanctuaryvoice.com). */
+function accountHome(ctx: AppContext): string {
+  return ctx.config.account?.issuer ?? 'https://cont.sanctuaryvoice.com';
+}
+
 export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/team/members', (request, reply) => {
     const { account } = requireTeam(ctx, request);
@@ -59,8 +65,12 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       joinedViaAccount: m.joinedViaAccountAt !== null,
       churchAccount: m.accountSub !== null,
       newcomer: m.newcomer,
+      // ROLES-SIMPLE: set at the account service, shown here, not edited.
+      roleFromAccount: roleFromAccount(ctx, m),
+      // The role the account asks for but that is kept back so the church keeps an owner.
+      roleKept: m.roleKeptWanted,
     }));
-    return reply.send({ members });
+    return reply.send({ members, accountUrl: ctx.config.rolesFromAccount ? accountHome(ctx) : null });
   });
 
   // People made by their first church-account sign-in that no owner has looked at yet (owners only).
@@ -69,7 +79,14 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const newcomers = ctx.accounts
       .listNewcomers(account.churchId)
       .map((m) => ({ id: m.id, displayName: m.displayName, email: m.email, role: m.role, joinedAt: m.joinedViaAccountAt }));
-    return reply.send({ newcomers });
+    // ROLES-SIMPLE: owners kept as owner because the account would leave the church without one.
+    const roleKept = ctx.config.rolesFromAccount
+      ? ctx.accounts
+          .listByChurch(account.churchId)
+          .filter((m) => m.roleKeptWanted !== null)
+          .map((m) => ({ id: m.id, displayName: m.displayName, wanted: m.roleKeptWanted }))
+      : [];
+    return reply.send({ newcomers, roleKept, accountUrl: ctx.config.rolesFromAccount ? accountHome(ctx) : null });
   });
 
   // "Seen": the notice goes away for these people (all of them when no ids are sent).
@@ -137,6 +154,11 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const losesOwnership = wasActiveOwner && (willBeOwner !== 'owner' || willBeDisabled);
     if (losesOwnership && ctx.accounts.countOwners(account.churchId) <= 1) {
       throw conflict('This is the only owner. Make someone else an owner first.', 'last_owner');
+    }
+
+    // ROLES-SIMPLE: a church-account member's role is set at the account service.
+    if (body.role !== undefined && body.role !== target.role && roleFromAccount(ctx, target)) {
+      throw conflict('This role is set in the church account.', 'role_from_account');
     }
 
     let updated = target;

@@ -9,11 +9,14 @@
  *   - the new token no longer lists the team member's church, or the member
  *     was disabled here: the session ends;
  *   - the account service cannot be reached: nothing changes, it is tried
- *     again at the next round (a refresh is never a reason to stop a service).
+ *     again at the next round (a refresh is never a reason to stop a service);
+ *   - otherwise, with ROLES_FROM_ACCOUNT on, the role follows the one set at
+ *     the account service (account-roles.ts), without signing anyone out.
  */
 import type { AppContext } from '../context.ts';
 import type { AccountSignIn } from './account-sso.ts';
 import { mayUseChurch } from './account-members.ts';
+import { applyAccountRole } from './account-roles.ts';
 
 /** How often the work list is looked at. */
 export const REFRESH_ROUND_MS = 5 * 60 * 1000;
@@ -71,10 +74,11 @@ export class AccountRefresher {
         }
         result.refreshed++;
         this.#ctx.sessions.saveRefreshed(session.id, { idToken: outcome.identity.idToken, refreshToken: outcome.identity.refreshToken }, now);
-        this.#ctx.accounts.updateFromAccount(account.id, {
+        const updated = this.#ctx.accounts.updateFromAccount(account.id, {
           ...(outcome.identity.name !== null ? { displayName: outcome.identity.name } : {}),
           ...(outcome.identity.email !== null && outcome.identity.emailVerified ? { email: outcome.identity.email } : {}),
         });
+        applyAccountRole(this.#ctx, updated, outcome.identity);
       }
     } finally {
       this.#running = false;

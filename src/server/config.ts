@@ -89,6 +89,13 @@ const schema = z.object({
    * while the account sign-in is not configured (nobody could sign in at all).
    */
   LOCAL_SIGNIN: z.enum(['true', 'false', '1', '0', 'on', 'off', 'yes', 'no']).default('true'),
+  /**
+   * ROLES-SIMPLE: the team role of everyone who signs in with the church account
+   * follows the one role set at the account service (Guest, Member, Admin). Off
+   * by default: until the owner turns it on, roles are set here as today. It has
+   * no effect while the account sign-in is not configured.
+   */
+  ROLES_FROM_ACCOUNT: z.enum(['true', 'false', '1', '0', 'on', 'off', 'yes', 'no']).default('false'),
 
   /** Where the signed Android APK can be downloaded; shows the download button when set. */
   ANDROID_APK_URL: z.url().optional(),
@@ -142,6 +149,8 @@ export interface Config {
   readonly account: { readonly issuer: string; readonly clientId: string; readonly clientSecret: string } | null;
   /** Whether passkey / password sign-in is offered. Always true while `account` is null. */
   readonly localSignIn: boolean;
+  /** Roles of church-account members come from the account service (ROLES_FROM_ACCOUNT, needs the account sign-in). */
+  readonly rolesFromAccount: boolean;
   readonly android: { readonly appId: string; readonly apkUrl: string | null; readonly fingerprints: readonly string[] };
   readonly features: {
     readonly liveAudio: boolean;
@@ -204,6 +213,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError('The account sign-in needs all of ACCOUNT_ISSUER, ACCOUNT_CLIENT_ID and ACCOUNT_CLIENT_SECRET, or none.');
   }
   const localSignIn = account === null || ['true', '1', 'on', 'yes'].includes(c.LOCAL_SIGNIN);
+  const rolesFromAccount = account !== null && ['true', '1', 'on', 'yes'].includes(c.ROLES_FROM_ACCOUNT);
 
   const resend = c.RESEND_API_KEY !== undefined ? { apiKey: c.RESEND_API_KEY } : undefined;
 
@@ -228,6 +238,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ...(resend ? { resend } : {}),
     account,
     localSignIn,
+    rolesFromAccount,
     android: Object.freeze({
       appId: c.ANDROID_APP_ID,
       apkUrl: c.ANDROID_APK_URL ?? null,

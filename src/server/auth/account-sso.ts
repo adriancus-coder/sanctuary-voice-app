@@ -10,9 +10,11 @@
  * answers: which team member signs in, in which church, and when a session
  * ends. See sanctuary-account's docs/INTEGRATION.md, which this follows.
  *
- * The account service only says who the person is and in which churches they
- * may use Sanctuary Voice (claim `apps`, the church keys = church slugs). The
- * roles (owner, operator) stay in this app's own database.
+ * The account service says who the person is and in which churches they may
+ * use Sanctuary Voice (claim `apps`, the church keys = church slugs). With
+ * ROLES_FROM_ACCOUNT on, the app also asks for the scope `roles` and reads the
+ * one role per church (claim `app_roles`: guest, member or admin), which
+ * account-roles.ts turns into this app's roles. Off, roles stay this app's own.
  */
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import * as oidc from 'openid-client';
@@ -20,6 +22,12 @@ import type { Config } from '../config.ts';
 
 /** The four scopes the account service expects (INTEGRATION.md, section 3). */
 export const ACCOUNT_SCOPES = 'openid profile email access';
+/** With ROLES_FROM_ACCOUNT on: the same plus `roles`, which brings the claim `app_roles`. */
+export const ACCOUNT_SCOPES_WITH_ROLES = `${ACCOUNT_SCOPES} roles`;
+
+/** The one role a person has in an app in a church at the account service. */
+export type AccountRole = 'guest' | 'member' | 'admin';
+const ACCOUNT_ROLES: readonly string[] = ['guest', 'member', 'admin'];
 const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 /** How long a request to the account service may take before it counts as unreachable. */
 const TIMEOUT_SECONDS = 8;
@@ -42,6 +50,8 @@ export interface AccountIdentity {
   readonly emailVerified: boolean;
   /** The church keys this person may use Sanctuary Voice in; null when the app was not given to them. */
   readonly churches: readonly string[] | null;
+  /** Church key → the role set at the account service (claim `app_roles`); null when the token carries none. */
+  readonly roles: Readonly<Record<string, AccountRole>> | null;
   readonly idToken: string;
   readonly refreshToken: string | null;
 }
@@ -80,9 +90,21 @@ export function churchesFromClaims(claims: Record<string, unknown>, clientId: st
   return entry.filter((k): k is string => typeof k === 'string');
 }
 
+/** Church key → role from the `app_roles` claim; unknown roles are left out; null when there is no such claim. */
+export function rolesFromClaims(claims: Record<string, unknown>): Readonly<Record<string, AccountRole>> | null {
+  const raw = claims['app_roles'];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out: Record<string, AccountRole> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'string' && ACCOUNT_ROLES.includes(value)) out[key] = value as AccountRole;
+  }
+  return out;
+}
+
 export class AccountSignIn {
   readonly #settings: NonNullable<Config['account']>;
   readonly #insecure: boolean;
+  readonly #scope: string;
   /** Where the account service sends the browser back to, and where it may send it after a sign-out. */
   readonly redirectUri: string;
   readonly postLogoutRedirectUri: string;
@@ -92,6 +114,7 @@ export class AccountSignIn {
   constructor(config: Config) {
     if (config.account === null) throw new Error('the account sign-in is not configured');
     this.#settings = config.account;
+    this.#scope = config.rolesFromAccount ? ACCOUNT_SCOPES_WITH_ROLES : ACCOUNT_SCOPES;
     // Plain http only for a local provider while developing and testing.
     this.#insecure = !config.isProduction && config.account.issuer.startsWith('http://');
     const teamOrigin = config.teamOrigin ?? new URL(config.publicBaseUrl).origin;
@@ -142,7 +165,7 @@ export class AccountSignIn {
     const pending: PendingSignIn = { verifier, state: oidc.randomState(), nonce: oidc.randomNonce(), next };
     const url = oidc.buildAuthorizationUrl(config, {
       redirect_uri: this.redirectUri,
-      scope: ACCOUNT_SCOPES,
+      scope: this.#scope,
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
       state: pending.state,
@@ -227,6 +250,7 @@ export class AccountSignIn {
       email: claimString(claims, 'email'),
       emailVerified: claims['email_verified'] === true,
       churches: churchesFromClaims(claims, this.#settings.clientId),
+      roles: rolesFromClaims(claims),
       idToken: tokens.id_token,
       refreshToken: tokens.refresh_token ?? previousRefresh,
     };
