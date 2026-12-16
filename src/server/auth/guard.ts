@@ -1,7 +1,9 @@
 /**
  * Session cookie handling and the per-request access checks. The session token
  * lives in a signed, httpOnly cookie; handlers call `requireAuth` (any signed-in
- * team member) or `requireOwner` (owner only) at the top and get the live
+ * team member, a guest included: for what a guest may see), `requireTeam`
+ * (owner or operator: everything else) or `requireOwner` (owner only) at the
+ * top and get the live
  * account, or a 401/403 is thrown. A disabled account is treated as signed out.
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -9,7 +11,7 @@ import type { AppContext } from '../context.ts';
 import type { Account } from './accounts.ts';
 import type { Session } from './sessions.ts';
 import { SESSION_TTL_MS } from './sessions.ts';
-import { forbidden, unauthorized } from '../errors.ts';
+import { AppError, forbidden, unauthorized } from '../errors.ts';
 
 export const SESSION_COOKIE = 'sv_session';
 
@@ -57,6 +59,25 @@ export function currentAuth(ctx: AppContext, request: FastifyRequest): AuthedCon
 export function requireAuth(ctx: AppContext, request: FastifyRequest): AuthedContext {
   const auth = currentAuth(ctx, request);
   if (!auth) throw unauthorized();
+  return auth;
+}
+
+/** The words a guest gets for anything they may not do (ROLE-GUEST). */
+export const GUEST_REFUSAL = 'You are a guest: you can look, not change anything. Ask a church admin for a role.';
+
+/** Whether this role may only look. */
+export function isGuest(role: string): boolean {
+  return role === 'guest';
+}
+
+/**
+ * Any team role that may act (owner or operator): a guest gets a 403 with the
+ * code `guest`. Use it for everything that changes something or that only the
+ * people running the service need (the microphone, listeners, keys).
+ */
+export function requireTeam(ctx: AppContext, request: FastifyRequest): AuthedContext {
+  const auth = requireAuth(ctx, request);
+  if (isGuest(auth.account.role)) throw new AppError(403, 'guest', GUEST_REFUSAL);
   return auth;
 }
 

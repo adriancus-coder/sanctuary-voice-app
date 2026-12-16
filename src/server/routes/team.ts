@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth, requireOwner } from '../auth/guard.ts';
+import { requireAuth, requireOwner, requireTeam } from '../auth/guard.ts';
 import { isEmail, normaliseEmail } from '../auth/tokens.ts';
 import { invitationEmail } from '../mail/templates.ts';
 import QRCode from 'qrcode';
@@ -46,7 +46,7 @@ function languagesChanged(ctx: AppContext, churchId: string): void {
 
 export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/team/members', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const members = ctx.accounts.listByChurch(account.churchId).map((m) => ({
       id: m.id,
       email: m.email,
@@ -129,7 +129,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     const target = ctx.accounts.getById(id);
     if (!target) throw notFound('That team member was not found.');
     if (target.churchId !== account.churchId) throw notFound('That team member was not found.');
-    const body = parseBody(z.object({ role: z.enum(['owner', 'operator']).optional(), disabled: z.boolean().optional() }), request.body);
+    const body = parseBody(z.object({ role: z.enum(['owner', 'operator', 'guest']).optional(), disabled: z.boolean().optional() }), request.body);
 
     const willBeOwner = body.role ?? target.role;
     const willBeDisabled = body.disabled ?? target.disabledAt !== null;
@@ -215,7 +215,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
   // member running the service may add one; replacing or removing stays with
   // the owner (PUT above), so nobody is cut off mid-service by accident.
   app.post('/api/team/languages', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ code: LANGUAGE_CODE, nativeName: z.string().min(1).max(40).optional() }), request.body);
     const before = ctx.churchLanguages.list(account.churchId);
     if (before.some((l) => l.code === body.code.toLowerCase())) return reply.send({ languages: before.map(withDisplayName) });
@@ -232,7 +232,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
    * project's, not a church's. And until when the quota is spent, if it is.
    */
   app.get('/api/team/usage', (request, reply) => {
-    requireAuth(ctx, request);
+    requireTeam(ctx, request);
     const now = Date.now();
     const spent = ctx.textQuota.spentUntil;
     return reply.send({
@@ -245,7 +245,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   // ── Live settings (voice preset, listener limit) ─────────────────────────
   app.get('/api/team/settings', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send({ settings: withSpeakerDefault(ctx, account.churchId, ctx.churchSettings.get(account.churchId)) });
   });
 

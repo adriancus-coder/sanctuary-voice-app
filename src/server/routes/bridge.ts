@@ -23,7 +23,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth, requireOwner } from '../auth/guard.ts';
+import { requireOwner, requireTeam } from '../auth/guard.ts';
 import type { BridgeConnection } from '../bridge/store.ts';
 
 const WIRE_LIMIT = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
@@ -137,14 +137,14 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
 
   /** A code for connecting one worship event without pairing ("Conectează cu cod" in the worship app). */
   app.post('/api/team/bridge/connect-code', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send({ ok: true, ...ctx.bridgeStore.createCode(account.churchId, 'connect') });
   });
 
   const view = (c: BridgeConnection) => ({ id: c.id, eventName: c.eventName, connectedAt: c.createdAt, expiresAt: c.expiresAt, online: ctx.bridge.isConnected(c.churchId, c.id) });
 
   app.get('/api/team/bridge', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const churchId = account.churchId;
     return reply.send({
       pairings: ctx.bridgeStore.pairings(churchId).map((p) => ({ id: p.id, worshipName: p.worshipName, pairedAt: p.createdAt, lastSeenAt: p.lastSeenAt })),
@@ -163,7 +163,7 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
   });
 
   app.patch('/api/team/bridge', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ sendText: z.boolean().optional(), pauseAtSongs: z.boolean().optional(), songOriginal: z.boolean().optional() }), request.body);
     const settings = ctx.churchSettings.update(account.churchId, { bridgeText: body.sendText, pauseAtSongs: body.pauseAtSongs, songOriginal: body.songOriginal });
     if (body.sendText !== undefined) ctx.bridge.refresh(account.churchId);
@@ -182,7 +182,7 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
   });
 
   app.post('/api/team/bridge/disconnect', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ connectionId: z.string().min(1).max(64) }), request.body);
     if (ctx.bridgeStore.revokeConnection(account.churchId, body.connectionId)) ctx.bridge.drop(account.churchId, [body.connectionId]);
     return reply.send({ ok: true });

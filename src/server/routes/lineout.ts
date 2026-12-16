@@ -14,7 +14,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { badRequest, forbidden, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth, requireOwner } from '../auth/guard.ts';
+import { requireOwner, requireTeam } from '../auth/guard.ts';
 import { mintToken, requireLiveKit, trackName } from '../live/livekit.ts';
 import { newDeviceCode } from '../ids.ts';
 import { nativeName } from '../../i18n/resolve.ts';
@@ -44,7 +44,7 @@ export function registerLineOutRoutes(app: FastifyInstance, ctx: AppContext): vo
   };
 
   app.get('/api/team/line-out', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send(await links(account.churchId));
   });
 
