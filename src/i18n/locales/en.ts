@@ -34,6 +34,12 @@ export const en: Strings = {
   'song.label': 'Song',
   'song.next': 'Next: {section}',
   'song.asSung': 'Not translated right now. Shown as sung.',
+  'song.original': 'Music from the room at songs',
+  'song.originalHint': 'The music and singing as in the room, with the voice reading the translation over them',
+  'song.balance': 'Music and voice',
+  'song.balanceMusic': 'Music',
+  'song.balanceVoice': 'Voice',
+  'song.readAgain': 'Read again',
   'song.voiceReadsVerses': 'The voice reads the verses — once, at the start of the verse',
   // Waiting screen
   'waiting.heading': 'Starting soon',

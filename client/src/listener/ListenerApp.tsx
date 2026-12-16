@@ -20,6 +20,8 @@ import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphone
 import { headphoneReport } from '../../../src/lib/headphones.ts';
 import { streamTrackName } from '../../../src/lib/voices.ts';
 import { clampReadingStep } from '../../../src/lib/reading-size.ts';
+import { clampBalance } from '../../../src/lib/song-mix.ts';
+import { SongReadings } from '../../../src/lib/song-reading.ts';
 import * as S from './state.ts';
 import { roomCommandWait } from './room-command.ts';
 import { ChooseLanguage, Waiting, Listen } from './Screens.tsx';
@@ -66,6 +68,8 @@ const SONG_VOICE_MAX_MS = 60_000;
 export function ListenerApp(): JSX.Element {
   const realtime = useRef<RealtimeClient | null>(null);
   const audio = useRef<ListenerAudio | null>(null);
+  /** The song sections the voice already read in this song: each once, unless the person asks again. */
+  const readings = useRef(new SongReadings());
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** When the church's language list was last fetched, so the choose screen does not ask twice in a row. */
@@ -212,6 +216,8 @@ export function ListenerApp(): JSX.Element {
       S.voice.value = prefs.voice;
       S.showText.value = prefs.text;
       S.songVoice.value = prefs.songVoice;
+      S.songOriginal.value = prefs.songOriginal;
+      S.songBalance.value = prefs.songBalance;
       S.textSize.value = prefs.textSize;
 
       const offered = new Set(info.languages.map((l) => l.code));
@@ -324,6 +330,24 @@ export function ListenerApp(): JSX.Element {
     });
     void a.connect(grant.livekit.url, grant.livekit.token, grant.livekit.track);
     audio.current = a;
+    a.setBalance(S.songBalance.peek());
+    syncOriginal();
+  }
+
+  /** The original sound at songs plays while the server sends it (a song is on) and the person has it on. */
+  function syncOriginal(): void {
+    audio.current?.setOriginal(S.service.peek()?.songOriginal === true && S.songOriginal.peek());
+  }
+
+  /** Reads a song section's voice; the music under it goes down meanwhile. */
+  function readSection(url: string): void {
+    const a = audio.current;
+    if (!a) return;
+    a.stopCue();
+    S.songReading.value = true;
+    void a.playCue(url, SONG_VOICE_MAX_MS, 'song').finally(() => {
+      if (S.songAudioUrl.peek() === url) S.songReading.value = false;
+    });
   }
 
   function scheduleAudioRetry(a: ListenerAudio): void {
@@ -366,6 +390,7 @@ export function ListenerApp(): JSX.Element {
         break;
       case 'state':
         S.service.value = message.service;
+        syncOriginal();
         break;
       case 'text':
         if (message.language === S.language.value) S.transcript.value = S.addToFlow(S.transcript.value, message);
@@ -373,14 +398,25 @@ export function ListenerApp(): JSX.Element {
       case 'source-text':
         S.sourceFlow.value = S.addToFlow(S.sourceFlow.value, message);
         break;
-      case 'song':
-        S.song.value = { title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel, nextLine: message.nextLine, translated: message.translated !== false };
-        // The voice reads the section once, as it starts — unless the person turned that off.
-        audio.current?.stopCue();
-        if (S.songVoice.value && message.audioUrl !== null) void audio.current?.playCue(message.audioUrl, SONG_VOICE_MAX_MS);
+      case 'song': {
+        const newSection = S.song.peek()?.hash !== message.hash;
+        S.song.value = { hash: message.hash, title: message.title, section: message.section, text: message.text, nextLabel: message.nextLabel, nextLine: message.nextLine, translated: message.translated !== false };
+        S.songAudioUrl.value = message.audioUrl;
+        // The voice reads a section once in a song, as it appears: not the chorus again (the lyrics
+        // card offers to read it again), not at all if the person turned the voice off.
+        const read = readings.current.shouldRead(message.title, message.hash, S.songVoice.value && message.audioUrl !== null);
+        if (read && message.audioUrl !== null) readSection(message.audioUrl);
+        else if (newSection) {
+          audio.current?.stopCue();
+          S.songReading.value = false;
+        }
         break;
+      }
       case 'song-clear':
         S.song.value = null;
+        S.songAudioUrl.value = null;
+        S.songReading.value = false;
+        readings.current.clear();
         audio.current?.stopCue();
         break;
       case 'languages':
@@ -538,6 +574,9 @@ export function ListenerApp(): JSX.Element {
     S.playing.value = false;
     S.awaitingTap.value = false;
     S.song.value = null;
+    S.songAudioUrl.value = null;
+    S.songReading.value = false;
+    readings.current.clear();
     S.transcript.value = S.EMPTY_FLOW;
     S.sourceFlow.value = S.EMPTY_FLOW;
     S.phase.value = 'choose';
@@ -561,7 +600,26 @@ export function ListenerApp(): JSX.Element {
   function toggleSongVoice(on: boolean): void {
     S.songVoice.value = on;
     savePrefs(slug.current, { ...loadPrefs(slug.current), songVoice: on });
-    if (!on) audio.current?.stopCue();
+    if (!on) {
+      audio.current?.stopCue();
+      S.songReading.value = false;
+    }
+  }
+  function toggleSongOriginal(on: boolean): void {
+    S.songOriginal.value = on;
+    savePrefs(slug.current, { ...loadPrefs(slug.current), songOriginal: on });
+    syncOriginal();
+  }
+  function changeSongBalance(value: number): void {
+    const balance = clampBalance(value);
+    S.songBalance.value = balance;
+    savePrefs(slug.current, { ...loadPrefs(slug.current), songBalance: balance });
+    audio.current?.setBalance(balance);
+  }
+  /** "Citește din nou" on the lyrics card: the section's voice once more. */
+  function readSongAgain(): void {
+    const url = S.songAudioUrl.peek();
+    if (url !== null) readSection(url);
   }
   function changeTextSize(step: number): void {
     const size = clampReadingStep(S.textSize.value + step);
@@ -801,6 +859,9 @@ export function ListenerApp(): JSX.Element {
         onChangeLanguage={changeLanguage}
         onToggleText={toggleText}
         onToggleSongVoice={toggleSongVoice}
+        onToggleSongOriginal={toggleSongOriginal}
+        onSongBalance={changeSongBalance}
+        onReadSongAgain={readSongAgain}
         onChangeVoice={changeVoice}
         onTextSize={changeTextSize}
         onProblem={openHelp}

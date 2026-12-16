@@ -12,6 +12,8 @@ import { streamOf, type ServiceSnapshot } from './realtime.ts';
 export type Phase = 'loading' | 'choose' | 'live' | 'error';
 
 export interface SongView {
+  /** The section's identity (the same section sung again has the same one). */
+  readonly hash: string;
   readonly title: string;
   readonly section: string;
   readonly text: string;
@@ -104,6 +106,14 @@ export function headphonesUnconfirmed(): boolean {
 
 export const showText = signal(false);
 export const songVoice = signal(true);
+/** The listener's choice: the original sound at songs (on by default, heard where the church sends it). */
+export const songOriginal = signal(true);
+/** The balance between music and voice at songs, 0..100. */
+export const songBalance = signal(50);
+/** The current section's voice, for "read again" on the lyrics card. */
+export const songAudioUrl = signal<string | null>(null);
+/** The voice is reading a song section right now. */
+export const songReading = signal(false);
 /** Reading text size, in steps around the default (0). */
 export const textSize = signal(0);
 export const transcript = signal<TextFlow>(EMPTY_FLOW);

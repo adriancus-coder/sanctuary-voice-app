@@ -10,3 +10,4 @@ export { VoiceBars } from './VoiceBars.tsx';
 export { Flag } from './Flag.tsx';
 export { BrandMark } from './BrandMark.tsx';
 export { Banner, type BannerTone } from './Banner.tsx';
+export { Balance } from './Balance.tsx';

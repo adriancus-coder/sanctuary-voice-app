@@ -286,6 +286,98 @@
   outline-offset: 2px;
 }
 
+/* ---- Balance (two things heard together) ------------------------------- */
+.sv-balance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+}
+.sv-balance__label {
+  font-weight: var(--sv-weight-medium);
+}
+.sv-balance__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+}
+.sv-balance__end {
+  flex: none;
+  font-size: var(--sv-text-sm);
+  color: var(--sv-text-muted);
+}
+.sv-balance__track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+/* The middle, where both are at full level. */
+.sv-balance__track::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  margin-top: -7px;
+  border-radius: 1px;
+  background: var(--sv-text-muted);
+  pointer-events: none;
+}
+.sv-balance__input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: var(--sv-touch);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sv-balance__input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-text-muted);
+}
+.sv-balance__input::-moz-range-track {
+  height: 4px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-text-muted);
+}
+.sv-balance__input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -11px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-accent);
+  border: 3px solid var(--sv-bg);
+  box-shadow: var(--sv-shadow-sm);
+  position: relative;
+  z-index: 1;
+}
+.sv-balance__input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-accent);
+  border: 3px solid var(--sv-bg);
+  box-shadow: var(--sv-shadow-sm);
+}
+.sv-balance__input:focus-visible {
+  outline: none;
+}
+.sv-balance__input:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--sv-focus);
+  outline-offset: 2px;
+}
+.sv-balance__input:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--sv-focus);
+  outline-offset: 2px;
+}
+
 /* ---- Text field --------------------------------------------------------- */
 .sv-field {
   display: flex;

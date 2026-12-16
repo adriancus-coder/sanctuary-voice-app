@@ -52,6 +52,8 @@ export interface ServiceSnapshot {
   readonly languages: readonly LanguageState[];
   /** The speech translation paused while a song is on the worship app's screen (absent from an older server). */
   readonly songPause?: { readonly song: boolean; readonly paused: boolean };
+  /** The mixer's own sound is in the room as its own track (only while a song is on; absent from an older server). */
+  readonly songOriginal?: boolean;
 }
 export type ListenerStatus = 'opened' | 'listening' | 'listening-reading' | 'reading' | 'away';
 export interface ListenerHealth {
