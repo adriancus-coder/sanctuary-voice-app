@@ -1,7 +1,8 @@
 /**
  * Team accounts. An account belongs to exactly one church and has a role:
- * `owner` (full control, including the team and settings) or `operator` (runs
- * services). The first account of a church is its owner, created at first run.
+ * `owner` (full control, including the team and settings), `operator` (runs
+ * services) or `guest` (looks, changes nothing; people made at their first
+ * church-account sign-in start here until an owner gives them a role). The first account of a church is its owner, created at first run.
  * Listeners are never accounts.
  */
 import type { DB } from '../db/db.ts';
@@ -9,7 +10,7 @@ import { conflict } from '../errors.ts';
 import { newId, nowIso } from '../ids.ts';
 import { normaliseEmail } from './tokens.ts';
 
-export type Role = 'owner' | 'operator';
+export type Role = 'owner' | 'operator' | 'guest';
 
 export interface Account {
   readonly id: string;
@@ -99,13 +100,13 @@ export class AccountStore {
   }
 
   /**
-   * A team member made at their first church-account sign-in: always the
-   * lowest role (operator), no password, linked to the person at once, and
+   * A team member made at their first church-account sign-in: always a
+   * guest (looks, changes nothing), no password, linked to the person at once, and
    * marked new for the owners. Never used to change an existing member.
    */
   createFromAccount(input: { churchId: string; email: string; displayName: string; sub: string }): Account {
     return this.#db.transaction((): Account => {
-      const created = this.create({ churchId: input.churchId, email: input.email, displayName: input.displayName, role: 'operator' });
+      const created = this.create({ churchId: input.churchId, email: input.email, displayName: input.displayName, role: 'guest' });
       this.#db.prepare('UPDATE account SET account_sub = ?, joined_via_account_at = ? WHERE id = ?').run(input.sub, nowIso(), created.id);
       const linked = this.getById(created.id);
       if (!linked) throw new Error('account insert failed');
