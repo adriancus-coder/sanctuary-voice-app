@@ -23,6 +23,10 @@ export interface Account {
   readonly disabledAt: string | null;
   /** The person at the account service this team member is linked to, or null before the first account sign-in. */
   readonly accountSub: string | null;
+  /** When the member was made by their first church-account sign-in, or null (first run, invitation). */
+  readonly joinedViaAccountAt: string | null;
+  /** Made by the account sign-in and not yet looked at by an owner. */
+  readonly newcomer: boolean;
 }
 
 interface AccountRow {
@@ -37,6 +41,8 @@ interface AccountRow {
   updated_at: string;
   disabled_at: string | null;
   account_sub: string | null;
+  joined_via_account_at: string | null;
+  newcomer_seen_at: string | null;
 }
 
 const toAccount = (r: AccountRow): Account => ({
@@ -50,6 +56,8 @@ const toAccount = (r: AccountRow): Account => ({
   updatedAt: r.updated_at,
   disabledAt: r.disabled_at,
   accountSub: r.account_sub,
+  joinedViaAccountAt: r.joined_via_account_at,
+  newcomer: r.joined_via_account_at !== null && r.newcomer_seen_at === null,
 });
 
 export class AccountStore {
@@ -88,6 +96,39 @@ export class AccountStore {
   getByAccountSub(sub: string): Account | undefined {
     const row = this.#db.prepare('SELECT * FROM account WHERE account_sub = ?').get(sub) as AccountRow | undefined;
     return row ? toAccount(row) : undefined;
+  }
+
+  /**
+   * A team member made at their first church-account sign-in: always the
+   * lowest role (operator), no password, linked to the person at once, and
+   * marked new for the owners. Never used to change an existing member.
+   */
+  createFromAccount(input: { churchId: string; email: string; displayName: string; sub: string }): Account {
+    return this.#db.transaction((): Account => {
+      const created = this.create({ churchId: input.churchId, email: input.email, displayName: input.displayName, role: 'operator' });
+      this.#db.prepare('UPDATE account SET account_sub = ?, joined_via_account_at = ? WHERE id = ?').run(input.sub, nowIso(), created.id);
+      const linked = this.getById(created.id);
+      if (!linked) throw new Error('account insert failed');
+      return linked;
+    })();
+  }
+
+  /** Members of a church made by the account sign-in that no owner has looked at yet, oldest first. */
+  listNewcomers(churchId: string): Account[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM account WHERE church_id = ? AND joined_via_account_at IS NOT NULL AND newcomer_seen_at IS NULL ORDER BY joined_via_account_at ASC')
+      .all(churchId) as AccountRow[];
+    return rows.map(toAccount);
+  }
+
+  /** An owner has seen these newcomers (all of the church's when `ids` is not given). Returns how many. */
+  markNewcomersSeen(churchId: string, ids?: readonly string[]): number {
+    const now = nowIso();
+    if (ids === undefined) {
+      return this.#db.prepare('UPDATE account SET newcomer_seen_at = ? WHERE church_id = ? AND joined_via_account_at IS NOT NULL AND newcomer_seen_at IS NULL').run(now, churchId).changes;
+    }
+    const mark = this.#db.prepare('UPDATE account SET newcomer_seen_at = ? WHERE id = ? AND church_id = ? AND joined_via_account_at IS NOT NULL AND newcomer_seen_at IS NULL');
+    return this.#db.transaction(() => ids.reduce((n, id) => n + mark.run(now, id, churchId).changes, 0))();
   }
 
   /** Links a team member to the account service's person, once (the first account sign-in). */
