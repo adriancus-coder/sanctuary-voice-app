@@ -9,7 +9,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, TextField } from '../ui/index.ts';
+import { Banner, Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account, type Member, type PendingInvitation, type Role } from './api.ts';
 import { errorText, LanguageSwitch } from './TeamApp.tsx';
 import { Hero, type HeroFact } from './Hero.tsx';
@@ -19,7 +19,7 @@ import { teamHref } from './base.ts';
 
 /** How a person signs in, in a few words: "2 passkeys, password". */
 function methods(m: Member): string {
-  const parts = [m.passkeyCount > 0 ? tCount('passkeys', m.passkeyCount) : '', m.hasPassword ? t('team.password') : ''].filter((p) => p !== '');
+  const parts = [m.churchAccount === true ? t('team.churchAccount') : '', m.passkeyCount > 0 ? tCount('passkeys', m.passkeyCount) : '', m.hasPassword ? t('team.password') : ''].filter((p) => p !== '');
   return parts.length > 0 ? parts.join(', ') : t('team.noMethod');
 }
 
@@ -77,6 +77,16 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
       });
   };
 
+  const newcomers = owner ? (members ?? []).filter((m) => m.newcomer === true) : [];
+  /** Opens a member's actions (where the role is set) and brings the row into view. */
+  const setRoleOf = (id: string): void => {
+    setStopping(false);
+    setOpen(id);
+    requestAnimationFrame(() => {
+      document.getElementById(`member-${id}`)?.scrollIntoView({ block: 'nearest' });
+    });
+  };
+
   // Only what this page has loaded: the people, and for an owner the invitations still waiting.
   const facts: HeroFact[] = [];
   if (members !== null) facts.push({ text: tCount('people', members.length), icon: 'users' });
@@ -111,6 +121,42 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
         </header>
       )}
 
+      {newcomers.length > 0 ? (
+        <div class="tm-newcomers">
+          <Banner tone="accent" icon="users" title={t('newcomers.title')}>
+            <p>{t('newcomers.text')}</p>
+            <ul class="tm-newcomers__list">
+              {newcomers.map((m) => (
+                <li key={m.id}>
+                  <span>
+                    {m.displayName} <span class="tm-muted tm-small">{m.email}</span>
+                  </span>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setRoleOf(m.id);
+                    }}
+                  >
+                    {t('newcomers.setRole')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                act(async () => {
+                  await api.newcomersSeen(newcomers.map((m) => m.id));
+                  return null;
+                });
+              }}
+            >
+              {t('newcomers.seen')}
+            </Button>
+          </Banner>
+        </div>
+      ) : null}
+
       <div class={owner ? 'tm-cols' : 'tm-cols tm-cols--one'}>
       <Card title={t('team.people')} icon="users" class="tm-cols__main">
         {error !== null ? (
@@ -133,11 +179,12 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
             </li>
           ) : null}
           {(members ?? []).map((m) => (
-            <li key={m.id}>
+            <li key={m.id} id={`member-${m.id}`}>
               <div class="tm-set__what">
                 <span class="tm-set__name">
                   {m.displayName}
                   {m.isSelf ? <span class="tm-muted tm-member__you"> ({t('team.you')})</span> : null}
+                  {owner && m.newcomer === true ? <span class="tm-status is-ok tm-member__new">{t('team.newTag')}</span> : null}
                 </span>
                 <span class="tm-muted tm-small tm-outlink">{m.email}</span>
                 <span class="tm-people__role">
