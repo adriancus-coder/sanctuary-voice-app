@@ -582,7 +582,7 @@ account service (OpenID Connect, repo `sanctuary-account`, its
 - **Who comes in** (`src/server/auth/account-members.ts`): no `apps.voice` →
   `no_app`; the member linked to `sub`; else the member with that email when
   `email_verified` and not linked yet (linked now, role kept); else `unknown`
-  (**nobody is created here**, unlike INTEGRATION.md step 3: the owner's rule);
+  (since section 20 a person nobody matches is made instead; see there);
   disabled → `disabled`; the member's church slug not in `apps.voice` →
   `no_church`. Name and email follow the account service (the email only when
   no other member has it).
@@ -622,3 +622,45 @@ stopped the notice plus the old password sign-in. **Not verified**: the real
 `cont.sanctuaryvoice.com` and `app.sanctuaryvoice.com` on Render (https,
 reachability of the back-channel address from the account service), real
 phones, the installed team app going through the account service.
+
+## 20. A new person is added on their first church-account sign-in (ACCOUNT-AUTOCREATE)
+
+What the owner asked: people are added only at cont.sanctuaryvoice.com. A person
+the account service gave Sanctuary Voice in a church this app knows, whom no
+team member matches, is no longer refused: the member is made.
+
+- **Who** (`src/server/auth/account-members.ts`): no `apps.voice` → `no_app`;
+  linked by `sub` → that member; no verified email → `no_email` (nobody found,
+  linked or made); a member with that email: linked once if not yet linked
+  (role kept), refused `unknown` if already linked to another person; nobody
+  with that email → made in the **first church key of the token that is a
+  church slug here**, as **Operator** (the lowest team role; never Owner), no
+  password, name and email from the token, linked by `account_sub`, log line
+  `account sign-in: new team member made from the church account` (church slug
+  and role, no personal data). No church in the token → `no_church`; only
+  church keys this app does not know → `unknown_church`.
+- **Never**: a role is changed at sign-in or refresh; owner rights are given.
+- **Database** (migration 18 `account_autocreate`): `account.joined_via_account_at`
+  and `account.newcomer_seen_at`.
+- **The owners' notice**: `GET /api/team/newcomers` (owners) lists the new
+  people not yet seen; `POST /api/team/newcomers/seen` (owners, optional `ids`)
+  dismisses them; setting a member's role also dismisses them. `GET
+  /api/team/members` carries `newcomer`, `joinedViaAccount` and
+  `churchAccount`. The Live tab (before the service, owners only) shows "Noi
+  în echipă, prin contul bisericii: …" with "Deschide Echipa"; the Echipă page
+  shows the card "Oameni noi au intrat cu contul bisericii" with "Setează
+  rolul" per person (opens that member's actions) and "Am văzut", and a "nou"
+  tag in the list. "contul bisericii" appears among a member's ways in. No
+  email is sent.
+- **Texts**: `noaccess.no_email`, `noaccess.unknown_church`, a new
+  `noaccess.unknown` (email already linked to another account), `newcomers.*`,
+  `team.newTag`, `team.churchAccount` in ro / en / nb. Sanctuary Voice has no
+  "Ce e nou" screen (that is the worship app's).
+
+Verified: `npm run check`; tests `ACCOUNT-AUTOCREATE-01…03` and the changed
+`ACCOUNT-SIGNIN-04` against the real `oidc-provider` (made as Operator, linked,
+newcomer, refused owner pages, found by `sub` next time, notice listed /
+dismissed by role / "seen", existing owner and operator unchanged after two
+rounds by email and by sub, refusals for no email / no church / unknown church
+/ email of another person). Notice and Echipă card looked at in headless
+Chromium at 390 px. **Not verified**: the real account service on Render.
