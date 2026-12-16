@@ -68,9 +68,9 @@ export function withoutTeamPrefix(path: string): string | null {
   return rest === '' ? '/' : rest;
 }
 
-/** What is served the same on the team host as anywhere else: the API, the channels, health and the app's own files. */
+/** What is served the same on the team host as anywhere else: the API, the church-account sign-in, the channels, health and the app's own files. */
 export function isSharedPath(path: string): boolean {
-  if (path.startsWith('/api/') || path.startsWith('/socket.io/') || path.startsWith('/.well-known/') || path.startsWith('/assets/')) return true;
+  if (path.startsWith('/api/') || path.startsWith('/auth/') || path.startsWith('/socket.io/') || path.startsWith('/.well-known/') || path.startsWith('/assets/')) return true;
   if (path === '/health' || path.startsWith('/icons/') || path.startsWith('/social/')) return true;
   // A file (sw.js, manifest.webmanifest, app-offline.html, robots.txt…): church addresses never hold a dot.
   const last = path.slice(path.lastIndexOf('/') + 1);

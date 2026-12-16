@@ -19,6 +19,7 @@ import { InvitationStore } from './auth/invitations.ts';
 import { PasswordResetStore } from './auth/reset.ts';
 import { ChallengeStore } from './auth/challenges.ts';
 import { createWebAuthnService, type WebAuthnService } from './auth/webauthn.ts';
+import { AccountSignIn } from './auth/account-sso.ts';
 import { MemoryMailer, NoMailer, ResendMailer, type Mailer } from './mail/mailer.ts';
 import { RealtimeHub } from './live/realtime.ts';
 import { LiveServiceRegistry, type EngineFactory, type TransportFactory, type PumpScheduler } from './live/registry.ts';
@@ -54,6 +55,8 @@ export interface AppContext {
   readonly resets: PasswordResetStore;
   readonly challenges: ChallengeStore;
   readonly webauthn: WebAuthnService;
+  /** Sign-in with the church account (cont.sanctuaryvoice.com); null while it is not configured. */
+  readonly accountSignIn: AccountSignIn | null;
   readonly mailer: Mailer;
   readonly hub: RealtimeHub;
   readonly live: LiveServiceRegistry;
@@ -171,6 +174,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     resets: new PasswordResetStore(db),
     challenges: new ChallengeStore(db),
     webauthn,
+    accountSignIn: config.account !== null ? new AccountSignIn(config) : null,
     mailer,
     hub,
     live,

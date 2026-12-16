@@ -4,16 +4,18 @@
  * Sign-in is passkey-first with an email+password fallback. Accounts are born
  * only from the first run (which creates the church and its owner) or from an
  * accepted email invitation — there is no self-signup. Sessions are short and
- * revocable; passwords are hashed; the sensitive routes are rate limited. A
- * clean seam is left for single sign-on from another app later (a future
- * /api/auth/sso/* mounts here) without being built now.
+ * revocable; passwords are hashed; the sensitive routes are rate limited.
+ * Sign-in with the church account (single sign-on) lives in
+ * account-sign-in.ts; while it is configured, LOCAL_SIGNIN=false turns the
+ * passkey / password / reset routes here off.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import type { AppContext } from '../context.ts';
 import type { Account } from '../auth/accounts.ts';
-import { badRequest, conflict, notFound, unauthorized } from '../errors.ts';
+import { AppError, badRequest, conflict, notFound, unauthorized } from '../errors.ts';
+import { accountEndSessionUrl } from './account-sign-in.ts';
 import { parseBody } from '../validate.ts';
 import { assertStrongPassword, hashPassword, verifyPassword } from '../auth/password.ts';
 import { isEmail, normaliseEmail } from '../auth/tokens.ts';
@@ -53,11 +55,23 @@ function clientMeta(request: FastifyRequest): { userAgent: string | null; ip: st
   return { userAgent: typeof ua === 'string' ? ua.slice(0, 400) : null, ip: request.ip };
 }
 
+/**
+ * Today's sign-in (passkey, password, reset) is offered unless the church
+ * account sign-in is configured and LOCAL_SIGNIN is off.
+ */
+function requireLocalSignIn(ctx: AppContext): void {
+  if (!ctx.config.localSignIn) throw new AppError(403, 'local_signin_off', 'Sign in with your church account.');
+}
+
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
-  // Whether the app needs first-run setup, and who (if anyone) is signed in.
+  // Whether the app needs first-run setup, who (if anyone) is signed in, and which ways of signing in are offered.
   app.get('/api/auth/state', (request, reply) => {
     const auth = currentAuth(ctx, request);
-    return reply.send({ needsFirstRun: ctx.churches.isEmpty(), account: auth ? viewAccount(ctx, auth.account) : null });
+    return reply.send({
+      needsFirstRun: ctx.churches.isEmpty(),
+      account: auth ? viewAccount(ctx, auth.account) : null,
+      signIn: { account: ctx.accountSignIn !== null, local: ctx.config.localSignIn },
+    });
   });
 
   app.get('/api/auth/me', (request, reply) => {
@@ -91,6 +105,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   // Password sign-in (fallback to passkeys).
   app.post('/api/auth/sign-in', { config: STRICT_LIMIT }, async (request, reply) => {
+    requireLocalSignIn(ctx);
     const body = parseBody(z.object({ email: z.string(), password: z.string() }), request.body);
     const account = ctx.accounts.getByEmail(normaliseEmail(body.email));
     const hash = account ? ctx.accounts.passwordHashOf(account.id) : null;
@@ -103,11 +118,14 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     return reply.send({ account: viewAccount(ctx, account) });
   });
 
-  app.post('/api/auth/sign-out', (request, reply) => {
+  // Signs out here; a session from the church account also gets the address that ends the account session.
+  app.post('/api/auth/sign-out', async (request, reply) => {
     const auth = currentAuth(ctx, request);
+    const idToken = auth ? ctx.sessions.idTokenOf(auth.token) : null;
     if (auth) ctx.sessions.revokeByToken(auth.token);
     clearSessionCookie(reply);
-    return reply.send({ ok: true });
+    const endSessionUrl = await accountEndSessionUrl(ctx.accountSignIn, idToken);
+    return reply.send({ ok: true, ...(endSessionUrl !== null ? { endSessionUrl } : {}) });
   });
 
   // ---- Passkey registration (signed in) ---------------------------------
@@ -183,6 +201,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   // ---- Passkey authentication (sign in) ---------------------------------
   app.post('/api/auth/passkeys/auth/options', { config: STRICT_LIMIT }, async (request, reply) => {
+    requireLocalSignIn(ctx);
     const options = await ctx.webauthn.authenticationOptions({});
     const id = ctx.challenges.create({ kind: 'authenticate', challenge: options.challenge });
     setWacCookie(reply, id, ctx.config.isProduction);
@@ -190,6 +209,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   app.post('/api/auth/passkeys/auth', { config: STRICT_LIMIT }, async (request, reply) => {
+    requireLocalSignIn(ctx);
     const body = parseBody(z.object({ response: z.unknown() }), request.body);
     const response = body.response as AuthenticationResponseJSON;
     const wacId = readWac(request);
@@ -217,6 +237,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   // ---- Password reset ----------------------------------------------------
   app.post('/api/auth/password-reset/request', { config: STRICT_LIMIT }, async (request, reply) => {
+    requireLocalSignIn(ctx);
     const body = parseBody(z.object({ email: z.string() }), request.body);
     const account = ctx.accounts.getByEmail(normaliseEmail(body.email));
     // Always the same answer: never reveal whether the address has an account.
@@ -234,6 +255,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   app.post('/api/auth/password-reset/confirm', { config: STRICT_LIMIT }, async (request, reply) => {
+    requireLocalSignIn(ctx);
     const body = parseBody(z.object({ token: z.string(), password: z.string() }), request.body);
     assertStrongPassword(body.password);
     const accountId = ctx.resets.consume(body.token);

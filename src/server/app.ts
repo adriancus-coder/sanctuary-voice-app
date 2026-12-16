@@ -25,6 +25,8 @@ import { registerBridgeRoutes } from './routes/bridge.ts';
 import { registerLineOutRoutes } from './routes/lineout.ts';
 import { registerFrontRoutes } from './routes/front.ts';
 import { registerTeamHost } from './routes/team-host.ts';
+import { registerAccountSignInRoutes } from './routes/account-sign-in.ts';
+import { AccountRefresher } from './auth/account-refresh.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
@@ -108,6 +110,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   registerErrorHandler(app, serveClient ? { spaIndexFile: 'index.html' } : {});
   registerHealthRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
+  registerAccountSignInRoutes(app, ctx);
   registerTeamRoutes(app, ctx);
   registerGlossaryRoutes(app, ctx);
   registerLiveRoutes(app, ctx);
@@ -143,10 +146,14 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   const pruneTimer = setInterval(prune, 24 * 60 * 60 * 1000);
   pruneTimer.unref();
 
+  // Sessions started through the church account re-read their access in the background.
+  const stopRefresh = ctx.accountSignIn !== null ? new AccountRefresher(ctx, ctx.accountSignIn).start() : (): void => undefined;
+
   // Stop every running live service when the app closes, so engine and LiveKit
   // connections are not left open on shutdown.
   app.addHook('onClose', async () => {
     clearInterval(pruneTimer);
+    stopRefresh();
     await ctx.bridge.close();
     ctx.songPause.close();
     await ctx.live.stopAll();
