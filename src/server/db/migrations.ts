@@ -17,6 +17,13 @@ export interface Migration {
   readonly version: number;
   readonly name: string;
   readonly up: (db: Database) => void;
+  /**
+   * The migration rebuilds a table that others point at (SQLite cannot change
+   * a CHECK in place). Foreign keys are switched off around it, as SQLite's
+   * own procedure for this says, so dropping the old table does not cascade,
+   * and every reference is checked before they are switched on again.
+   */
+  readonly rebuildsTables?: boolean;
 }
 
 export const MIGRATIONS: readonly Migration[] = [
@@ -482,6 +489,41 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 19,
+    name: 'role_guest',
+    rebuildsTables: true,
+    up: (db) => {
+      db.exec(`
+        -- A third team role, "guest" (Oaspete): may look, may not change
+        -- anything. People made at their first church-account sign-in start
+        -- as guests. The role's CHECK is rebuilt; every row and index is kept.
+        CREATE TABLE account_new (
+          id                    TEXT PRIMARY KEY,
+          church_id             TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          email                 TEXT NOT NULL,
+          email_lower           TEXT NOT NULL UNIQUE,
+          display_name          TEXT NOT NULL,
+          role                  TEXT NOT NULL CHECK (role IN ('owner', 'operator', 'guest')),
+          password_hash         TEXT,
+          created_at            TEXT NOT NULL,
+          updated_at            TEXT NOT NULL,
+          disabled_at           TEXT,
+          account_sub           TEXT,
+          joined_via_account_at TEXT,
+          newcomer_seen_at      TEXT
+        ) STRICT;
+        INSERT INTO account_new (id, church_id, email, email_lower, display_name, role, password_hash, created_at, updated_at,
+                                 disabled_at, account_sub, joined_via_account_at, newcomer_seen_at)
+          SELECT id, church_id, email, email_lower, display_name, role, password_hash, created_at, updated_at,
+                 disabled_at, account_sub, joined_via_account_at, newcomer_seen_at FROM account;
+        DROP TABLE account;
+        ALTER TABLE account_new RENAME TO account;
+        CREATE INDEX idx_account_church ON account(church_id);
+        CREATE UNIQUE INDEX idx_account_sub ON account(account_sub) WHERE account_sub IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
@@ -517,7 +559,19 @@ export function migrate(db: Database, migrations: readonly Migration[] = MIGRATI
     const run = db.transaction(() => {
       m.up(db);
     });
-    run();
+    if (m.rebuildsTables === true) {
+      const wasOn = db.pragma('foreign_keys', { simple: true }) === 1;
+      db.pragma('foreign_keys = OFF');
+      try {
+        run();
+        const broken = db.pragma('foreign_key_check') as unknown[];
+        if (broken.length > 0) throw new Error(`Migration ${String(m.version)} left ${String(broken.length)} broken references.`);
+      } finally {
+        if (wasOn) db.pragma('foreign_keys = ON');
+      }
+    } else {
+      run();
+    }
     db.pragma(`user_version = ${String(m.version)}`);
     applied.push(`${String(m.version)}:${m.name}`);
   }

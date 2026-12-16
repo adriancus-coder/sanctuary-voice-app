@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth, requireOwner } from '../auth/guard.ts';
+import { requireOwner, requireTeam } from '../auth/guard.ts';
 import type { ServerMessage } from '../live/realtime.ts';
 import { planDelayFix, type DelayFix } from '../live/delay.ts';
 import { ROOM_COMMANDS, planRoomCommand } from '../live/room-command.ts';
@@ -53,12 +53,12 @@ const CUE_RATE_PER_MINUTE = 6000;
 
 export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/api/live/listeners', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send({ listeners: ctx.hub.listeners(account.churchId), state: ctx.live.snapshot(account.churchId) });
   });
 
   app.get('/api/live/history', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send({ history: ctx.deviceHistory.list(account.churchId) });
   });
 
@@ -70,7 +70,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   app.get('/api/live/signals', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send(signalsView(account.churchId));
   });
 
@@ -90,7 +90,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
 
   // Prepare now and wait: the operator pressed "prepare" and wants to see the result.
   app.post('/api/live/signals/prepare', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     await ctx.signalService.prepare(account.churchId);
     return reply.send(signalsView(account.churchId));
   });
@@ -98,14 +98,14 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // Fire a quick signal: each listener gets it in their own language, at once,
   // bypassing the engine.
   app.post('/api/live/signals/:id', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const id = (request.params as { id: string }).id;
     if (!ctx.signalService.fire(account.churchId, id)) throw notFound('No such signal.');
     return reply.send({ ok: true, id });
   });
 
   app.post('/api/live/signals/:id/cancel', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const id = (request.params as { id: string }).id;
     ctx.signalService.cancel(account.churchId, id);
     return reply.send({ ok: true });
@@ -113,7 +113,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
 
   // "Alt mesaj": typed text to everyone, translated on the spot.
   app.post('/api/live/broadcast', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ text: z.string().trim().min(1).max(200) }), request.body);
     const sent = await ctx.signalService.broadcast(account.churchId, body.text);
     return reply.send({ ok: true, ...sent });
@@ -122,7 +122,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // A message to one listener's screen, in their language: either a built-in one
   // (worded by the phone from its own strings) or typed text translated on the spot.
   app.post('/api/live/message', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(messageBody, request.body);
     const target = ctx.hub.listeners(account.churchId).filter((l) => l.deviceCode === body.deviceCode);
     if (target.length === 0) throw notFound('That device is not connected.');
@@ -144,7 +144,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
 
   // ── Remote actions ──────────────────────────────────────────────────────
   app.post('/api/live/command', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(
       z.object({
         target: z.union([z.literal('all'), DEVICE_CODE]),
@@ -168,7 +168,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // room. Each phone is told how long to wait first (see planRoomCommand), and
   // the team is told how many phones were reached.
   app.post('/api/live/command-all', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ command: z.enum(ROOM_COMMANDS) }), request.body);
     const plan = planRoomCommand(ctx.hub.listeners(account.churchId), body.command);
     let sent = 0;
@@ -187,7 +187,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // listener. The server looks at which part of the delay is long and applies
   // its remedy (see planDelayFix), then says what it did.
   app.post('/api/live/fix-delay', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(
       z
         .object({ language: LANGUAGE.optional(), deviceCode: DEVICE_CODE.optional(), connId: z.string().min(1).max(64).optional() })
@@ -240,7 +240,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const device = parseDevice(request.params);
     ctx.hub.resolveProblem(account.churchId, device);
     ctx.help.resolve(account.churchId, device);
@@ -251,7 +251,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   // Everything about one listener: who it is now, its delay over this service
   // (translation shared by its language, delivery its own), and its past visits.
   app.get('/api/live/listeners/:device', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const device = parseDevice(request.params);
     // The language the team member reads in: the listener's messages come translated into it.
     const lang = z.enum(TEAM_LOCALES).catch('en').parse((request.query as { lang?: unknown }).lang);
@@ -271,7 +271,7 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
 
   // The team's own label for a phone ("Maria, rândul 3"); kept with the device's history.
   app.put('/api/live/listeners/:device/name', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const device = parseDevice(request.params);
     const body = parseBody(z.object({ name: z.string().trim().max(40).nullable() }), request.body);
     const name = body.name !== null && body.name.length > 0 ? body.name : null;
@@ -282,12 +282,12 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   app.get('/api/live/blocked', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     return reply.send({ blocked: ctx.blockedDevices.list(account.churchId) });
   });
 
   app.post('/api/live/block', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ deviceCode: DEVICE_CODE, blocked: z.boolean() }), request.body);
     if (body.blocked) {
       ctx.blockedDevices.block(account.churchId, body.deviceCode);

@@ -32,6 +32,19 @@ function goToInvite(): void {
   card?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
 }
 
+/** The roles an owner can move someone to, from the role they have now. */
+const ROLE_MOVES: Record<Role, readonly Role[]> = {
+  guest: ['operator', 'owner'],
+  operator: ['owner', 'guest'],
+  owner: ['operator'],
+};
+const ROLE_ACTION: Record<Role, string> = { owner: 'team.makeOwner', operator: 'team.makeOperator', guest: 'team.makeGuest' };
+
+/** Guests at the top of the list, so an owner sees at once who still waits for a role; the rest keep their order. */
+export function guestsFirst<T extends { readonly role: Role }>(list: readonly T[]): T[] {
+  return [...list.filter((m) => m.role === 'guest'), ...list.filter((m) => m.role !== 'guest')];
+}
+
 export function Members({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   const owner = account.role === 'owner';
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -178,8 +191,8 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
               <span>{t('team.inviteRole')}</span>
             </li>
           ) : null}
-          {(members ?? []).map((m) => (
-            <li key={m.id} id={`member-${m.id}`}>
+          {guestsFirst(members ?? []).map((m) => (
+            <li key={m.id} id={`member-${m.id}`} class={m.role === 'guest' ? 'tm-member--guest' : undefined}>
               <div class="tm-set__what">
                 <span class="tm-set__name">
                   {m.displayName}
@@ -194,6 +207,21 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
                   {m.disabled ? <span class="tm-status is-bad">{t('team.stopped')}</span> : null}
                 </span>
               </div>
+              {owner && !m.isSelf && m.role === 'guest' && open !== m.id ? (
+                // One click gives a guest the working role (ROLE-GUEST).
+                <Button
+                  variant="primary"
+                  icon="check"
+                  onClick={() => {
+                    act(async () => {
+                      await api.updateMember(m.id, { role: 'operator' });
+                      return t('team.roleGiven', { name: m.displayName, role: t('role.operator') });
+                    });
+                  }}
+                >
+                  {t('team.makeOperator')}
+                </Button>
+              ) : null}
               {owner && !m.isSelf ? (
                 <Button
                   variant="ghost"
@@ -232,18 +260,20 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
                   </div>
                 ) : (
                   <div class="tm-row tm-member__actions">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        const role: Role = m.role === 'owner' ? 'operator' : 'owner';
-                        act(async () => {
-                          await api.updateMember(m.id, { role });
-                          return null;
-                        });
-                      }}
-                    >
-                      {m.role === 'owner' ? t('team.makeOperator') : t('team.makeOwner')}
-                    </Button>
+                    {ROLE_MOVES[m.role].map((role) => (
+                      <Button
+                        key={role}
+                        variant="outline"
+                        onClick={() => {
+                          act(async () => {
+                            await api.updateMember(m.id, { role });
+                            return null;
+                          });
+                        }}
+                      >
+                        {t(ROLE_ACTION[role])}
+                      </Button>
+                    ))}
                     <Button
                       variant="outline"
                       onClick={() => {

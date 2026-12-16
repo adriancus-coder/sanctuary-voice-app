@@ -25,6 +25,7 @@ import { QrPrint } from './QrPrint.tsx';
 import { Settings } from './Settings.tsx';
 import { Glossary } from './Glossary.tsx';
 import { Members } from './Members.tsx';
+import { GuestHome } from './Guest.tsx';
 import { InvitePage, ResetPage, SignIn } from './Access.tsx';
 import { loadTeamStrings, stringsReady, t, has, teamLang, TEAM_LANGS, type TeamLang } from './i18n.ts';
 import { teamPageOf } from './base.ts';
@@ -77,7 +78,8 @@ function AuthBrand(): JSX.Element {
 function useLiveSession(account: Account | null): LiveSession<OperatorMic> | null {
   const [session, setSession] = useState<LiveSession<OperatorMic> | null>(null);
   const slug = account?.church?.slug ?? '';
-  const who = account === null ? null : `${account.id}/${slug}`;
+  // A guest gets no live session: no microphone, no operator connection (ROLE-GUEST).
+  const who = account === null || account.role === 'guest' ? null : `${account.id}/${slug}`;
   useEffect(() => {
     if (who === null || !holdsLiveSession(teamPageOf(location.pathname))) return undefined;
     const made = createLiveSession(slug);
@@ -163,7 +165,7 @@ export function TeamApp(): JSX.Element {
   const [askSignOut, setAskSignOut] = useState(false);
   const router = useMemo(() => new TeamRouter(window), []);
   const session = useLiveSession(account);
-  useTabLinks(router, session !== null);
+  useTabLinks(router, session !== null || account?.role === 'guest');
   usePlaceAfterMove(router);
   const path = router.path.value;
   const page = router.page ?? 'translate';
@@ -216,6 +218,15 @@ export function TeamApp(): JSX.Element {
       else leave();
     };
     if (path === '/team/qr') return <QrPrint />;
+    if (account.role === 'guest') {
+      // A guest: the read-only glossary, and one page for everything else (ROLE-GUEST).
+      return (
+        <>
+          <TeamBar account={account} current={page === 'glossary' ? 'glossary' : 'translate'} onSignOut={signOut} />
+          {page === 'glossary' ? <Glossary account={account} onSignOut={signOut} /> : <GuestHome account={account} onSignOut={signOut} />}
+        </>
+      );
+    }
     const running = session?.running.value === true;
     return (
       <>

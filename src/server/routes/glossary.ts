@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth } from '../auth/guard.ts';
+import { requireAuth, requireTeam } from '../auth/guard.ts';
 import { glossaryLanguage, liveInstruction, normalise, MAX_FORM_LENGTH, MAX_NOTE_LENGTH } from '../glossary/glossary.ts';
 import { STARTER_GLOSSARY } from '../glossary/starter.ts';
 import { nativeName } from '../../i18n/resolve.ts';
@@ -43,21 +43,21 @@ export function registerGlossaryRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   app.post('/api/team/glossary', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(entryBody, request.body);
     const entry = ctx.glossary.add(account.churchId, body);
     return reply.status(201).send({ entry });
   });
 
   app.put('/api/team/glossary/:id', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const { id } = request.params as { id: string };
     const body = parseBody(entryBody, request.body);
     return reply.send({ entry: ctx.glossary.update(account.churchId, id, body) });
   });
 
   app.delete('/api/team/glossary/:id', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const { id } = request.params as { id: string };
     ctx.glossary.remove(account.churchId, id);
     return reply.send({ ok: true });
@@ -65,7 +65,7 @@ export function registerGlossaryRoutes(app: FastifyInstance, ctx: AppContext): v
 
   /** Adds the built-in starter terms the church does not have yet. */
   app.post('/api/team/glossary/starter', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const added = ctx.glossary.addStarter(account.churchId);
     return reply.send({ added, ...view(account.churchId) });
   });

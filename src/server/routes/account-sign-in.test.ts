@@ -318,7 +318,7 @@ describe('ACCOUNT-SIGNIN sessions', () => {
 });
 
 describe('ACCOUNT-AUTOCREATE', () => {
-  it('ACCOUNT-AUTOCREATE-01 a new person given the app in this church is made with the lowest role, linked, logged and new for the owners', async () => {
+  it('ACCOUNT-AUTOCREATE-01 a new person given the app in this church is made as a guest, linked, logged and new for the owners', async () => {
     const r = await rig();
     r.provider.people.set('sub-ana', { sub: 'sub-ana', name: 'Ana Pop', email: 'Ana@Example.org', emailVerified: true, churches: ['not-here', r.slug] });
     const browser = new TestBrowser();
@@ -326,7 +326,7 @@ describe('ACCOUNT-AUTOCREATE', () => {
     assert.equal(await me(r, browser), 200);
     const ana = r.t.ctx.accounts.getByEmail('ana@example.org');
     assert.ok(ana);
-    assert.equal(ana.role, 'operator', 'the lowest team role, never owner');
+    assert.equal(ana.role, 'guest', 'a guest (ROLE-GUEST), never owner');
     assert.equal(ana.accountSub, 'sub-ana');
     assert.equal(ana.displayName, 'Ana Pop');
     assert.equal(ana.hasPassword, false);
@@ -347,7 +347,7 @@ describe('ACCOUNT-AUTOCREATE', () => {
     const listed = await r.t.app.inject({ method: 'GET', url: '/api/team/newcomers', headers: { cookie: jar.cookie } });
     assert.deepEqual(
       listed.json<{ newcomers: { id: string; displayName: string; role: string }[] }>().newcomers.map((n) => [n.id, n.displayName, n.role]),
-      [[ana.id, 'Ana Pop', 'operator']],
+      [[ana.id, 'Ana Pop', 'guest']],
     );
     const members = await r.t.app.inject({ method: 'GET', url: '/api/team/members', headers: { cookie: jar.cookie } });
     const row = members.json<{ members: { id: string; newcomer: boolean; joinedViaAccount: boolean }[] }>().members.find((m) => m.id === ana.id);
@@ -363,7 +363,7 @@ describe('ACCOUNT-AUTOCREATE', () => {
     await signIn(r, new TestBrowser(), 'sub-dan');
     const seen = await r.t.app.inject({ method: 'POST', url: '/api/team/newcomers/seen', payload: {}, headers: { cookie: jar.cookie } });
     assert.deepEqual(seen.json(), { seen: 1 });
-    assert.equal(r.t.ctx.accounts.getByEmail('dan@example.org')?.role, 'operator');
+    assert.equal(r.t.ctx.accounts.getByEmail('dan@example.org')?.role, 'guest');
   });
 
   it('ACCOUNT-AUTOCREATE-02 existing members keep their role whether found by email or by sub', async () => {

@@ -634,7 +634,8 @@ team member matches, is no longer refused: the member is made.
   linked or made); a member with that email: linked once if not yet linked
   (role kept), refused `unknown` if already linked to another person; nobody
   with that email → made in the **first church key of the token that is a
-  church slug here**, as **Operator** (the lowest team role; never Owner), no
+  church slug here**, as **Guest** (Oaspete, since ROLE-GUEST, section 21; it
+  was Operator in PR 61; never Owner), no
   password, name and email from the token, linked by `account_sub`, log line
   `account sign-in: new team member made from the church account` (church slug
   and role, no personal data). No church in the token → `no_church`; only
@@ -658,9 +659,52 @@ team member matches, is no longer refused: the member is made.
   "Ce e nou" screen (that is the worship app's).
 
 Verified: `npm run check`; tests `ACCOUNT-AUTOCREATE-01…03` and the changed
-`ACCOUNT-SIGNIN-04` against the real `oidc-provider` (made as Operator, linked,
+`ACCOUNT-SIGNIN-04` against the real `oidc-provider` (made as Guest, linked,
 newcomer, refused owner pages, found by `sub` next time, notice listed /
 dismissed by role / "seen", existing owner and operator unchanged after two
 rounds by email and by sub, refusals for no email / no church / unknown church
 / email of another person). Notice and Echipă card looked at in headless
 Chromium at 390 px. **Not verified**: the real account service on Render.
+
+## 21. The Guest role: look, do not change (ROLE-GUEST)
+
+What the owner asked: a role below every other, "Guest" (ro "Oaspete", nb
+"Gjest"). People made at their first church-account sign-in (section 20) get
+it. Existing members keep their roles.
+
+- **Database** (migration 19 `role_guest`): `account.role` CHECK now allows
+  `owner`, `operator`, `guest`. SQLite cannot change a CHECK, so the table is
+  rebuilt; the migration runner gained `rebuildsTables` (foreign keys off
+  around that migration, `foreign_key_check` after, back on), otherwise
+  `DROP TABLE account` would cascade to sessions and passkeys. Invitations
+  still give only owner or operator.
+- **Server** (`src/server/auth/guard.ts`): `requireTeam` = signed in and not a
+  guest, else `403 {code: "guest"}` with "You are a guest: you can look, not
+  change anything. Ask a church admin for a role." Every team action route
+  (live start/stop/fix/languages, operator signals, messages, listeners,
+  settings, glossary changes, worship pairing, line-out, team) uses it; owner
+  routes still use `requireOwner` (a guest gets `forbidden`). The operator
+  websocket closes for a guest (1008), so no microphone and no live channel.
+- **A guest may**: `GET /api/live/state` (now also `listeners`, the count),
+  `/api/team/languages`, `/api/team/qr`, the glossary and its live
+  instruction, their own sign-in pages (passkeys, password), sign out.
+- **Client**: a guest gets no live session; every tab except Glosar shows
+  `GuestHome` (`client/src/team/Guest.tsx`): church, "Oaspete", the guest
+  line, the service state (running / stopped, listeners, languages, read again
+  every 10 s), "Ascultă ca un participant" (the listener page) and the
+  participants' link / QR. Glosar is read only (no add / edit / delete). The
+  app bar shows only Live and Glosar.
+- **Owners**: guests are first in the Echipă list, with a one-click "Fă-l
+  operator"; under Administrează: guest → operator / owner, operator → owner /
+  guest. The ACCOUNT-AUTOCREATE notice says they were added as Guest and its
+  "Setează rolul" opens that row.
+- **Texts** (ro / en / nb): `role.guest`, `guest.line`, `guest.stateTitle`,
+  `guest.languages`, `guest.listen`, `team.makeGuest`, `team.roleGiven`, new
+  `newcomers.text`.
+
+Verified: `npm run check`; tests `ROLE-GUEST-01…05` (about 47 forbidden calls
+refused, allowed views, websocket refused, owner promotes and the same session
+can then start, migration 18→19 keeps accounts, sessions and passkeys) and
+`ACCOUNT-AUTOCREATE-01` (made as guest). Headless Chromium at 390 px and
+1366 px as a guest and as the owner (promotion by one click). **Not
+verified**: Render, real phones, the real account service.

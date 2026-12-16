@@ -18,6 +18,7 @@ import { Hero } from './Hero.tsx';
 import { useWide } from './useWide.ts';
 import { t, tCount } from './i18n.ts';
 import { teamHref } from './base.ts';
+import { GuestLine } from './Guest.tsx';
 
 interface Draft {
   readonly id: string | null;
@@ -106,6 +107,8 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
     });
   };
 
+  // A guest reads the glossary; every control that changes it is left out (the server refuses them too).
+  const guest = account.role === 'guest';
   const languages = view?.languages ?? [];
   const nameOf = (code: string): string => languages.find((l) => l.code === code)?.name ?? code;
   const q = fold(query.trim());
@@ -171,7 +174,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
     <>
     <main class="tm tm--stage">
       <div class="tm-top">
-        <a class="tm-link tm-top__back" href={teamHref('/team/settings')}>
+        <a class="tm-link tm-top__back" href={teamHref(guest ? '/team' : '/team/settings')}>
           {t('team.back')}
         </a>
         <LanguageSwitch />
@@ -181,6 +184,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
       </div>
       {wide ? (
         <Hero title={t('glossary.title')} sub={account.church?.name} facts={view ? [{ text: tCount('terms', view.entries.length), icon: 'book' }] : []}>
+          {guest ? null : (
           <Button
             variant="primary"
             size="lg"
@@ -194,6 +198,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
           >
             {t('glossary.add')}
           </Button>
+          )}
         </Hero>
       ) : (
         <header class="tm-head">
@@ -222,7 +227,8 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
             {note}
           </p>
         ) : null}
-        {!wide || (view !== null && view.starterMissing > 0) ? (
+        {guest ? <GuestLine /> : null}
+        {!guest && (!wide || (view !== null && view.starterMissing > 0)) ? (
           <div class="tm-row tm-gap-top">
             {!wide ? (
               <Button
@@ -251,7 +257,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
             ) : null}
           </div>
         ) : null}
-        {view && view.starterMissing > 0 && view.entries.length === 0 ? <p class="tm-muted tm-small tm-gap-top">{t('glossary.starterHint')}</p> : null}
+        {!guest && view && view.starterMissing > 0 && view.entries.length === 0 ? <p class="tm-muted tm-small tm-gap-top">{t('glossary.starterHint')}</p> : null}
 
         {draft !== null && draft.id === null ? <EntryForm draft={draft} languages={languages} busy={busy} onChange={setDraft} onSave={save} onCancel={closeForm} /> : null}
 
@@ -301,7 +307,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
                               {i === 0 && entry.note !== null ? <span class="tm-muted tm-small tm-gtable__note">{entry.note}</span> : null}
                             </td>
                           ))}
-                          <td class="tm-gtable__actions">{removing === entry.id ? null : rowActions(entry)}</td>
+                          <td class="tm-gtable__actions">{guest || removing === entry.id ? null : rowActions(entry)}</td>
                         </tr>,
                         removing === entry.id ? (
                           <tr key={`${entry.id}-remove`} class="tm-gtable__wide">
@@ -340,7 +346,7 @@ export function Glossary({ account, onSignOut }: { account: Account; onSignOut: 
                     </dl>
                     {entry.note !== null ? <span class="tm-muted tm-small">{entry.note}</span> : null}
                   </div>
-                  {removing === entry.id ? removeConfirm(entry) : rowActions(entry)}
+                  {guest ? null : removing === entry.id ? removeConfirm(entry) : rowActions(entry)}
                 </li>
               ),
             )}

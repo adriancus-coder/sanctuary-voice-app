@@ -17,7 +17,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { notFound, forbidden, tooMany, badRequest } from '../errors.ts';
 import { parseBody } from '../validate.ts';
-import { requireAuth, currentAuth } from '../auth/guard.ts';
+import { requireAuth, currentAuth, requireTeam } from '../auth/guard.ts';
 import { newId, newDeviceCode, nowIso } from '../ids.ts';
 import { mintToken, trackName, requireLiveKit } from '../live/livekit.ts';
 import type { ConsumerKind } from '../live/service.ts';
@@ -66,7 +66,7 @@ function isChurchLanguage(ctx: AppContext, churchId: string, language: string): 
 export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void {
   // ── Operator (signed-in team) ───────────────────────────────────────────
   app.post('/api/live/start', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const state = await ctx.live.start(account.churchId);
     // Make sure every quick signal is ready in every language; never blocks Start.
     void ctx.signalService.prepare(account.churchId).catch(() => undefined);
@@ -74,7 +74,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   app.post('/api/live/stop', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const state = await ctx.live.stop(account.churchId);
     ctx.delays.clear(account.churchId); // the delay series belongs to the service that just ended
     ctx.help.clearChurch(account.churchId); // and so do the listeners' conversations with the team
@@ -83,7 +83,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   /** "Reia acum" / "Pune pauză": the operator overrides the speech pause for the rest of the song on screen. */
   app.post('/api/live/song-pause', (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const body = parseBody(z.object({ paused: z.boolean() }), request.body);
     const songPause = body.paused ? ctx.songPause.pause(account.churchId) : ctx.songPause.resume(account.churchId);
     return reply.send({ songPause });
@@ -91,11 +91,12 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   app.get('/api/live/state', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    return reply.send({ state: ctx.live.snapshot(account.churchId) });
+    // `listeners`: how many listeners are connected now (all a guest sees of them).
+    return reply.send({ state: ctx.live.snapshot(account.churchId), listeners: ctx.hub.countListeners(account.churchId) });
   });
 
   app.get('/api/live/operator-token', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const livekit = requireLiveKit(ctx.config.livekit);
     const minted = await mintToken(livekit, { churchId: account.churchId, identity: account.id, role: 'operator', name: account.displayName });
     return reply.send({ livekit: { url: minted.url, token: minted.token, room: minted.room }, identity: minted.identity });
@@ -108,7 +109,7 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
    * or room command) and not something the worker reads as a microphone.
    */
   app.get('/api/live/monitor-token', async (request, reply) => {
-    const { account } = requireAuth(ctx, request);
+    const { account } = requireTeam(ctx, request);
     const livekit = requireLiveKit(ctx.config.livekit);
     // Its own identity per tab: the operator's mic identity must stay free, and two tabs must not evict each other.
     const minted = await mintToken(livekit, { churchId: account.churchId, identity: `monitor-${account.id}-${newDeviceCode()}`, role: 'monitor' });
@@ -166,10 +167,11 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
       return;
     }
 
-    // An operator connection must be a signed-in member of this church.
+    // An operator connection must be a signed-in owner or operator of this church.
     if (query.role === 'operator') {
       const auth = currentAuth(ctx, request);
-      if (auth?.account.churchId !== church.id) {
+      // A guest sees the state through /api/live/state; the operator channel carries the listeners and their details.
+      if (auth?.account.churchId !== church.id || auth.account.role === 'guest') {
         socket.close(1008, 'not authorised');
         return;
       }
