@@ -63,6 +63,12 @@ export interface FrontPageOptions {
   baseUrl: string;
   /** Where a church writes to ask for Sanctuary Voice; null shows the team sign-in instead. */
   contactEmail: string | null;
+  /** Where the team app is: its own origin (TEAM_ORIGIN) when it has one, else `/team` (the default). */
+  teamUrl?: string;
+}
+
+function teamHref(options: FrontPageOptions): string {
+  return escapeHtml(options.teamUrl ?? '/team');
 }
 
 function hostOf(baseUrl: string): string {
@@ -100,12 +106,12 @@ function alternates(options: FrontPageOptions): string {
 /** The foot of the "bring it to your church" card: a contact line when there is an address to write to. */
 function churchCard(options: FrontPageOptions): string {
   const t = (key: FrontKey): string => text(options.locale, key, options);
-  if (options.contactEmail === null) return `<a class="btn btn-cta btn-full" href="/team">${t('church.card.teamSignIn')}</a>`;
+  if (options.contactEmail === null) return `<a class="btn btn-cta btn-full" href="${teamHref(options)}">${t('church.card.teamSignIn')}</a>`;
   const email = escapeHtml(options.contactEmail);
   return [
     `<p class="card-contact">${t('church.card.contact')} <a class="card-link" href="mailto:${email}">${email}</a></p>`,
     `<a class="btn btn-cta btn-full" href="mailto:${email}">${t('church.card.write')}</a>`,
-    `<p class="card-sub">${t('church.card.already')} <a class="card-link" href="/team">${t('church.card.signIn')}</a></p>`,
+    `<p class="card-sub">${t('church.card.already')} <a class="card-link" href="${teamHref(options)}">${t('church.card.signIn')}</a></p>`,
   ].join('\n');
 }
 
@@ -124,6 +130,7 @@ export function renderFrontPage(template: string, options: FrontPageOptions): st
     alternates: alternates(options),
     languageSwitch: languageSwitch(options),
     churchCard: churchCard(options),
+    teamUrl: teamHref(options),
   };
   return template
     .replace(/\{\{t:([^}]+)\}\}/g, (whole, key: string) => (key in strings ? text(options.locale, key as FrontKey, options) : whole))
