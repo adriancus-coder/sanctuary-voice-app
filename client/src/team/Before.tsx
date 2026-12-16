@@ -16,6 +16,7 @@ import { ParticipantLinkCard } from './ParticipantLink.tsx';
 import { MicProcessing } from './MicProcessing.tsx';
 import { loadShowFlags, showFlags } from './flags.ts';
 import { Hero, type HeroFact } from './Hero.tsx';
+import { teamHref } from './base.ts';
 
 export function MicCard({ mic, live, speaking }: { mic: OperatorMic; live: boolean; speaking?: string | null }): JSX.Element {
   const permission = mic.permission.value;
@@ -138,7 +139,7 @@ function SpeakerSummary({ codes, inCard = false }: { codes: readonly string[] | 
   return (
     <p class={inCard ? 'tm-speakerline tm-speakerline--incard' : 'tm-speakerline'}>
       <span>{t('speaker.summary', { languages: speakerNames(codes) })}</span>
-      <a class="tm-link" href="/team/settings#speaker">
+      <a class="tm-link" href={teamHref('/team/settings#speaker')}>
         {t('speaker.change')}
       </a>
     </p>

@@ -9,6 +9,7 @@ import { Button, Card } from '../ui/index.ts';
 import { api, type Account, type LineOutLinks as Links, type ListenerInfo } from './api.ts';
 import { errorText } from './TeamApp.tsx';
 import { languageInTeamLang, t, tCount } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 export function LineOutLinks({ account }: { account: Account }): JSX.Element {
   const [links, setLinks] = useState<Links | null>(null);
@@ -159,7 +160,7 @@ export function LineOutCard({ outputs }: { outputs: readonly ListenerInfo[] }): 
           </ul>
         </>
       )}
-      <a class="tm-link tm-gap-top" href="/team/settings#line-out">
+      <a class="tm-link tm-gap-top" href={teamHref('/team/settings#line-out')}>
         {t('lineout.manage')}
       </a>
     </Card>

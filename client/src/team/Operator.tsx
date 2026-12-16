@@ -18,6 +18,7 @@ import { LanguageSwitch, errorText } from './TeamApp.tsx';
 import { useWide } from './useWide.ts';
 import { songsSpentUntil, useBridge } from './Worship.tsx';
 import { durationText, t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 export function Operator({ account, session, onSignOut }: { account: Account; session: LiveSession<OperatorMic>; onSignOut: () => void }): JSX.Element {
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           {t('app.name')}
         </span>
         <LanguageSwitch />
-        <a class="tm-link" href="/team/settings">
+        <a class="tm-link" href={teamHref('/team/settings')}>
           {t('app.settings')}
         </a>
         <Button variant="ghost" onClick={onSignOut}>

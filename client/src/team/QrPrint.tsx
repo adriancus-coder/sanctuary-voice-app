@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../ui/index.ts';
 import { api, type QrView } from './api.ts';
 import { t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 export function QrPrint(): JSX.Element {
   const [qr, setQr] = useState<QrView | null>(null);
@@ -18,7 +19,7 @@ export function QrPrint(): JSX.Element {
   return (
     <main class="tm-sheet">
       <nav class="tm-sheet__bar">
-        <a class="tm-sheet__back" href="/team">
+        <a class="tm-sheet__back" href={teamHref('/team')}>
           {t('qr.back')}
         </a>
         <Button

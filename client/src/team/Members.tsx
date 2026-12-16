@@ -15,6 +15,7 @@ import { errorText, LanguageSwitch } from './TeamApp.tsx';
 import { Hero, type HeroFact } from './Hero.tsx';
 import { useWide } from './useWide.ts';
 import { dateText, t, tCount } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 /** How a person signs in, in a few words: "2 passkeys, password". */
 function methods(m: Member): string {
@@ -85,7 +86,7 @@ export function Members({ account, onSignOut }: { account: Account; onSignOut: (
     <>
     <main class="tm tm--stage">
       <div class="tm-top">
-        <a class="tm-link tm-top__back" href="/team/settings">
+        <a class="tm-link tm-top__back" href={teamHref('/team/settings')}>
           {t('team.back')}
         </a>
         <LanguageSwitch />

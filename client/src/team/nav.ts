@@ -14,10 +14,11 @@
  * `#speaker`, other sites, a click with a modifier key) is left to the browser.
  */
 import { signal, type Signal } from '@preact/signals';
+import { teamPageOf } from './base.ts';
 
 export type TeamPage = 'translate' | 'team' | 'glossary' | 'settings';
 
-/** The address of each tab. */
+/** Each tab's name under /team (its address on the main site; `teamHref` gives the address on the team host). */
 export const TAB_PATHS: Readonly<Record<TeamPage, string>> = {
   translate: '/team',
   team: '/team/members',
@@ -31,7 +32,7 @@ export function normalizePath(path: string): string {
   return trimmed === '' ? '/' : trimmed;
 }
 
-/** The tab an address opens, or null when it is not one of the four. */
+/** The tab a page name (under /team) opens, or null when it is not one of the four. */
 export function tabOfPath(path: string): TeamPage | null {
   const normal = normalizePath(path);
   for (const [page, tabPath] of Object.entries(TAB_PATHS) as [TeamPage, string][]) if (tabPath === normal) return page;
@@ -78,7 +79,7 @@ export function inAppTarget(click: LinkClick, here: PlaceLike): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== here.origin || tabOfPath(url.pathname) === null) return null;
+  if (url.origin !== here.origin || tabOfPath(teamPageOf(url.pathname)) === null) return null;
   const samePage = normalizePath(url.pathname) === normalizePath(here.pathname) && url.search === here.search;
   // A link to a place on the same page (#speaker): the browser scrolls there by itself.
   if (samePage && url.hash !== '') return null;
@@ -96,7 +97,7 @@ export interface WindowLike {
 export type NavKind = 'push' | 'pop';
 
 export class TeamRouter {
-  /** The current address's path, normalised ("/team/settings"). */
+  /** The current page's name under /team, normalised ("/team/settings"), whichever host the app is on. */
   readonly path: Signal<string>;
   /** Bumped on every move, so a screen can scroll and move focus even when the path stays the same. */
   readonly moves = signal(0);
@@ -104,13 +105,13 @@ export class TeamRouter {
   readonly #win: WindowLike;
   readonly #onPop = (): void => {
     this.#lastKind = 'pop';
-    this.path.value = normalizePath(this.#win.location.pathname);
+    this.path.value = teamPageOf(this.#win.location.pathname);
     this.moves.value++;
   };
 
   constructor(win: WindowLike) {
     this.#win = win;
-    this.path = signal(normalizePath(win.location.pathname));
+    this.path = signal(teamPageOf(win.location.pathname));
   }
 
   get lastKind(): NavKind {
@@ -130,7 +131,7 @@ export class TeamRouter {
     this.#win.removeEventListener('popstate', this.#onPop);
   }
 
-  /** Goes to a tab's address inside the page. Going to the address already open does nothing. */
+  /** Goes to a tab's address (as linked here) inside the page. Going to the address already open does nothing. */
   go(to: string): void {
     const here = this.#win.location;
     const url = new URL(to, here.origin + here.pathname);
@@ -138,7 +139,7 @@ export class TeamRouter {
     if (next === `${normalizePath(here.pathname)}${here.search}${here.hash}`) return;
     this.#win.history.pushState(null, '', next);
     this.#lastKind = 'push';
-    this.path.value = normalizePath(url.pathname);
+    this.path.value = teamPageOf(url.pathname);
     this.moves.value++;
   }
 }

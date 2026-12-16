@@ -11,6 +11,7 @@ import { api, ApiError, type Account, type InvitationView, type Passkey } from '
 import { createPasskey, deviceName, passkeysSupported, usePasskey, wasCancelled } from './passkey.ts';
 import { errorText } from './TeamApp.tsx';
 import { t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 const MIN_PASSWORD = 10;
 
@@ -220,7 +221,7 @@ export function ResetPage({ token }: { token: string }): JSX.Element {
         <p class="tm-auth__note" role="status">
           {t('reset.done')}
         </p>
-        <a class="sv-btn sv-btn--primary sv-btn--lg sv-btn--block" href="/team">
+        <a class="sv-btn sv-btn--primary sv-btn--lg sv-btn--block" href={teamHref('/team')}>
           {t('reset.signIn')}
         </a>
       </Card>
@@ -272,7 +273,7 @@ export function InvitePage({ token }: { token: string }): JSX.Element {
   }, [token]);
 
   const enter = (): void => {
-    location.replace('/team');
+    location.replace(teamHref('/team'));
   };
 
   async function join(e: Event): Promise<void> {
@@ -305,7 +306,7 @@ export function InvitePage({ token }: { token: string }): JSX.Element {
     return (
       <Card title={t('signin.title')} class="tm-auth">
         <p class="tm-auth__note">{t('invite.invalid')}</p>
-        <a class="sv-btn sv-btn--outline sv-btn--lg sv-btn--block" href="/team">
+        <a class="sv-btn sv-btn--outline sv-btn--lg sv-btn--block" href={teamHref('/team')}>
           {t('reset.signIn')}
         </a>
       </Card>

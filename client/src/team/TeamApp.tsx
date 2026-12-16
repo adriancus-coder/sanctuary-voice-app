@@ -27,6 +27,7 @@ import { Glossary } from './Glossary.tsx';
 import { Members } from './Members.tsx';
 import { InvitePage, ResetPage, SignIn } from './Access.tsx';
 import { loadTeamStrings, stringsReady, t, has, teamLang, TEAM_LANGS, type TeamLang } from './i18n.ts';
+import { teamPageOf } from './base.ts';
 
 /** The wording for a failed call: the server's code in the team's language, else a general line. */
 export function errorText(err: unknown): string {
@@ -78,7 +79,7 @@ function useLiveSession(account: Account | null): LiveSession<OperatorMic> | nul
   const slug = account?.church?.slug ?? '';
   const who = account === null ? null : `${account.id}/${slug}`;
   useEffect(() => {
-    if (who === null || !holdsLiveSession(location.pathname)) return undefined;
+    if (who === null || !holdsLiveSession(teamPageOf(location.pathname))) return undefined;
     const made = createLiveSession(slug);
     setSession(made);
     return () => {
