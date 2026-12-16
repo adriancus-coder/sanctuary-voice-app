@@ -41,6 +41,16 @@ export interface Member {
   readonly joinedViaAccount?: boolean;
   /** Made that way and not yet seen by an owner. */
   readonly newcomer?: boolean;
+  /** ROLES-SIMPLE: the role is set in the church account; shown here, not edited. */
+  readonly roleFromAccount?: boolean;
+  /** The role the church account asks for but that is kept back so the church keeps an owner. */
+  readonly roleKept?: Role | null;
+}
+/** An owner kept as owner because the church account would leave the church without one. */
+export interface RoleKept {
+  readonly id: string;
+  readonly displayName: string;
+  readonly wanted: Role;
 }
 /** Someone who joined through the church account and no owner has looked at yet. */
 export interface Newcomer {
@@ -256,8 +266,8 @@ export const api = {
   acceptInvitation: (token: string, input: { displayName: string; password?: string }) =>
     call<{ account: Account; needsCredential: boolean }>('POST', `/api/auth/invitations/${enc(token)}/accept`, input),
 
-  members: () => call<{ members: Member[] }>('GET', '/api/team/members'),
-  newcomers: () => call<{ newcomers: Newcomer[] }>('GET', '/api/team/newcomers'),
+  members: () => call<{ members: Member[]; accountUrl?: string | null }>('GET', '/api/team/members'),
+  newcomers: () => call<{ newcomers: Newcomer[]; roleKept?: RoleKept[]; accountUrl?: string | null }>('GET', '/api/team/newcomers'),
   newcomersSeen: (ids?: readonly string[]) => call<{ seen: number }>('POST', '/api/team/newcomers/seen', ids !== undefined ? { ids } : {}),
   updateMember: (id: string, change: { role?: Role; disabled?: boolean }) =>
     call<{ member: { id: string; role: Role; disabled: boolean } }>('PATCH', `/api/team/members/${enc(id)}`, change),

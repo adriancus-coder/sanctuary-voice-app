@@ -8,7 +8,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Banner, BrandMark, Button } from '../ui/index.ts';
-import { api, type Account, type Newcomer } from './api.ts';
+import { api, type Account, type Newcomer, type RoleKept } from './api.ts';
 import { Before } from './Before.tsx';
 import { Live } from './Live.tsx';
 import type { LiveSession } from './live-session.ts';
@@ -75,7 +75,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
   };
 
   const churchName = account.church?.name ?? t('app.name');
-  const newcomers = useNewcomers(account);
+  const { newcomers, roleKept, accountUrl } = useNewcomers(account);
 
   return (
     <>
@@ -148,6 +148,18 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
               {t('link.lost')}
             </p>
           ) : null}
+          {roleKept.length > 0 ? (
+            <div class="tm-newcomers">
+              <Banner tone="warning" icon="users" title={t('roleKept.title')} role="alert">
+                <p>{t('roleKept.text', { names: roleKept.map((m) => m.displayName).join(', ') })}</p>
+                {accountUrl !== null ? (
+                  <a class="tm-link" href={accountUrl} target="_blank" rel="noopener">
+                    {t('team.roleInAccount')}
+                  </a>
+                ) : null}
+              </Banner>
+            </div>
+          ) : null}
           {newcomers.length > 0 ? (
             <div class="tm-newcomers">
               <Banner tone="accent" icon="users">
@@ -181,17 +193,20 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
   );
 }
 
-/** For an owner: people who joined through the church account and no owner has looked at yet (shown before the service). */
-function useNewcomers(account: Account): readonly Newcomer[] {
-  const [newcomers, setNewcomers] = useState<readonly Newcomer[]>([]);
+/**
+ * For an owner: people who joined through the church account and no owner has looked at yet,
+ * and (ROLES-SIMPLE) owners kept as owner so the church is not left without one (shown before the service).
+ */
+function useNewcomers(account: Account): { newcomers: readonly Newcomer[]; roleKept: readonly RoleKept[]; accountUrl: string | null } {
+  const [state, setState] = useState<{ newcomers: readonly Newcomer[]; roleKept: readonly RoleKept[]; accountUrl: string | null }>({ newcomers: [], roleKept: [], accountUrl: null });
   useEffect(() => {
     if (account.role !== 'owner') return;
     void api
       .newcomers()
       .then((r) => {
-        setNewcomers(r.newcomers);
+        setState({ newcomers: r.newcomers, roleKept: r.roleKept ?? [], accountUrl: r.accountUrl ?? null });
       })
       .catch(() => undefined);
   }, [account.id, account.role]);
-  return newcomers;
+  return state;
 }
