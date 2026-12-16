@@ -524,6 +524,19 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 20,
+    name: 'roles_from_account',
+    up: (db) => {
+      db.exec(`
+        -- ROLES-SIMPLE: when the church account would take the owner role from
+        -- a church's last owner, the owner role is kept here; these say which
+        -- role the account asked for and since when, so the owners are told.
+        ALTER TABLE account ADD COLUMN role_kept_wanted TEXT;
+        ALTER TABLE account ADD COLUMN role_kept_at TEXT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

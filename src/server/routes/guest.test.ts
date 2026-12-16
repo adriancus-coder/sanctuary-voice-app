@@ -162,7 +162,7 @@ describe('ROLE-GUEST', () => {
     db.prepare("INSERT INTO account (id, church_id, email, email_lower, display_name, role, created_at, updated_at, account_sub) VALUES ('acc_1', 'ch_1', 'a@x.no', 'a@x.no', 'A', 'owner', ?, ?, 'sub-a')").run(now, now);
     db.prepare("INSERT INTO session (id, account_id, token_hash, created_at, expires_at, last_seen_at) VALUES ('ses_1', 'acc_1', 'h', ?, ?, ?)").run(now, now, now);
     db.prepare("INSERT INTO passkey (id, account_id, credential_id, public_key, counter, name, created_at) VALUES ('pk_1', 'acc_1', 'c', x'01', 0, 'P', ?)").run(now);
-    const result = migrate(db);
+    const result = migrate(db, MIGRATIONS.filter((m) => m.version <= 19));
     assert.deepEqual(result.applied, ['19:role_guest']);
     assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
     assert.deepEqual(db.prepare('SELECT id, role, account_sub FROM account').all(), [{ id: 'acc_1', role: 'owner', account_sub: 'sub-a' }]);

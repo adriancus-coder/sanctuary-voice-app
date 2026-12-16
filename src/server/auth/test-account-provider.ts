@@ -2,8 +2,8 @@
  * For tests only: a real OpenID Connect provider (`oidc-provider`, the library
  * the account service itself is built on), configured the way
  * cont.sanctuaryvoice.com is (sanctuary-account's src/server/oidc/provider.ts):
- * code flow with required PKCE, the scopes `openid profile email access`, the
- * claim `apps`, rotating refresh tokens, RP-initiated and back-channel logout,
+ * code flow with required PKCE, the scopes `openid profile email access roles`,
+ * the claims `apps` and `app_roles` (ROLES-SIMPLE), rotating refresh tokens, RP-initiated and back-channel logout,
  * no consent screen. The sign-in screen is replaced by "sign in as whoever
  * the test says": `signInAs(sub)`.
  *
@@ -22,6 +22,8 @@ export interface TestPerson {
   emailVerified: boolean;
   /** The church keys for the client, or null when the app was not given to this person. */
   churches: string[] | null;
+  /** Church key → guest | member | admin (claim `app_roles`, scope `roles`); left out when not set. */
+  roles?: Record<string, string>;
   /** A disabled person: findAccount answers nothing, so a refresh fails with invalid_grant. */
   disabled?: boolean;
 }
@@ -75,12 +77,12 @@ export async function startTestProvider(options: TestProviderOptions): Promise<T
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'client_secret_basic',
-        scope: 'openid profile email access',
+        scope: 'openid profile email access roles',
         backchannel_logout_uri: options.backchannelLogoutUri,
         backchannel_logout_session_required: true,
       },
     ],
-    claims: { openid: ['sub'], profile: ['name', 'locale'], email: ['email', 'email_verified'], access: ['apps'] },
+    claims: { openid: ['sub'], profile: ['name', 'locale'], email: ['email', 'email_verified'], access: ['apps'], roles: ['app_roles'] },
     scopes: ['openid', 'offline_access'],
     conformIdTokenClaims: false,
     responseTypes: ['code'],
@@ -118,6 +120,7 @@ export async function startTestProvider(options: TestProviderOptions): Promise<T
           email_verified: person.emailVerified,
           locale: 'ro',
           ...(person.churches !== null ? { apps: { [options.clientId]: person.churches } } : {}),
+          ...(person.roles !== undefined ? { app_roles: person.roles } : {}),
         }),
       };
     },
