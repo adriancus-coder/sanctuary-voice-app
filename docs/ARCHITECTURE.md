@@ -84,6 +84,12 @@ no server build step.
    edge. This keeps the delay from growing over a long sermon.
 6. **Out.** The worker publishes one audio track per language (Opus, 32 kbit/s).
    Each phone subscribes to exactly one track.
+   **At songs**, when the church allows it, the worker also publishes
+   `song_original`: the operator's microphone (the mixer) relayed at 48 kHz,
+   Opus 64 kbit/s, from the first section to `song.clear`. Phones and
+   line-outs subscribe to it as well and mix it on the device (see
+   `docs/BRIDGE.md`). The operator's own `mic` track may be subscribed by the
+   worker only (`setTrackSubscriptionPermissions`).
 7. **Text.** The engine's transcript of the translation is cut into paragraphs
    and sent over the realtime channel to listeners who turned text on, and to
    the worship app.

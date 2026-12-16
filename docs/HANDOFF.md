@@ -424,3 +424,57 @@ midnight Pacific time, and limits apply per project, not per key.
   from the error text in the production log and Google's documented
   `RetryInfo`); the structured request against the real model with a real
   setlist; the worship app sending `screen.language`.
+
+
+## 17. Songs: the mixer's sound, with the translation over it
+
+What the owner asked: during a song the listener hears the room as it sounds at
+the mixer, and the translation comes over it as a voice reading the translated
+lyrics of the section on screen, with the music lowered while it speaks. The
+lyrics come from the worship app's text only, never from listening to the
+singing. Details of the mix: `docs/BRIDGE.md`, "The mixer's sound at songs".
+
+- **Server** (`8f95148`): church setting `songOriginal` (migration 16
+  `song_original`, off by default; `GET/PATCH /api/team/bridge`, also in the
+  public church info). `SongService.onSongChange` → `context.syncSongOriginal`
+  → `live.setSongOriginal(church, allowed && inSong)`. The worker
+  (`transport-livekit.ts`) reads the active microphone a second time at 48 kHz
+  and publishes it as `song_original` (Opus 64 kbit/s, no DTX, 100 ms queue);
+  the engine keeps its own 16 kHz reader. A failed open is a warning to the
+  operator and is tried again at the next section; lyrics and voice go on.
+  Stopping the service, standby and rejoin are handled.
+- **The operator's microphone** (`b6e70b8`): after joining, the operator's
+  browser allows only the identity `worker` to subscribe to its tracks. Before,
+  any participant with a listener token could have subscribed to `mic`.
+- **Phone** (`65221bd`): the track is subscribed only while the server sends
+  it and the person has "Music from the room at songs" on (default on); it plays
+  through a gain in the song voice's AudioContext. Ducking to 25 %, fades,
+  balance, read once per section, "Read again" on the card.
+- **Line-out** (`75e9c7e`): the same mix; the balance is a setting on the page,
+  kept on the device; the status says when a song is going out.
+- **Team** (`c74b4bc`): the setting with the licence line (CCLI); the Songs card
+  on the Live tab says "The mixer's sound is going to listeners".
+- **Cost**: no extra participant minutes; about 0.03 GB per listener-hour of
+  songs, inside Ship's 250 GB for any realistic month (`docs/COSTS.md`).
+
+**What's new, for the team** (there is no "what's new" screen in the app; this
+line is for the team's channel):
+
+> RO: La cântări, ascultătorii pot auzi acum sunetul de la mixer, iar peste el o
+> voce citește versurile traduse (muzica scade cât citește vocea). Se pornește
+> din Setări → Aplicația de cântări, „Trimite ascultătorilor sunetul de la
+> mixer în timpul cântărilor”. Verificați licența de streaming (de ex. CCLI).
+>
+> EN: At songs, listeners can now hear the mixer's sound with a voice reading
+> the translated lyrics over it (the music dips while the voice reads). Turn it
+> on in Settings → Worship app, "Send the mixer's sound to listeners during
+> songs". Check your streaming licence (e.g. CCLI) first.
+
+Verified: tests (536; 12 new: the original only during a song and out within a
+second, retried after a failed open, the ramps' timing, a section not read
+twice, off by default); a headless pass with real WebRTC against a local
+LiveKit server (v1.13.11, dev mode), the real worker, an operator browser with
+a fake microphone playing a music file, a listener phone, a line-out page and
+a "spy" client with a listener token. **Not verified**: LiveKit Cloud; a real
+phone (iOS Safari's Web Audio with a remote WebRTC track, Bluetooth latency);
+the sound of a real mixer; the real voice model.
