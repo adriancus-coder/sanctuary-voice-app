@@ -141,20 +141,19 @@ describe('ACCOUNT-SIGNIN sign-in', () => {
     assert.equal((await signIn(r, third, 'sub-owner', '//evil.example/x')).href, `${r.sv}/team`);
   });
 
-  it('ACCOUNT-SIGNIN-04 an email no team member has is refused with a message for the church admin', async () => {
+  it('ACCOUNT-SIGNIN-04 without a verified email nobody is found, linked or made', async () => {
     const r = await rig();
-    r.provider.people.set('sub-x', { sub: 'sub-x', name: 'Stranger', email: 'stranger@example.org', emailVerified: true, churches: [r.slug] });
+    r.provider.people.set('sub-y', { sub: 'sub-y', name: 'Someone', email: OWNER.email, emailVerified: false, churches: [r.slug] });
     const browser = new TestBrowser();
-    const landed = await signIn(r, browser, 'sub-x');
+    const landed = await signIn(r, browser, 'sub-y');
     assert.equal(landed.pathname, '/team/');
-    assert.equal(landed.searchParams.get('account'), 'unknown');
+    assert.equal(landed.searchParams.get('account'), 'no_email');
     assert.equal(browser.cookie(r.sv, 'sv_session'), undefined);
     assert.equal(await me(r, browser), 401);
-
-    // An unverified email never links an existing member either.
-    r.provider.people.set('sub-y', { sub: 'sub-y', name: 'Someone', email: OWNER.email, emailVerified: false, churches: [r.slug] });
-    assert.equal((await signIn(r, new TestBrowser(), 'sub-y')).searchParams.get('account'), 'unknown');
     assert.equal(r.t.ctx.accounts.getByEmail(OWNER.email)?.accountSub, null);
+    r.provider.people.set('sub-z', { sub: 'sub-z', name: 'New', email: 'new@example.org', emailVerified: false, churches: [r.slug] });
+    assert.equal((await signIn(r, new TestBrowser(), 'sub-z')).searchParams.get('account'), 'no_email');
+    assert.equal(r.t.ctx.accounts.getByEmail('new@example.org'), undefined);
   });
 
   it('ACCOUNT-SIGNIN-05 a token that does not list this church, or not the app at all, gets the no-access page', async () => {
@@ -315,6 +314,91 @@ describe('ACCOUNT-SIGNIN sessions', () => {
     const bad = await fetch(`${r.sv}/auth/backchannel-logout`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'logout_token=not.a.token' });
     assert.equal(bad.status, 400);
     assert.equal(await me(r, laptop), 200);
+  });
+});
+
+describe('ACCOUNT-AUTOCREATE', () => {
+  it('ACCOUNT-AUTOCREATE-01 a new person given the app in this church is made with the lowest role, linked, logged and new for the owners', async () => {
+    const r = await rig();
+    r.provider.people.set('sub-ana', { sub: 'sub-ana', name: 'Ana Pop', email: 'Ana@Example.org', emailVerified: true, churches: ['not-here', r.slug] });
+    const browser = new TestBrowser();
+    assert.equal((await signIn(r, browser, 'sub-ana')).pathname, '/team');
+    assert.equal(await me(r, browser), 200);
+    const ana = r.t.ctx.accounts.getByEmail('ana@example.org');
+    assert.ok(ana);
+    assert.equal(ana.role, 'operator', 'the lowest team role, never owner');
+    assert.equal(ana.accountSub, 'sub-ana');
+    assert.equal(ana.displayName, 'Ana Pop');
+    assert.equal(ana.hasPassword, false);
+    assert.equal(ana.churchId, r.t.ctx.churches.getBySlug(r.slug)?.id);
+    assert.equal(ana.newcomer, true);
+    // Her own team page works, but owner pages refuse her.
+    const owners = await browser.request(`${r.sv}/api/team/newcomers`);
+    assert.equal(owners.status, 403);
+
+    // The next time she is found by `sub`: nobody new is made, the role stays.
+    assert.equal((await signIn(r, new TestBrowser(), 'sub-ana')).pathname, '/team');
+    assert.equal(r.t.ctx.accounts.listByChurch(ana.churchId).length, 2);
+
+    // The owners' notice: listed, set the role (no longer new), or "seen".
+    const jar = { cookie: '' };
+    const signedIn = await r.t.app.inject({ method: 'POST', url: '/api/auth/sign-in', payload: { email: OWNER.email, password: OWNER.password } });
+    jar.cookie = `sv_session=${signedIn.cookies[0]?.value ?? ''}`;
+    const listed = await r.t.app.inject({ method: 'GET', url: '/api/team/newcomers', headers: { cookie: jar.cookie } });
+    assert.deepEqual(
+      listed.json<{ newcomers: { id: string; displayName: string; role: string }[] }>().newcomers.map((n) => [n.id, n.displayName, n.role]),
+      [[ana.id, 'Ana Pop', 'operator']],
+    );
+    const members = await r.t.app.inject({ method: 'GET', url: '/api/team/members', headers: { cookie: jar.cookie } });
+    const row = members.json<{ members: { id: string; newcomer: boolean; joinedViaAccount: boolean }[] }>().members.find((m) => m.id === ana.id);
+    assert.equal(row?.newcomer, true);
+    assert.equal(row.joinedViaAccount, true);
+    const promoted = await r.t.app.inject({ method: 'PATCH', url: `/api/team/members/${ana.id}`, payload: { role: 'owner' }, headers: { cookie: jar.cookie } });
+    assert.equal(promoted.statusCode, 200);
+    const after = await r.t.app.inject({ method: 'GET', url: '/api/team/newcomers', headers: { cookie: jar.cookie } });
+    assert.deepEqual(after.json<{ newcomers: unknown[] }>().newcomers, []);
+
+    // A second newcomer, dismissed with "seen".
+    r.provider.people.set('sub-dan', { sub: 'sub-dan', name: 'Dan', email: 'dan@example.org', emailVerified: true, churches: [r.slug] });
+    await signIn(r, new TestBrowser(), 'sub-dan');
+    const seen = await r.t.app.inject({ method: 'POST', url: '/api/team/newcomers/seen', payload: {}, headers: { cookie: jar.cookie } });
+    assert.deepEqual(seen.json(), { seen: 1 });
+    assert.equal(r.t.ctx.accounts.getByEmail('dan@example.org')?.role, 'operator');
+  });
+
+  it('ACCOUNT-AUTOCREATE-02 existing members keep their role whether found by email or by sub', async () => {
+    const r = await rig();
+    const church = r.t.ctx.churches.getBySlug(r.slug);
+    assert.ok(church);
+    const ion = r.t.ctx.accounts.create({ churchId: church.id, email: 'ion@maranata.no', displayName: 'Ion', role: 'operator' });
+    r.provider.people.set('sub-owner', { sub: 'sub-owner', name: 'Adrian', email: OWNER.email, emailVerified: true, churches: [r.slug] });
+    r.provider.people.set('sub-ion', { sub: 'sub-ion', name: 'Ion', email: 'ion@maranata.no', emailVerified: true, churches: [r.slug] });
+    for (let round = 0; round < 2; round++) {
+      await signIn(r, new TestBrowser(), 'sub-owner');
+      await signIn(r, new TestBrowser(), 'sub-ion');
+    }
+    const owner = r.t.ctx.accounts.getByEmail(OWNER.email);
+    assert.equal(owner?.role, 'owner');
+    assert.equal(owner.newcomer, false);
+    assert.equal(r.t.ctx.accounts.getById(ion.id)?.role, 'operator');
+    assert.equal(r.t.ctx.accounts.getById(ion.id)?.newcomer, false);
+    assert.equal(r.t.ctx.accounts.listByChurch(church.id).length, 2, 'nobody was made');
+  });
+
+  it('ACCOUNT-AUTOCREATE-03 refused: no church in the token, a church key this app does not know, an email already linked to someone else', async () => {
+    const r = await rig();
+    r.provider.people.set('sub-a', { sub: 'sub-a', name: 'A', email: 'a@example.org', emailVerified: true, churches: [] });
+    assert.equal((await signIn(r, new TestBrowser(), 'sub-a')).searchParams.get('account'), 'no_church');
+    r.provider.people.set('sub-b', { sub: 'sub-b', name: 'B', email: 'b@example.org', emailVerified: true, churches: ['betel-oslo'] });
+    assert.equal((await signIn(r, new TestBrowser(), 'sub-b')).searchParams.get('account'), 'unknown_church');
+    assert.equal(r.t.ctx.accounts.getByEmail('a@example.org'), undefined);
+    assert.equal(r.t.ctx.accounts.getByEmail('b@example.org'), undefined);
+    // The owner links first; another person at the account service with the same email is not let in.
+    r.provider.people.set('sub-owner', { sub: 'sub-owner', name: 'Adrian', email: OWNER.email, emailVerified: true, churches: [r.slug] });
+    await signIn(r, new TestBrowser(), 'sub-owner');
+    r.provider.people.set('sub-other', { sub: 'sub-other', name: 'Other', email: OWNER.email, emailVerified: true, churches: [r.slug] });
+    assert.equal((await signIn(r, new TestBrowser(), 'sub-other')).searchParams.get('account'), 'unknown');
+    assert.equal(r.t.ctx.accounts.getByEmail(OWNER.email)?.accountSub, 'sub-owner');
   });
 });
 
