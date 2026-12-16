@@ -469,6 +469,19 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 18,
+    name: 'account_autocreate',
+    up: (db) => {
+      db.exec(`
+        -- A team member made at their first church-account sign-in (the
+        -- account service gave them the app in this church). The owners see
+        -- them as "new" until an owner has looked (or set their role).
+        ALTER TABLE account ADD COLUMN joined_via_account_at TEXT;
+        ALTER TABLE account ADD COLUMN newcomer_seen_at TEXT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

@@ -34,6 +34,20 @@ export interface Member {
   readonly hasPassword: boolean;
   readonly passkeyCount: number;
   readonly isSelf: boolean;
+  /** Linked to the church account (signs in at cont.sanctuaryvoice.com). */
+  readonly churchAccount?: boolean;
+  /** Made by their first church-account sign-in. */
+  readonly joinedViaAccount?: boolean;
+  /** Made that way and not yet seen by an owner. */
+  readonly newcomer?: boolean;
+}
+/** Someone who joined through the church account and no owner has looked at yet. */
+export interface Newcomer {
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly joinedAt: string | null;
 }
 export interface PendingInvitation {
   readonly id: string;
@@ -242,6 +256,8 @@ export const api = {
     call<{ account: Account; needsCredential: boolean }>('POST', `/api/auth/invitations/${enc(token)}/accept`, input),
 
   members: () => call<{ members: Member[] }>('GET', '/api/team/members'),
+  newcomers: () => call<{ newcomers: Newcomer[] }>('GET', '/api/team/newcomers'),
+  newcomersSeen: (ids?: readonly string[]) => call<{ seen: number }>('POST', '/api/team/newcomers/seen', ids !== undefined ? { ids } : {}),
   updateMember: (id: string, change: { role?: Role; disabled?: boolean }) =>
     call<{ member: { id: string; role: Role; disabled: boolean } }>('PATCH', `/api/team/members/${enc(id)}`, change),
   signOutMember: (id: string) => call<{ revoked: number }>('POST', `/api/team/members/${enc(id)}/revoke-sessions`),

@@ -6,9 +6,9 @@
  * while another tab is open. Stopping the service is only here.
  */
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import { BrandMark, Button } from '../ui/index.ts';
-import { api, type Account } from './api.ts';
+import { useEffect, useState } from 'preact/hooks';
+import { Banner, BrandMark, Button } from '../ui/index.ts';
+import { api, type Account, type Newcomer } from './api.ts';
 import { Before } from './Before.tsx';
 import { Live } from './Live.tsx';
 import type { LiveSession } from './live-session.ts';
@@ -75,6 +75,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
   };
 
   const churchName = account.church?.name ?? t('app.name');
+  const newcomers = useNewcomers(account);
 
   return (
     <>
@@ -147,6 +148,16 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
               {t('link.lost')}
             </p>
           ) : null}
+          {newcomers.length > 0 ? (
+            <div class="tm-newcomers">
+              <Banner tone="accent" icon="users">
+                <p>{t('newcomers.live', { names: newcomers.map((m) => m.displayName).join(', ') })}</p>
+                <a class="tm-link" href={teamHref('/team/members')}>
+                  {t('newcomers.open')}
+                </a>
+              </Banner>
+            </div>
+          ) : null}
         </>
       )}
 
@@ -168,4 +179,19 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
     </main>
     </>
   );
+}
+
+/** For an owner: people who joined through the church account and no owner has looked at yet (shown before the service). */
+function useNewcomers(account: Account): readonly Newcomer[] {
+  const [newcomers, setNewcomers] = useState<readonly Newcomer[]>([]);
+  useEffect(() => {
+    if (account.role !== 'owner') return;
+    void api
+      .newcomers()
+      .then((r) => {
+        setNewcomers(r.newcomers);
+      })
+      .catch(() => undefined);
+  }, [account.id, account.role]);
+  return newcomers;
 }

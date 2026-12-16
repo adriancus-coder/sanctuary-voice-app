@@ -56,8 +56,28 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
       hasPassword: m.hasPassword,
       passkeyCount: ctx.passkeys.countForAccount(m.id),
       isSelf: m.id === account.id,
+      joinedViaAccount: m.joinedViaAccountAt !== null,
+      churchAccount: m.accountSub !== null,
+      newcomer: m.newcomer,
     }));
     return reply.send({ members });
+  });
+
+  // People made by their first church-account sign-in that no owner has looked at yet (owners only).
+  app.get('/api/team/newcomers', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const newcomers = ctx.accounts
+      .listNewcomers(account.churchId)
+      .map((m) => ({ id: m.id, displayName: m.displayName, email: m.email, role: m.role, joinedAt: m.joinedViaAccountAt }));
+    return reply.send({ newcomers });
+  });
+
+  // "Seen": the notice goes away for these people (all of them when no ids are sent).
+  app.post('/api/team/newcomers/seen', (request, reply) => {
+    const { account } = requireOwner(ctx, request);
+    const body = parseBody(z.object({ ids: z.array(z.string().max(80)).max(200).optional() }), request.body ?? {});
+    const seen = ctx.accounts.markNewcomersSeen(account.churchId, body.ids);
+    return reply.send({ seen });
   });
 
   app.patch('/api/team/church', (request, reply) => {
@@ -120,7 +140,10 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     }
 
     let updated = target;
-    if (body.role !== undefined) updated = ctx.accounts.setRole(id, body.role);
+    if (body.role !== undefined) {
+      updated = ctx.accounts.setRole(id, body.role);
+      ctx.accounts.markNewcomersSeen(account.churchId, [id]); // an owner set the role: no longer new
+    }
     if (body.disabled !== undefined) {
       updated = ctx.accounts.setDisabled(id, body.disabled);
       if (body.disabled) ctx.sessions.revokeAllForAccount(id); // disabling signs them out
