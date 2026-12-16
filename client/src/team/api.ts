@@ -7,7 +7,8 @@ import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
 export type { ServiceSnapshot, ListenerInfo };
 
-export type Role = 'owner' | 'operator';
+/** A guest (ROLE-GUEST) may look but not change anything; invitations still give owner or operator. */
+export type Role = 'owner' | 'operator' | 'guest';
 export interface Account {
   readonly id: string;
   readonly email: string;
@@ -266,7 +267,7 @@ export const api = {
   invitations: () => call<{ invitations: PendingInvitation[] }>('GET', '/api/team/invitations'),
   cancelInvitation: (id: string) => call<{ ok: boolean }>('DELETE', `/api/team/invitations/${enc(id)}`),
 
-  state: () => call<{ state: ServiceSnapshot }>('GET', '/api/live/state'),
+  state: () => call<{ state: ServiceSnapshot; listeners?: number }>('GET', '/api/live/state'),
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),
   stop: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/stop'),
   operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),

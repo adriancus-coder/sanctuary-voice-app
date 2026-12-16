@@ -2469,3 +2469,24 @@ main.tm:focus {
 .tm-member__new {
   margin-inline-start: var(--sv-space-2);
 }
+
+/* A guest: someone with no role yet, who may look but not change anything (ROLE-GUEST). */
+.tm-guestline {
+  margin: 0 0 var(--sv-space-4);
+}
+.tm-guest__langs {
+  list-style: none;
+  margin: var(--sv-space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+}
+.tm-guest__lang {
+  padding: var(--sv-space-1) var(--sv-space-3);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-pill);
+}
+.tm-member--guest .tm-people__role {
+  font-weight: 600;
+}

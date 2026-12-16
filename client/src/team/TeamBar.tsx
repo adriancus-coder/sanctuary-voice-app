@@ -18,12 +18,14 @@ import { teamHref } from './base.ts';
 export type { TeamPage };
 
 export function TeamBar({ account, current, onSignOut }: { account: Account; current: TeamPage; onSignOut: () => void }): JSX.Element {
-  const pages: readonly { page: TeamPage; href: string; label: string }[] = [
+  const all: readonly { page: TeamPage; href: string; label: string }[] = [
     { page: 'translate', href: teamHref(TAB_PATHS.translate), label: t('nav.translate') },
     { page: 'team', href: teamHref(TAB_PATHS.team), label: t('nav.team') },
     { page: 'glossary', href: teamHref(TAB_PATHS.glossary), label: t('glossary.title') },
     { page: 'settings', href: teamHref(TAB_PATHS.settings), label: t('app.settings') },
   ];
+  // A guest has only the live view and the glossary (ROLE-GUEST).
+  const pages = account.role === 'guest' ? all.filter((p) => p.page === 'translate' || p.page === 'glossary') : all;
   const name = account.displayName.trim() !== '' ? account.displayName.trim() : account.email;
   const initial = Array.from(name)[0]?.toLocaleUpperCase() ?? '';
   return (
