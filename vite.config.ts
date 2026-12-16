@@ -55,6 +55,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: 'http://localhost:8080', changeOrigin: true, ws: true },
       '/health': 'http://localhost:8080',
+      // The church-account sign-in (OpenID Connect redirects and the back-channel logout).
+      '/auth': { target: 'http://localhost:8080', changeOrigin: true },
     },
   },
 });

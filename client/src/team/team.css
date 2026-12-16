@@ -63,6 +63,12 @@
 .tm-auth .tm-auth__note {
   margin: 0 0 var(--sv-space-4);
 }
+/* The line under "Sign in with your church account". */
+.tm-auth .tm-auth__lead {
+  margin: var(--sv-space-2) 0 0;
+  text-align: center;
+  font-size: var(--sv-text-sm);
+}
 /* "or with email and password": a quiet line between the two ways in. */
 .tm-auth__or {
   display: flex;

@@ -544,3 +544,81 @@ manifest and the service worker were the team host's; `app…/betania` landed on
 passkey; the only cookie was host-only on the team host; no page error and no
 5xx. **Not verified**: the real domains on Render (DNS, certificate, Render's
 `Host` header), real phones, an installed PWA moving across, a real email.
+
+## 19. Sign-in with the church account (cont.sanctuaryvoice.com)
+
+What the owner asked: the team signs in with the church's one account at the
+account service (OpenID Connect, repo `sanctuary-account`, its
+`docs/INTEGRATION.md`), off by default, today's sign-in kept behind
+`LOCAL_SIGNIN` during the move, listeners untouched. Owner steps: `DEPLOY.md`,
+"Sign-in with the church account".
+
+- **Settings** (`src/server/config.ts`): `ACCOUNT_ISSUER`, `ACCOUNT_CLIENT_ID`,
+  `ACCOUNT_CLIENT_SECRET` (all or none; `config.account`), `LOCAL_SIGNIN`
+  (default on; `config.localSignIn`, always true while `account` is null so
+  nobody can be locked out by it).
+- **Database** (migration 17 `account_sign_in`): `account.account_sub` (unique
+  when set); on `session`: `account_sub`, `account_sid`, `id_token`,
+  `refresh_token`, `refreshed_at`. Only account-service sessions fill them.
+  The ID and refresh tokens are stored as they are (the server needs them back
+  for sign-out and refresh); the session token itself stays hashed.
+- **Protocol** (`src/server/auth/account-sso.ts`): `openid-client` 6 does
+  discovery, the code flow with PKCE (S256), `state`, `nonce`, the code
+  exchange and its ID-token checks, refresh and the end-session address;
+  `jose` verifies the back-channel logout token against the provider's JWKS
+  (RS256, `iss`, `aud`, the logout event, no `nonce`). Discovery is read again
+  before every sign-in, so a provider that went down after start is reported
+  on the team page instead of the browser's error page. Plain `http` issuers
+  only outside production.
+- **Routes** (`src/server/routes/account-sign-in.ts`, only when configured; on
+  the team host, `/auth/` is served there like `/api/`): `GET /auth/login?next=`
+  (moves to the team host if opened elsewhere), `GET /auth/callback`,
+  `GET /auth/switch` (ends the account session so another account can sign in),
+  `POST /auth/backchannel-logout`. `POST /api/auth/sign-out` answers
+  `endSessionUrl` for an account session and the client goes there
+  (RP-initiated logout, back to `TEAM_ORIGIN`). Every refusal returns to the
+  sign-in page with `?account=<reason>`: `unreachable`, `expired`, `cancelled`,
+  `failed`, `no_app`, `unknown`, `disabled`, `no_church`.
+- **Who comes in** (`src/server/auth/account-members.ts`): no `apps.voice` →
+  `no_app`; the member linked to `sub`; else the member with that email when
+  `email_verified` and not linked yet (linked now, role kept); else `unknown`
+  (**nobody is created here**, unlike INTEGRATION.md step 3: the owner's rule);
+  disabled → `disabled`; the member's church slug not in `apps.voice` →
+  `no_church`. Name and email follow the account service (the email only when
+  no other member has it).
+- **Refresh** (`src/server/auth/account-refresh.ts`): every 5 minutes, each
+  account session whose access is older than 45 minutes is refreshed with its
+  rotating refresh token, server side. Refused (`invalid_grant`: signed out
+  there, disabled), church no longer listed, or member disabled here → that
+  session ends. Provider unreachable → nothing changes, tried next round. The
+  browser, the live channel and the microphone are never involved.
+- **Local sign-in off**: `LOCAL_SIGNIN=false` makes password sign-in, passkey
+  sign-in and both reset routes answer 403 `local_signin_off`. Invitations
+  still work (the person then signs in with the account); first run still
+  works on an empty installation.
+- **Client** (`client/src/team/Access.tsx`): "Intră cu contul bisericii" first,
+  then "sau ca până acum" with passkey / password while local sign-in is on;
+  the notices and the "no access" card ("Intră cu alt cont", "Înapoi la
+  intrare"); strings in ro / en / nb (`signin.account*`, `account.*`,
+  `noaccess.*`). The Vite dev server proxies `/auth`.
+- **Export** (`npm run export-accounts`, `src/server/cli/export-accounts.ts`):
+  the account service's import format, one row per active member.
+
+Verified: `npm run check` (13 new tests, `ACCOUNT-SIGNIN-01`…`13`, against a
+real `oidc-provider` set up like the account service, both servers listening:
+settings unset, first match by email, refused unknown email, church not listed
+/ app not given / disabled, provider down then back, local sign-in off, refresh
+during a running service with the operator's live connection open, provider
+down during a refresh, refused refresh, RP-initiated logout, back-channel logout
+ending one device only, a bad logout token, team host routing, the export).
+A headless Chromium pass against a local build of `sanctuary-account` (its
+own admin pages and CLI): the owner set a password from the owner link, added
+the app `voice` in Administration → Apps (secret shown once), the export of
+this app's team was imported with its CLI; then on the team page: single
+sign-on without a question, sign-out ending the account session too, sign-in
+again with the account password, sign-out in the account launcher ending the
+team session (back-channel), the no-access card, and with the account service
+stopped the notice plus the old password sign-in. **Not verified**: the real
+`cont.sanctuaryvoice.com` and `app.sanctuaryvoice.com` on Render (https,
+reachability of the back-channel address from the account service), real
+phones, the installed team app going through the account service.
