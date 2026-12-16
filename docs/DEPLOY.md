@@ -230,3 +230,65 @@ The front page, the church pages for listeners, the line-out pages and the
 worship app's bridge stay on `sanctuaryvoice.com`. Everyone on the team signs in
 once more on the new host (the sign-in cookie belongs to one host); a passkey
 does it in one tap.
+
+## Sign-in with the church account (single sign-on)
+
+Since 2026-12-16 the team can sign in with the church's one account at
+`https://cont.sanctuaryvoice.com` (the account service, an OpenID Connect
+provider). Listeners are not affected. It is **off** until the three settings
+below are set; until then the team signs in exactly as before. It needs the
+team's own address first (`TEAM_ORIGIN=https://app.sanctuaryvoice.com`, the
+section above): every address below is on that host.
+
+**1. Bring the team over (before switching).** On the production service
+(Render → the service → Shell):
+
+    npm run export-accounts -- --out team.json
+
+It writes every active team member of every church as
+`{ "email", "name", "app": "voice", "church": "<church slug>", "churchName", "role" }`
+(`--church <slug>` for one church; `--app <id>` if the app id is not `voice`).
+Import that file at the account service: Administration → Import (check first,
+then import), or on its own server `npm run cli -- import team.json` (dry run)
+and again with `--apply`. Everyone gets Sanctuary Voice in their church there;
+new people are invited from its Invitations page.
+
+**2. Add the app in the account service** (Administration → Apps → Add an app):
+
+| Field | Value |
+|-------|-------|
+| Identifier (client id) | `voice` |
+| Name | `Sanctuary Voice` |
+| Home address | `https://app.sanctuaryvoice.com` (exactly, no `/` at the end) |
+| Redirect addresses | `https://app.sanctuaryvoice.com/auth/callback` |
+| Addresses after sign-out | `https://app.sanctuaryvoice.com` |
+| Back-channel logout address | `https://app.sanctuaryvoice.com/auth/backchannel-logout` |
+| Start sign-in address (optional) | `https://app.sanctuaryvoice.com/auth/login` |
+| The app is given per church | yes |
+| How the app proves who it is | Secret (server apps) |
+
+Saving shows the **secret once**: copy it straight into Render (step 3).
+
+**3. Set on the production service** (Render → Environment), then redeploy:
+
+    ACCOUNT_ISSUER=https://cont.sanctuaryvoice.com
+    ACCOUNT_CLIENT_ID=voice
+    ACCOUNT_CLIENT_SECRET=<the secret from step 2>
+
+The team sign-in page then shows **"Intră cu contul bisericii"** first, and
+the passkey and password under it ("sau ca până acum").
+
+**4. Later, when everyone signs in with the account:** set `LOCAL_SIGNIN=false`.
+The passkey, password and reset routes then refuse and the sign-in page shows
+only the account button. Set it back to `true` (or remove it) to bring them back.
+While `LOCAL_SIGNIN` is on, the owner is never locked out: when the account
+service cannot be reached, the page says so and offers the old sign-in.
+
+How it behaves (details in `HANDOFF.md`, section 19): the first account sign-in
+links the team member with the same email (their role stays); an email no team
+member has is refused ("ask your church admin"); a token that does not list the
+church gets a "no access" page; the access is re-read in the background about
+every 45 minutes (the live service and the microphone never stop for it);
+"Ieși din cont" also ends the account session, and signing out anywhere else
+ends the team session here (back-channel logout). `render.yaml` does not set
+these values: they are set by hand, like the other secrets.
