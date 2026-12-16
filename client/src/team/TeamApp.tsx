@@ -13,7 +13,7 @@ import './team.css';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BrandMark, Button, Card, TextField } from '../ui/index.ts';
-import { api, ApiError, type Account } from './api.ts';
+import { api, ApiError, type Account, type SignInWays } from './api.ts';
 import type { LiveSession } from './live-session.ts';
 import { LiveStrip } from './LiveStrip.tsx';
 import type { OperatorMic } from './mic.ts';
@@ -158,6 +158,7 @@ const PAGE_TITLE: Record<TeamPage, string> = { translate: 'nav.translate', team:
 export function TeamApp(): JSX.Element {
   const [account, setAccount] = useState<Account | null>(null);
   const [needsFirstRun, setNeedsFirstRun] = useState(false);
+  const [ways, setWays] = useState<SignInWays>({ account: false, local: true });
   const [ready, setReady] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
   const router = useMemo(() => new TeamRouter(window), []);
@@ -177,6 +178,7 @@ export function TeamApp(): JSX.Element {
         const [state] = await Promise.all([api.authState(), loadTeamStrings()]);
         setAccount(state.account);
         setNeedsFirstRun(state.needsFirstRun);
+        if (state.signIn) setWays(state.signIn);
       } finally {
         setReady(true);
       }
@@ -201,9 +203,11 @@ export function TeamApp(): JSX.Element {
       void api
         .signOut()
         .catch(() => undefined)
-        .then(() => {
+        .then((answer) => {
           // The session ends with the account (useLiveSession): microphone, room and connection.
           setAccount(null);
+          // Signed in with the church account: end that session too; the account service sends the browser back here.
+          if (answer?.endSessionUrl !== undefined) location.assign(answer.endSessionUrl);
         });
     };
     // During a service, signing out asks first.
@@ -243,7 +247,7 @@ export function TeamApp(): JSX.Element {
   return (
     <main class="tm tm--center">
       <AuthBrand />
-      {needsFirstRun ? <FirstRun onDone={setAccount} /> : <SignIn onDone={setAccount} />}
+      {needsFirstRun ? <FirstRun onDone={setAccount} /> : <SignIn onDone={setAccount} ways={ways} />}
       <LanguageSwitch />
     </main>
   );

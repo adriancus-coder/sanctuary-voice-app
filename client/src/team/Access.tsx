@@ -1,13 +1,14 @@
 /**
  * Getting into the team's side (light world, one small card in the middle of
- * the page): sign-in with a passkey first and email + password second, asking
+ * the page): sign-in with the church account first when it is configured, then
+ * a passkey and email + password (while LOCAL_SIGNIN is on), asking
  * for a password-reset link, choosing the new password from that link, and
  * accepting an invitation.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
-import { api, ApiError, type Account, type InvitationView, type Passkey } from './api.ts';
+import { api, ApiError, type Account, type InvitationView, type Passkey, type SignInWays } from './api.ts';
 import { createPasskey, deviceName, passkeysSupported, usePasskey, wasCancelled } from './passkey.ts';
 import { errorText } from './TeamApp.tsx';
 import { t } from './i18n.ts';
@@ -31,7 +32,53 @@ function ErrorLine({ text }: { text: string | null }): JSX.Element | null {
   );
 }
 
-export function SignIn({ onDone }: { onDone: (a: Account) => void }): JSX.Element {
+/** What the server said when the church-account sign-in came back without a session (`?account=` on the sign-in page). */
+type AccountNotice = 'unreachable' | 'expired' | 'cancelled' | 'failed' | 'no_app' | 'unknown' | 'disabled' | 'no_church';
+const NOTICES: readonly AccountNotice[] = ['unreachable', 'expired', 'cancelled', 'failed', 'no_app', 'unknown', 'disabled', 'no_church'];
+const NO_ACCESS: readonly AccountNotice[] = ['no_app', 'unknown', 'disabled', 'no_church'];
+
+/** Reads the notice once and takes it out of the address, so a reload starts clean. */
+function takeAccountNotice(): AccountNotice | null {
+  const params = new URLSearchParams(location.search);
+  const raw = params.get('account');
+  if (raw === null) return null;
+  params.delete('account');
+  const rest = params.toString();
+  history.replaceState(history.state, '', `${location.pathname}${rest === '' ? '' : `?${rest}`}${location.hash}`);
+  return (NOTICES as readonly string[]).includes(raw) ? (raw as AccountNotice) : null;
+}
+
+/** Off to the account service; it sends the browser back to this page signed in. */
+function signInWithAccount(): void {
+  location.assign(`/auth/login?next=${encodeURIComponent(location.pathname)}`);
+}
+
+/** The person is known at the account service but may not use Sanctuary Voice here. */
+function NoAccess({ notice, onBack }: { notice: AccountNotice; onBack: () => void }): JSX.Element {
+  return (
+    <Card title={t('noaccess.title')} class="tm-auth">
+      <p class="tm-auth__note" role="alert">
+        {t(`noaccess.${notice}`)}
+      </p>
+      <Button
+        variant="primary"
+        size="lg"
+        block
+        onClick={() => {
+          location.assign('/auth/switch');
+        }}
+      >
+        {t('noaccess.switch')}
+      </Button>
+      <button type="button" class="tm-link tm-auth__aside" onClick={onBack}>
+        {t('noaccess.back')}
+      </button>
+    </Card>
+  );
+}
+
+export function SignIn({ onDone, ways = { account: false, local: true } }: { onDone: (a: Account) => void; ways?: SignInWays }): JSX.Element {
+  const [notice, setNotice] = useState<AccountNotice | null>(() => (ways.account ? takeAccountNotice() : null));
   const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -64,6 +111,17 @@ export function SignIn({ onDone }: { onDone: (a: Account) => void }): JSX.Elemen
     }
   }
 
+  if (notice !== null && NO_ACCESS.includes(notice)) {
+    return (
+      <NoAccess
+        notice={notice}
+        onBack={() => {
+          setNotice(null);
+        }}
+      />
+    );
+  }
+
   if (forgot) {
     return (
       <ForgotPassword
@@ -75,12 +133,35 @@ export function SignIn({ onDone }: { onDone: (a: Account) => void }): JSX.Elemen
     );
   }
 
+  const unreachable = notice === 'unreachable';
+  const accountLine = notice === null ? null : unreachable ? `${t('account.unreachable')}${ways.local ? ` ${t('account.unreachableFallback')}` : ''}` : t(`account.${notice}`);
+  const accountFirst = ways.account ? (
+    <>
+      <Button variant="primary" size="lg" block disabled={busy} onClick={signInWithAccount}>
+        {unreachable ? t('account.retry') : t('signin.account')}
+      </Button>
+      <p class="tm-muted tm-auth__lead">{t('signin.accountNote')}</p>
+      <ErrorLine text={accountLine} />
+    </>
+  ) : null;
+
+  // Only the church account (LOCAL_SIGNIN off).
+  if (ways.account && !ways.local) {
+    return (
+      <Card title={t('signin.title')} class="tm-auth">
+        {accountFirst}
+      </Card>
+    );
+  }
+
   return (
     <Card title={t('signin.title')} class="tm-auth">
+      {accountFirst}
+      {accountFirst !== null ? <p class="tm-auth__or">{t('signin.asBefore')}</p> : null}
       {canPasskey ? (
         <>
           <Button
-            variant="primary"
+            variant={ways.account ? 'outline' : 'primary'}
             size="lg"
             block
             disabled={busy}
@@ -119,7 +200,7 @@ export function SignIn({ onDone }: { onDone: (a: Account) => void }): JSX.Elemen
           }}
         />
         <ErrorLine text={error} />
-        <Button variant={canPasskey ? 'outline' : 'primary'} size="lg" block type="submit" disabled={busy}>
+        <Button variant={canPasskey || ways.account ? 'outline' : 'primary'} size="lg" block type="submit" disabled={busy}>
           {t('signin.submit')}
         </Button>
       </form>

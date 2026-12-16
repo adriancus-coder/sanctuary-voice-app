@@ -60,9 +60,16 @@ export interface GlossaryView {
   /** Built-in starter terms the church does not have yet. */
   readonly starterMissing: number;
 }
+/** Which ways of signing in the server offers: the church account (single sign-on), today's passkey / password. */
+export interface SignInWays {
+  readonly account: boolean;
+  readonly local: boolean;
+}
 export interface AuthState {
   readonly needsFirstRun: boolean;
   readonly account: Account | null;
+  /** Absent from a server older than the church-account sign-in: then only today's sign-in. */
+  readonly signIn?: SignInWays;
 }
 export interface EventLanguage {
   readonly code: string;
@@ -215,7 +222,8 @@ export const api = {
   authState: () => call<AuthState>('GET', '/api/auth/state'),
   signIn: (email: string, password: string) => call<{ account: Account }>('POST', '/api/auth/sign-in', { email, password }),
   firstRun: (input: { churchName: string; email: string; displayName: string; password: string }) => call<{ account: Account }>('POST', '/api/auth/first-run', input),
-  signOut: () => call<{ ok: boolean }>('POST', '/api/auth/sign-out'),
+  /** `endSessionUrl` when the session came from the church account: the browser goes there so that session ends too. */
+  signOut: () => call<{ ok: boolean; endSessionUrl?: string }>('POST', '/api/auth/sign-out'),
 
   passkeySignInOptions: () => call<PublicKeyCredentialRequestOptionsJSON>('POST', '/api/auth/passkeys/auth/options'),
   passkeySignIn: (response: unknown) => call<{ account: Account }>('POST', '/api/auth/passkeys/auth', { response }),
