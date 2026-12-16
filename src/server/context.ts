@@ -110,7 +110,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const mailer =
     overrides.mailer ??
     (config.resend ? new ResendMailer({ apiKey: config.resend.apiKey, from: config.emailFrom, log }) : config.isProduction ? new NoMailer() : new MemoryMailer(log));
-  const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origin: config.publicBaseUrl, androidFingerprints: config.android.fingerprints });
+  const webauthn = overrides.webauthn ?? createWebAuthnService({ rpId: config.rpId, origins: [config.publicBaseUrl, ...(config.teamOrigin !== null ? [config.teamOrigin] : [])], androidFingerprints: config.android.fingerprints });
   const engineTranslator = overrides.translator !== undefined ? overrides.translator : config.gemini ? new GeminiTextTranslator({ apiKey: config.gemini.apiKey }) : null;
   // Every caller goes through the meter: each request is counted, and none is sent while the daily quota is spent.
   const textQuota = new TextQuota();

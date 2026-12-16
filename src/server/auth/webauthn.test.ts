@@ -14,10 +14,10 @@ test('the Android app is named by its signing certificate, base64url', () => {
 });
 
 test('passkeys are accepted from the site, and from the app only when its fingerprint is set', () => {
-  const site = createWebAuthnService({ rpId: 'example.com', origin: 'https://example.com' });
+  const site = createWebAuthnService({ rpId: 'example.com', origins: ['https://example.com'] });
   assert.deepEqual(site.origins, ['https://example.com']);
 
   const fingerprint = Array.from({ length: 32 }, () => '00').join(':');
-  const withApp = createWebAuthnService({ rpId: 'example.com', origin: 'https://example.com', androidFingerprints: [fingerprint] });
+  const withApp = createWebAuthnService({ rpId: 'example.com', origins: ['https://example.com'], androidFingerprints: [fingerprint] });
   assert.deepEqual(withApp.origins, ['https://example.com', `android:apk-key-hash:${'A'.repeat(43)}`]);
 });
