@@ -287,7 +287,7 @@ service cannot be reached, the page says so and offers the old sign-in.
 How it behaves (details in `HANDOFF.md`, section 19): the first account sign-in
 links the team member with the same email (their role stays); a person no team
 member matches, whom the account service gave Sanctuary Voice in a church this
-app knows, is **added to the team as Operator** (the owners see a notice of the
+app knows, is **added to the team as Guest** (Oaspete: may look, not change anything; section 21; the owners see a notice of the
 new people, with a way to set their role; no email is sent; section 20 of
 `HANDOFF.md`), so people are added only at the account service; no confirmed
 email, no church in the token or a church key this app does not know gets a
