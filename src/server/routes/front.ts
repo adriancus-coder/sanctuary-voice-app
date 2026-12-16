@@ -23,7 +23,7 @@ export function registerFrontRoutes(app: FastifyInstance, ctx: AppContext, optio
   const page = (locale: FrontLocale): string => {
     let html = pages.get(locale);
     if (html === undefined) {
-      html = renderFrontPage(options.template, { locale, baseUrl: ctx.config.publicBaseUrl, contactEmail: ctx.config.contactEmail });
+      html = renderFrontPage(options.template, { locale, baseUrl: ctx.config.publicBaseUrl, contactEmail: ctx.config.contactEmail, teamUrl: ctx.config.teamOrigin ?? '/team' });
       pages.set(locale, html);
     }
     return html;

@@ -1,5 +1,10 @@
 # Handoff: `next`, 2026-12-13
 
+**Branch rule since 2026-12-16 (the owner's words):** all work goes to
+`main`; `dev` is paused. A pull request goes into `main` and is merged when the
+checks pass; production deploys from `main`. This overrides the `dev` rule below
+and in CLAUDE.md.
+
 **Branch roles since 2026-12-14.** `main` is production (sanctuaryvoice.com).
 `dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and
 reaches `main` only by a fast-forward from `dev`, never on a Sunday. The old
@@ -14,7 +19,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 
 - Written against `next` at **`d03bc12`** (Merge PR #39). Later commits are not
   covered here.
-- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55, 509 with #56, 524 with #57), 0 failing (typecheck, lint, tests).
+- `npm run check`: **378 tests passing** (379 after #41, 406 after #42 and step 8, 433 after #49, 443 after #48, 453 after #50, 459 after #51, 464 with #53, 494 with #54, 506 with #55, 509 with #56, 524 with #57, 536 with #58, 560 with the team subdomain), 0 failing (typecheck, lint, tests).
   CI runs the same check on every PR to `dev` (`.github/workflows/check.yml`).
 - Until 2026-12-14 `main` and `dev` held the old app and were not touched;
   `next` shares no history with it. On 2026-12-14 the old `main` was archived
@@ -478,3 +483,64 @@ a fake microphone playing a music file, a listener phone, a line-out page and
 a "spy" client with a listener token. **Not verified**: LiveKit Cloud; a real
 phone (iOS Safari's Web Audio with a remote WebRTC track, Bluetooth latency);
 the sound of a real mixer; the real voice model.
+
+
+## 18. The team app on app.sanctuaryvoice.com
+
+What the owner asked: the team is no longer at `sanctuaryvoice.com/team` but at
+the root of `https://app.sanctuaryvoice.com` (already attached to the production
+service). `sanctuaryvoice.com` keeps the front page, the church pages, the
+line-out pages and the worship app's bridge.
+
+**To switch it on: set `TEAM_ORIGIN=https://app.sanctuaryvoice.com` on the
+production service in Render** (nothing else changes; `PUBLIC_BASE_URL` and
+`RP_ID` stay). Until then the app behaves exactly as before, at `/team`.
+
+- **Setting** (`967dcf6`): `TEAM_ORIGIN`, optional; `config.teamOrigin` (origin
+  only) and `config.teamUrl` (the team origin, or `<PUBLIC_BASE_URL>/team`).
+  Invitation, reset and add-church links are built from `teamUrl`. The same
+  host as `PUBLIC_BASE_URL` is refused at start.
+- **Passkeys** (`8928400`): expected origins are `PUBLIC_BASE_URL` and
+  `TEAM_ORIGIN`; `RP_ID` stays `sanctuaryvoice.com`, so existing passkeys work
+  on the subdomain, and the main site stays allowed during the move. A refused
+  answer is now a 401 instead of a 500.
+- **Server** (`60dc279`, `src/server/routes/team-host.ts`): on the team host the
+  pages `/`, `/members`, `/glossary`, `/settings`, `/qr`, `/invite`, `/reset`
+  are the shell with `<meta name="sv-team-root">`; `/manifest.webmanifest` is
+  the team's own (name "Sanctuary Voice Team", navy-on-gold icon, `id`,
+  `start_url` and `scope` `/`); `/api`, `/socket.io`, `/health`, files: as
+  before; `/team…` drops its prefix (301); anything else goes to the same
+  address on the main site (301). On the main site `/team` and `/team/…` go
+  to the same page on the team host, path and query kept (301). The front
+  page's team links name the team host.
+- **Client** (`a004e8c`): `client/src/team/base.ts` (mounted at `/team` or at
+  the root, by the server's mark); every team link goes through `teamHref`. The
+  service worker keeps only a page its own host answered (no redirect), cache
+  `sv-shell-v3`.
+- **CI** (`a7c9bc9`): the check runs on pull requests to `main` too.
+
+**Cookies.** The session cookie was already host-only (no `Domain`), so on the
+team host it belongs to `app.sanctuaryvoice.com` alone; listeners' data on the
+main site is not shared with it. Everyone on the team signs in once more on the
+new host (a passkey is one tap).
+
+**The installed team app.** One installed from `sanctuaryvoice.com/team` keeps
+its old manifest (`start_url /team`), so it opens, is moved to the new host and
+shows the team app, but as a page outside its scope (with an address bar on
+some phones). Installing again from `app.sanctuaryvoice.com` gives the team's
+own icon and name. The Android app (which loads the main site) is not changed:
+a team link opened inside it leaves the app's site.
+
+Verified: `npm run check` (560 tests; 24 new). A headless Chromium pass against
+the production build with both hosts on this machine
+(`sanctuaryvoice.localhost` and `app.sanctuaryvoice.localhost`, a virtual
+passkey authenticator, the real verifier): an old
+`sanctuaryvoice.localhost/team/invite?token=…` link landed on
+`app…/invite?token=…`; joined, added a passkey; Live, Team, Glossary, Settings
+and back to Live moved inside the page with the right address each time; reload
+on `/settings` and back/forward worked; the QR page opened at `/qr`; the
+manifest and the service worker were the team host's; `app…/betania` landed on
+`sanctuaryvoice.localhost/betania`; signed out and signed in again with the
+passkey; the only cookie was host-only on the team host; no page error and no
+5xx. **Not verified**: the real domains on Render (DNS, certificate, Render's
+`Host` header), real phones, an installed PWA moving across, a real email.

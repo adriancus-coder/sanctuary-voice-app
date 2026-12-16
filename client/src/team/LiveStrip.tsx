@@ -10,6 +10,7 @@ import type { LiveSession } from './live-session.ts';
 import type { MicSending, OperatorMic } from './mic.ts';
 import { TAB_PATHS } from './nav.ts';
 import { durationText, t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 function micText(sending: MicSending): string {
   if (sending === 'sending') return t('strip.micSending');
@@ -40,7 +41,7 @@ export function LiveStrip({ session }: { session: LiveSession<OperatorMic> }): J
             </span>
           ) : null}
         </p>
-        <a class="sv-btn sv-btn--primary sv-btn--md tm-strip__back" href={TAB_PATHS.translate}>
+        <a class="sv-btn sv-btn--primary sv-btn--md tm-strip__back" href={teamHref(TAB_PATHS.translate)}>
           {t('strip.back')}
         </a>
       </div>

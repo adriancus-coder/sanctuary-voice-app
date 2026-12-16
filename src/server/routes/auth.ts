@@ -224,7 +224,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (account.disabledAt !== null) return reply.send({ ok: true });
     const token = ctx.resets.create(account.id);
     const church = ctx.churches.getById(account.churchId);
-    const resetUrl = `${ctx.config.publicBaseUrl}/team/reset?token=${encodeURIComponent(token)}`;
+    const resetUrl = `${ctx.config.teamUrl}/reset?token=${encodeURIComponent(token)}`;
     try {
       await ctx.mailer.send(passwordResetEmail({ to: account.email, churchName: church?.name ?? 'your church', resetUrl }));
     } catch (err) {

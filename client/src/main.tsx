@@ -5,6 +5,8 @@
  * downloads the team pages, the line-out page or the style guide:
  *   - /design            → the design-system style guide (both worlds);
  *   - /team…             → the team app (sign-in, operator, settings; light);
+ *                           on its own host (TEAM_ORIGIN) the team app is at
+ *                           the root, and the server marks those pages;
  *   - /<church>/line-out… → the line-out page for the mixer (dark);
  *   - everything else     → the listener app (the permanent /<church-slug>
  *                           address), which reads the slug from the path.
@@ -23,11 +25,13 @@ import './styles/components.css';
 
 import { render } from 'preact';
 import { lastChurch } from './listener/device.ts';
+import { servedAtTeamRoot, setTeamBase } from './team/base.ts';
 
 /**
  * Installed from a church's address, the app must open at that address: each
  * church has its own manifest (name and start address). The team pages keep
- * the default one, which starts at /team.
+ * the default one, which starts at /team (on the team's own host the server
+ * answers with the team's manifest, which starts at its root).
  */
 function setChurchManifest(slug: string): void {
   document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/api/churches/${encodeURIComponent(slug)}/manifest.webmanifest`);
@@ -44,15 +48,17 @@ const root = document.getElementById('app');
 if (root) {
   const path = location.pathname;
   const [first = ''] = path.split('/').filter(Boolean);
-  if (path.startsWith('/design')) {
-    void import('./design/DesignGuide.tsx').then(({ DesignGuide }) => {
-      render(<DesignGuide />, root);
-    });
-  } else if (path === '/team' || path.startsWith('/team/')) {
+  const atTeamRoot = servedAtTeamRoot(document);
+  if (atTeamRoot || path === '/team' || path.startsWith('/team/')) {
+    setTeamBase(atTeamRoot ? '' : '/team');
     // The team world is light.
     document.documentElement.dataset['theme'] = 'light';
     void import('./team/TeamApp.tsx').then(({ TeamApp }) => {
       render(<TeamApp />, root);
+    });
+  } else if (path.startsWith('/design')) {
+    void import('./design/DesignGuide.tsx').then(({ DesignGuide }) => {
+      render(<DesignGuide />, root);
     });
   } else if (path.split('/').filter(Boolean)[1] === 'line-out') {
     document.documentElement.dataset['theme'] = 'dark';

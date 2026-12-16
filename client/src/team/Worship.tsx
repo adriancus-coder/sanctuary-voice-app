@@ -11,6 +11,7 @@ import { api, type Account, type BridgeCode, type BridgeView, type ServiceSnapsh
 import { CARD_IDS } from './status-alerts.ts';
 import { errorText } from './TeamApp.tsx';
 import { clockText, dateTimeText, t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 const POLL_MS = 5000;
 
@@ -159,7 +160,7 @@ export function SongsCard({ service, view }: { service: ServiceSnapshot; view: B
           <p class="tm-muted tm-small tm-gap-top">{paired ? t('songs.paired', { name: paired.worshipName || t('worship.unnamed') }) : t('songs.note')}</p>
         </>
       )}
-      <a class="tm-link tm-gap-top" href="/team/settings#worship">
+      <a class="tm-link tm-gap-top" href={teamHref('/team/settings#worship')}>
         {t('songs.settings')}
       </a>
     </Card>

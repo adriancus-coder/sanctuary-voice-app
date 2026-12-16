@@ -7,8 +7,10 @@
  * library and is not re-implemented here.
  *
  * Relying Party ID is the registrable domain (sanctuaryvoice.com) so a passkey
- * made on a test subdomain keeps working in production; the expected origin is
- * the configured public base URL, of which the RP ID is a registrable suffix.
+ * made on a test subdomain keeps working in production. The expected origins
+ * are the configured public base URL and, when set, the team's own origin
+ * (TEAM_ORIGIN, app.sanctuaryvoice.com); the RP ID is a registrable suffix of
+ * both, so one passkey signs in on either.
  *
  * Verified against @simplewebauthn/server v13 on 2026-12-07.
  */
@@ -79,12 +81,13 @@ export function androidAppOrigin(fingerprint: string): string {
 
 export function createWebAuthnService(config: {
   rpId: string;
-  origin: string;
+  /** The web origins a ceremony may come from (the site, and the team's own host when it has one). */
+  origins: readonly string[];
   /** SHA-256 fingerprints of the Android app's signing certificates; passkeys used in the app are accepted too. */
   androidFingerprints?: readonly string[];
 }): WebAuthnService {
   const rpID = config.rpId;
-  const origins = [config.origin, ...(config.androidFingerprints ?? []).map(androidAppOrigin)];
+  const origins = [...config.origins, ...(config.androidFingerprints ?? []).map(androidAppOrigin)];
   return {
     rpId: rpID,
     origins,
@@ -101,14 +104,15 @@ export function createWebAuthnService(config: {
       });
     },
     async verifyRegistration(input) {
+      // The library throws for an answer it refuses (another origin, a stale challenge): that is "not verified", not a fault.
       const result = await verifyRegistrationResponse({
         response: input.response,
         expectedChallenge: input.expectedChallenge,
         expectedOrigin: origins,
         expectedRPID: rpID,
         requireUserVerification: false,
-      });
-      if (!result.verified) return null;
+      }).catch(() => null);
+      if (result?.verified !== true) return null;
       const info = result.registrationInfo;
       return {
         credentialId: info.credential.id,
@@ -139,8 +143,8 @@ export function createWebAuthnService(config: {
           counter: input.credential.counter,
           ...(input.credential.transports ? { transports: [...input.credential.transports] } : {}),
         },
-      });
-      if (!result.verified) return null;
+      }).catch(() => null);
+      if (result?.verified !== true) return null;
       return { newCounter: result.authenticationInfo.newCounter };
     },
   };

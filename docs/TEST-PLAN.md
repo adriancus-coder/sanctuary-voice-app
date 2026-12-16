@@ -70,7 +70,7 @@ wrong. Write down what happens; the notes column is there for that.
 | 23a | Same, on a phone with text on | The section is shown at the reading size, from the line start, above the same small bar; voice for songs is under **Options** | |
 | 23b | During the service, open **Team**, **Glossary** and **Settings** from the top bar, then **Back to Live** (**first time**) | Listeners keep hearing all the time; the slim bar on each tab says the microphone is sending and its level moves | |
 | 23c | During the service, try to reload the operator's page and choose to stay; then press **Sign out** and choose **Stay signed in** | The browser asks before leaving; the app asks before signing out and says the translation will stop; listeners keep hearing | |
-| 24 | Close the operator's browser tab for 20 seconds, reopen `/team` | The microphone resumes without pressing Start; listeners hear again | |
+| 24 | Close the operator's browser tab for 20 seconds, reopen the team app (`app.sanctuaryvoice.com`) | The microphone resumes without pressing Start; listeners hear again | |
 | 25 | Turn the operator device's network off for 20 seconds | The microphone card reports the failure, then recovers or offers **Try again**; the standby device can take over | |
 | 26 | Put a phone in flight mode for 30 seconds, then back | It reconnects and plays again without a reload | |
 | 27 | Block a phone, then unblock it | It is disconnected, then can come back | |

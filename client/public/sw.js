@@ -4,9 +4,24 @@
  * at once (and opens at all without a network, to say so in its own words).
  * It never keeps or answers anything live: the API, the realtime channel and
  * audio always go to the network.
+ *
+ * The same file runs on the main site and on the team's own host
+ * (app.sanctuaryvoice.com). A worker and its cache belong to one host, and only
+ * a page that host itself answered (no redirect to the other host) is kept as
+ * its shell, so neither host ever shows the other's pages.
  */
-const CACHE = 'sv-shell-v2';
+const CACHE = 'sv-shell-v3';
 const SHELL = '/index.html';
+
+/** A page this host answered itself: not a move to another address or host. */
+function ownPage(response) {
+  if (!response.ok || response.redirected || response.type !== 'basic') return false;
+  try {
+    return new URL(response.url).origin === self.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -46,7 +61,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (ownPage(response)) {
             const copy = response.clone();
             void caches.open(CACHE).then((cache) => cache.put(SHELL, copy));
           }

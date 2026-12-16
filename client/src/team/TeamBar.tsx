@@ -13,22 +13,23 @@ import type { Account } from './api.ts';
 import { LanguageSwitch } from './TeamApp.tsx';
 import { TAB_PATHS, type TeamPage } from './nav.ts';
 import { t } from './i18n.ts';
+import { teamHref } from './base.ts';
 
 export type { TeamPage };
 
 export function TeamBar({ account, current, onSignOut }: { account: Account; current: TeamPage; onSignOut: () => void }): JSX.Element {
   const pages: readonly { page: TeamPage; href: string; label: string }[] = [
-    { page: 'translate', href: TAB_PATHS.translate, label: t('nav.translate') },
-    { page: 'team', href: TAB_PATHS.team, label: t('nav.team') },
-    { page: 'glossary', href: TAB_PATHS.glossary, label: t('glossary.title') },
-    { page: 'settings', href: TAB_PATHS.settings, label: t('app.settings') },
+    { page: 'translate', href: teamHref(TAB_PATHS.translate), label: t('nav.translate') },
+    { page: 'team', href: teamHref(TAB_PATHS.team), label: t('nav.team') },
+    { page: 'glossary', href: teamHref(TAB_PATHS.glossary), label: t('glossary.title') },
+    { page: 'settings', href: teamHref(TAB_PATHS.settings), label: t('app.settings') },
   ];
   const name = account.displayName.trim() !== '' ? account.displayName.trim() : account.email;
   const initial = Array.from(name)[0]?.toLocaleUpperCase() ?? '';
   return (
     <header class="tm-appbar">
       <div class="tm-appbar__inner">
-        <a class="tm-appbar__brand" href="/team">
+        <a class="tm-appbar__brand" href={teamHref('/team')}>
           <BrandMark size={32} />
           <span>{t('app.name')}</span>
         </a>

@@ -24,6 +24,7 @@ import { registerListenerRoutes } from './routes/listener.ts';
 import { registerBridgeRoutes } from './routes/bridge.ts';
 import { registerLineOutRoutes } from './routes/lineout.ts';
 import { registerFrontRoutes } from './routes/front.ts';
+import { registerTeamHost } from './routes/team-host.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
 const CLIENT_DIST = join(import.meta.dirname, '../../client/dist');
@@ -95,10 +96,12 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
     await app.register(fastifyStatic, { root: CLIENT_DIST, prefix: '/' });
   }
   // `/` is the front page; every other address of a page is the app's shell (the not-found handler below).
+  const shell = options.shell ?? (serveClient ? readFileSync(join(CLIENT_DIST, 'index.html'), 'utf8') : undefined);
+  // The team app on its own host (TEAM_ORIGIN), and /team moving there; nothing when it is not set.
+  registerTeamHost(app, ctx, shell !== undefined ? { shell } : {});
   const frontFile = join(CLIENT_DIST, 'front.html');
   const frontTemplate = options.frontTemplate ?? (serveClient && existsSync(frontFile) ? readFileSync(frontFile, 'utf8') : undefined);
   if (frontTemplate !== undefined) {
-    const shell = options.shell ?? (serveClient ? readFileSync(join(CLIENT_DIST, 'index.html'), 'utf8') : undefined);
     registerFrontRoutes(app, ctx, { template: frontTemplate, ...(shell !== undefined ? { shell } : {}) });
   }
 

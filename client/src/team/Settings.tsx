@@ -24,6 +24,7 @@ import { showFlags } from './flags.ts';
 import { Hero } from './Hero.tsx';
 import { SectionNav, type PageSection } from './SectionNav.tsx';
 import { useWide } from './useWide.ts';
+import { teamHref } from './base.ts';
 
 export function Settings({ account, onSignOut }: { account: Account; onSignOut: () => void }): JSX.Element {
   const wide = useWide();
@@ -42,7 +43,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
     <>
     <main class="tm tm--stage">
       <div class="tm-top">
-        <a class="tm-link tm-top__back" href="/team">
+        <a class="tm-link tm-top__back" href={teamHref('/team')}>
           {t('settings.back')}
         </a>
         <LanguageSwitch />
@@ -76,7 +77,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
           <Card title={t('settings.glossary')} icon="book" id="glossary">
             <p class="tm-muted">{t('settings.glossaryNote')}</p>
             <div class="tm-gap-top">
-              <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/glossary">
+              <a class="sv-btn sv-btn--outline sv-btn--md" href={teamHref('/team/glossary')}>
                 {t('settings.glossaryOpen')}
               </a>
             </div>
@@ -96,7 +97,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
           <Card title={t('settings.team')} icon="users" id="team">
             <p class="tm-muted">{t('settings.teamNote')}</p>
             <div class="tm-gap-top">
-              <a class="sv-btn sv-btn--outline sv-btn--md" href="/team/members">
+              <a class="sv-btn sv-btn--outline sv-btn--md" href={teamHref('/team/members')}>
                 {t('settings.teamOpen')}
               </a>
             </div>

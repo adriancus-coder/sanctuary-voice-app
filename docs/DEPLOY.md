@@ -66,7 +66,8 @@ content to improve its products, which the privacy notes rule out
    name `next`, target `<service>.onrender.com`. Render verifies it and issues
    the certificate; the service's Custom Domains section shows when it is ready.
 7. **Create the church straight away.** Open
-   `https://next.sanctuaryvoice.com/team`. On a new installation the first
+   `https://next.sanctuaryvoice.com/team` (or the root of `TEAM_ORIGIN` when it
+   is set, see "The team's own address" below). On a new installation the first
    visitor creates the church and its owner account, so do this before sharing
    the address with anyone. Then add a passkey under Settings.
 8. **Set it up.** Add the event languages, check the microphone on the start
@@ -195,3 +196,37 @@ The app is built by GitHub, not by Render (`.github/workflows/android-apk.yml`).
 
 What Google currently requires of apps installed outside its store is in
 `PROGRESS.md` (stage 7).
+
+
+## The team's own address (TEAM_ORIGIN)
+
+Since 2026-12-16 the team app can live at the root of its own host instead of
+`<PUBLIC_BASE_URL>/team`. In production that host is
+`https://app.sanctuaryvoice.com`, already attached to the production service as
+a custom domain. To switch it on, set **one variable** on the production
+service (Render → the service → Environment):
+
+    TEAM_ORIGIN=https://app.sanctuaryvoice.com
+
+and let it redeploy. Leave `PUBLIC_BASE_URL=https://sanctuaryvoice.com` and
+`RP_ID=sanctuaryvoice.com` as they are: passkeys belong to
+`sanctuaryvoice.com`, so the passkeys the team already has sign in on the new
+host too. `render.yaml` does not set `TEAM_ORIGIN` (it is set by hand, like the
+other values only the owner has); a test service without the subdomain leaves
+it blank and keeps `/team`.
+
+What changes when it is set (details in `HANDOFF.md`, section 18):
+
+| Address | Answer |
+|---------|--------|
+| `https://app.sanctuaryvoice.com/` | the team app, Live tab |
+| `…/members`, `…/glossary`, `…/settings`, `…/qr`, `…/invite?token=…`, `…/reset?token=…` | the team pages |
+| `https://sanctuaryvoice.com/team…` | 301 to the same page on `app.sanctuaryvoice.com`, path and query kept |
+| `https://app.sanctuaryvoice.com/team…` | 301 to the same page without `/team` |
+| any other page on `app.sanctuaryvoice.com` (a church, a line-out page) | 301 to the same address on `sanctuaryvoice.com` |
+| `/api/…`, `/socket.io/…`, `/health`, the app's files | served on both hosts as before |
+
+The front page, the church pages for listeners, the line-out pages and the
+worship app's bridge stay on `sanctuaryvoice.com`. Everyone on the team signs in
+once more on the new host (the sign-in cookie belongs to one host); a passkey
+does it in one tap.
