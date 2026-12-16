@@ -445,6 +445,30 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 17,
+    name: 'account_sign_in',
+    up: (db) => {
+      db.exec(`
+        -- Sign-in with the church account (cont.sanctuaryvoice.com). A team
+        -- member is linked once to the account service's person (\`sub\`); after
+        -- that the email is never used to find them again.
+        ALTER TABLE account ADD COLUMN account_sub TEXT;
+        CREATE UNIQUE INDEX idx_account_sub ON account(account_sub) WHERE account_sub IS NOT NULL;
+
+        -- A session started through the account service remembers who it is
+        -- there (sub, the provider's session id), the ID token for the sign-out
+        -- and the newest refresh token, so the access is re-read in the
+        -- background and a sign-out elsewhere ends it (back-channel logout).
+        ALTER TABLE session ADD COLUMN account_sub TEXT;
+        ALTER TABLE session ADD COLUMN account_sid TEXT;
+        ALTER TABLE session ADD COLUMN id_token TEXT;
+        ALTER TABLE session ADD COLUMN refresh_token TEXT;
+        ALTER TABLE session ADD COLUMN refreshed_at TEXT;
+        CREATE INDEX idx_session_account_sub ON session(account_sub) WHERE account_sub IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

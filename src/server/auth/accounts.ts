@@ -21,6 +21,8 @@ export interface Account {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly disabledAt: string | null;
+  /** The person at the account service this team member is linked to, or null before the first account sign-in. */
+  readonly accountSub: string | null;
 }
 
 interface AccountRow {
@@ -34,6 +36,7 @@ interface AccountRow {
   created_at: string;
   updated_at: string;
   disabled_at: string | null;
+  account_sub: string | null;
 }
 
 const toAccount = (r: AccountRow): Account => ({
@@ -46,6 +49,7 @@ const toAccount = (r: AccountRow): Account => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   disabledAt: r.disabled_at,
+  accountSub: r.account_sub,
 });
 
 export class AccountStore {
@@ -79,6 +83,38 @@ export class AccountStore {
   getByEmail(email: string): Account | undefined {
     const row = this.#db.prepare('SELECT * FROM account WHERE email_lower = ?').get(normaliseEmail(email)) as AccountRow | undefined;
     return row ? toAccount(row) : undefined;
+  }
+
+  getByAccountSub(sub: string): Account | undefined {
+    const row = this.#db.prepare('SELECT * FROM account WHERE account_sub = ?').get(sub) as AccountRow | undefined;
+    return row ? toAccount(row) : undefined;
+  }
+
+  /** Links a team member to the account service's person, once (the first account sign-in). */
+  linkAccountSub(id: string, sub: string): Account {
+    this.#db.prepare('UPDATE account SET account_sub = ?, updated_at = ? WHERE id = ? AND account_sub IS NULL').run(sub, nowIso(), id);
+    const a = this.getById(id);
+    if (a?.accountSub !== sub) throw conflict('That account is already linked to another person.', 'already_linked');
+    return a;
+  }
+
+  /**
+   * Keeps the name and email in step with the account service. The email moves
+   * only when no other team member has it (it is unique here too).
+   */
+  updateFromAccount(id: string, input: { displayName?: string; email?: string }): Account {
+    const current = this.getById(id);
+    if (!current) throw conflict('That account no longer exists.', 'not_found');
+    const name = input.displayName?.trim();
+    if (name !== undefined && name.length > 0 && name !== current.displayName) {
+      this.#db.prepare('UPDATE account SET display_name = ?, updated_at = ? WHERE id = ?').run(name.slice(0, 80), nowIso(), id);
+    }
+    const email = input.email?.trim();
+    if (email !== undefined && email.length > 0 && normaliseEmail(email) !== normaliseEmail(current.email)) {
+      const taken = this.getByEmail(email);
+      if (!taken) this.#db.prepare('UPDATE account SET email = ?, email_lower = ?, updated_at = ? WHERE id = ?').run(email, normaliseEmail(email), nowIso(), id);
+    }
+    return this.getById(id) ?? current;
   }
 
   /** The stored password hash, for verification only (never surfaced on Account). */
