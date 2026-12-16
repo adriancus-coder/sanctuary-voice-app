@@ -75,6 +75,21 @@ const schema = z.object({
   LIVE_SILENCE_THRESHOLD_DB: z.coerce.number().min(-90).max(-20).default(-50),
   LIVE_SILENCE_HOLD_MS: z.coerce.number().int().min(0).max(600_000).default(15_000),
 
+  /**
+   * Sign-in with the church's one account at the account service (OpenID
+   * Connect, https://cont.sanctuaryvoice.com). All three or none: while they are
+   * unset the team signs in exactly as before.
+   */
+  ACCOUNT_ISSUER: z.url().optional(),
+  ACCOUNT_CLIENT_ID: z.string().min(1).optional(),
+  ACCOUNT_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * Today's sign-in (passkey, password, reset) next to the account sign-in. On
+   * by default; the owner turns it off once everyone has moved. It has no effect
+   * while the account sign-in is not configured (nobody could sign in at all).
+   */
+  LOCAL_SIGNIN: z.enum(['true', 'false', '1', '0', 'on', 'off', 'yes', 'no']).default('true'),
+
   /** Where the signed Android APK can be downloaded; shows the download button when set. */
   ANDROID_APK_URL: z.url().optional(),
   /** The Android app's package name (must match the built app). */
@@ -123,6 +138,10 @@ export interface Config {
   readonly livekit?: { readonly url: string; readonly apiKey: string; readonly apiSecret: string };
   readonly gemini?: { readonly apiKey: string };
   readonly resend?: { readonly apiKey: string };
+  /** The account service (single sign-on), or null when it is not configured. */
+  readonly account: { readonly issuer: string; readonly clientId: string; readonly clientSecret: string } | null;
+  /** Whether passkey / password sign-in is offered. Always true while `account` is null. */
+  readonly localSignIn: boolean;
   readonly android: { readonly appId: string; readonly apkUrl: string | null; readonly fingerprints: readonly string[] };
   readonly features: {
     readonly liveAudio: boolean;
@@ -177,6 +196,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const geminiKey = c.GOOGLE_API_KEY ?? c.GEMINI_API_KEY;
   const gemini = geminiKey !== undefined ? { apiKey: geminiKey } : undefined;
+  const account =
+    c.ACCOUNT_ISSUER && c.ACCOUNT_CLIENT_ID && c.ACCOUNT_CLIENT_SECRET
+      ? Object.freeze({ issuer: c.ACCOUNT_ISSUER.replace(/\/+$/, ''), clientId: c.ACCOUNT_CLIENT_ID, clientSecret: c.ACCOUNT_CLIENT_SECRET })
+      : null;
+  if (account === null && (c.ACCOUNT_ISSUER ?? c.ACCOUNT_CLIENT_ID ?? c.ACCOUNT_CLIENT_SECRET)) {
+    throw new ConfigError('The account sign-in needs all of ACCOUNT_ISSUER, ACCOUNT_CLIENT_ID and ACCOUNT_CLIENT_SECRET, or none.');
+  }
+  const localSignIn = account === null || ['true', '1', 'on', 'yes'].includes(c.LOCAL_SIGNIN);
+
   const resend = c.RESEND_API_KEY !== undefined ? { apiKey: c.RESEND_API_KEY } : undefined;
 
   return Object.freeze({
@@ -198,6 +226,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ...(livekit ? { livekit } : {}),
     ...(gemini ? { gemini } : {}),
     ...(resend ? { resend } : {}),
+    account,
+    localSignIn,
     android: Object.freeze({
       appId: c.ANDROID_APP_ID,
       apkUrl: c.ANDROID_APK_URL ?? null,
