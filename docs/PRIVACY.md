@@ -54,6 +54,7 @@ lives five minutes during a passkey ceremony.
 | --- | --- | --- |
 | The speaker's audio | Passes through LiveKit to the server and on to Google; never written to disk | Not stored |
 | Translated audio | From Google through the server and LiveKit to the phones; never written to disk | Not stored |
+| The mixer's sound at songs (only when the team turned it on) | The operator's microphone, relayed live by the server's LiveKit worker to phones and line-outs, only while a song is on screen; never written to disk, not sent to Google. The operator's own microphone track can be heard by the worker only. | Not stored |
 | Translated text (paragraphs) | Server memory, sent to phones that turned text on and to the worship app | Dropped when the service stops |
 | Song lyrics from the worship app and their voice | Server memory | Voice dropped when the service stops; lyrics when the worship app disconnects |
 | Translations of song lyrics (titles, section names such as "Refren", sections): the translation, the source and target language, the model, a hash of the glossary terms used, and a SHA-256 hash of the original text (not the text itself), with when it was made and the day it was last used | Database (`song_translation`), per church | Until the church is deleted (`ON DELETE CASCADE`); a glossary change makes the affected entries unused rather than deleting them |

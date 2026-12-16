@@ -92,6 +92,26 @@ function PauseAtSongsSwitch({ view, reload }: { view: BridgeView; reload: () => 
   );
 }
 
+/** The mixer's own sound at songs: off until the team turns it on, with the licence it may need. */
+function SongOriginalSwitch({ view, reload }: { view: BridgeView; reload: () => void }): JSX.Element {
+  return (
+    <>
+      <Switch
+        label={t('songs.original')}
+        hint={t('songs.originalHint')}
+        checked={view.songOriginal}
+        onChange={(songOriginal) => {
+          void api
+            .setSongOriginal(songOriginal)
+            .catch(() => undefined)
+            .then(reload);
+        }}
+      />
+      <p class="tm-muted tm-small tm-set__after">{t('songs.originalLicence')}</p>
+    </>
+  );
+}
+
 /**
  * While a song is on screen: is the speech translation paused, and the button
  * that overrides it for the rest of the song. The state comes with the live
@@ -128,6 +148,7 @@ export function SongsCard({ service, view }: { service: ServiceSnapshot; view: B
           <p class="tm-status is-ok">{t('songs.connected')}</p>
           <p class="tm-songs__now">{songs.current ? t('songs.now', { title: songs.current.title, label: songs.current.label }) : t('songs.none')}</p>
           <p class="tm-muted tm-small">{songs.sections > 0 ? t('songs.prepared', { done: songs.translated, total: songs.sections }) : t('songs.waiting')}</p>
+          {service.songOriginal === true ? <p class="tm-status is-ok tm-gap-top">{t('songs.originalSending')}</p> : null}
           <SongsTranslationNote view={view} />
           <SongPauseNotice service={service} />
           {!view.canTranslate ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noTranslator')}</p> : !view.canVoice ? <p class="tm-warning tm-small tm-gap-top">{t('songs.noVoice')}</p> : null}
@@ -370,6 +391,9 @@ export function WorshipSettings({ account }: { account: Account }): JSX.Element 
       </section>
       <section class="tm-set">
         <PauseAtSongsSwitch view={view} reload={reload} />
+      </section>
+      <section class="tm-set">
+        <SongOriginalSwitch view={view} reload={reload} />
       </section>
       <TextUsageSection stamp={view} />
     </Card>

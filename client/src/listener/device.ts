@@ -6,6 +6,7 @@
  */
 import { normaliseVoice } from '../../../src/lib/voices.ts';
 import { clampReadingStep } from '../../../src/lib/reading-size.ts';
+import { DEFAULT_BALANCE, clampBalance } from '../../../src/lib/song-mix.ts';
 
 export interface DevicePrefs {
   code: string | null;
@@ -15,11 +16,15 @@ export interface DevicePrefs {
   voice: string | null;
   text: boolean;
   songVoice: boolean;
+  /** "Sunetul original la cântări": hear the mixer's music under the song voice, where the church sends it. */
+  songOriginal: boolean;
+  /** The balance between music and voice at songs: 0 most music, 100 most voice. */
+  songBalance: number;
   /** Reading text size, in steps around the default. */
   textSize: number;
 }
 
-const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, voice: null, text: false, songVoice: true, textSize: 0 };
+const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, voice: null, text: false, songVoice: true, songOriginal: true, songBalance: DEFAULT_BALANCE, textSize: 0 };
 
 function key(slug: string): string {
   return `sv.listener.${slug}`;
@@ -37,6 +42,8 @@ export function loadPrefs(slug: string): DevicePrefs {
       voice: normaliseVoice(parsed.voice),
       text: parsed.text === true,
       songVoice: parsed.songVoice !== false,
+      songOriginal: parsed.songOriginal !== false,
+      songBalance: clampBalance(parsed.songBalance),
       textSize: clampReadingStep(parsed.textSize),
     };
   } catch {

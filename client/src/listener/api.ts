@@ -21,6 +21,8 @@ export interface ChurchInfo {
   readonly requireHeadphones?: boolean;
   /** "Arată steaguri la limbi": false shows the language code instead (absent from an older server: flags are shown). */
   readonly showFlags?: boolean;
+  /** The team allows the mixer's own sound at songs (absent from an older server: not allowed). */
+  readonly songOriginal?: boolean;
 }
 export interface Bundle {
   readonly lang: string;

@@ -142,4 +142,33 @@ was already translated keeps playing to the end.
 - **Pause the speech translation during songs** (Songs → Connection settings,
   on by default) turns the automatic pause off; the operator can still pause by
   hand.
+
+## The mixer's sound at songs, with the translation over it
+
+**Send the mixer's sound to listeners during songs** (Settings → worship app,
+off by default; the setting reminds that streaming songs may need a licence
+such as CCLI's). When it is on, from the first `song.current` until
+`song.clear` (or the worship app leaving) the server's worker publishes the
+operator's microphone as the track `song_original`; outside songs the track does
+not exist, so nobody can subscribe to it. It leaves the room within about
+0.3 s of `song.clear` (measured 227–279 ms against a local LiveKit server). The
+live state tells phones and line-outs `songOriginal: true` while it is there;
+the Songs card on the Live tab says "The mixer's sound is going to listeners".
+
+On the phone (and the line-out page) the track goes into the same Web Audio
+context as the song voice, through two gains (`src/lib/song-mix.ts`):
+
+- the music fades in over 0.3 s and out over 0.25 s;
+- while the voice reads a section, the music goes to 25 % of its level in
+  0.15 s and back in 0.6 s (linear ramps from the current value: no clicks);
+- the music is never delayed to wait for the voice;
+- a balance slider (0–100, middle = both full) lowers one side towards 20 %.
+
+The voice reads a section once per song, when it appears
+(`src/lib/song-reading.ts`): the chorus sung again is not read again unless the
+listener taps **Read again** on the lyrics card. The listener's choices ("Music
+from the room at songs", on by default; the balance) are kept on the device;
+the line-out keeps its own balance on its page. With text-only listening
+nothing is played. If the operator's microphone is not sending, the track is
+silent and the lyrics and voice work as before.
 - The song title is translated like the section labels, once per language.

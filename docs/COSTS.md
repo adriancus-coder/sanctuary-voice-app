@@ -97,6 +97,23 @@ what each extra service costs once a month's allowance is used up.
 Whether the free plan stops a service when its minutes run out was not
 confirmed. Do not run a real service on it without checking.
 
+### The mixer's sound at songs (when the church turns it on)
+
+The original is one more subscribed track for each phone and line-out, at
+Opus 64 kbit/s, and only while a song is on screen. It adds no participants
+and no participant minutes (the same phone, the same worker).
+
+| | Per listener-hour of songs | 100 listeners, 30 min of songs, 5 services a month |
+| --- | --- | --- |
+| Data sent | about 28.8 MB (0.03 GB; 0.035–0.04 GB with packet headers) | about 7.2 GB |
+| Participant minutes | 0 more | 0 more |
+| Cost on Ship | $0 while the month stays inside 250 GB | $0: with the speech's 15 GB, about 22 GB of 250 GB |
+
+Past the included gigabytes, LiveKit's per-GB rate was not confirmed (its
+pricing page cannot be opened from here; a 2025 LiveKit post gave $0.12 per GB,
+decreasing with volume). At that rate one listener-hour of songs would cost
+about $0.004.
+
 ## Hosting and email
 
 | | Figure (unconfirmed) |

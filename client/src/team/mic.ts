@@ -33,6 +33,7 @@
 import { signal } from '@preact/signals';
 // Types only: the LiveKit client (about 620 KB) is loaded when the microphone is first sent, not with the page.
 import type { Room, LocalTrackPublication } from 'livekit-client';
+import { WORKER_IDENTITY } from '../../../src/lib/voices.ts';
 import { api, ApiError } from './api.ts';
 import { Backoff } from './backoff.ts';
 import { GATE_PROCESSOR, gateWorkletSource } from './gate-worklet.ts';
@@ -369,6 +370,10 @@ export class OperatorMic {
       // Not LiveKit's own page-leave handling: see the top of this file.
       const room = new Room({ disconnectOnPageLeave: false });
       await room.connect(livekit.url, livekit.token, { autoSubscribe: false });
+      // Only the server's worker may hear the microphone itself. Listeners hear
+      // the translations, and during a song the original the worker relays only
+      // then: never the mic directly, so the sound is not open outside songs.
+      room.localParticipant.setTrackSubscriptionPermissions(false, [{ participantIdentity: WORKER_IDENTITY, allowAll: true }]);
       this.#room = room;
       // The room reconnects by itself through short breaks; this fires only when it gave up.
       room.on(RoomEvent.Disconnected, () => {

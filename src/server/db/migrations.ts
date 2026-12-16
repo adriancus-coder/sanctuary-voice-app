@@ -433,6 +433,18 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 16,
+    name: 'song_original',
+    up: (db) => {
+      db.exec(`
+        -- "Sunetul original la cântări": while a song is on, listeners may also
+        -- hear the operator's own sound (the mixer's music and singing) under
+        -- the song voice. Off by default: streaming songs may need a licence.
+        ALTER TABLE church_settings ADD COLUMN song_original INTEGER NOT NULL DEFAULT 0;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

@@ -158,16 +158,19 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
       canVoice: ctx.songs.canVoice,
       sendText: ctx.churchSettings.get(churchId).bridgeText,
       pauseAtSongs: ctx.churchSettings.get(churchId).pauseAtSongs,
+      songOriginal: ctx.churchSettings.get(churchId).songOriginal,
     });
   });
 
   app.patch('/api/team/bridge', (request, reply) => {
     const { account } = requireAuth(ctx, request);
-    const body = parseBody(z.object({ sendText: z.boolean().optional(), pauseAtSongs: z.boolean().optional() }), request.body);
-    const settings = ctx.churchSettings.update(account.churchId, { bridgeText: body.sendText, pauseAtSongs: body.pauseAtSongs });
+    const body = parseBody(z.object({ sendText: z.boolean().optional(), pauseAtSongs: z.boolean().optional(), songOriginal: z.boolean().optional() }), request.body);
+    const settings = ctx.churchSettings.update(account.churchId, { bridgeText: body.sendText, pauseAtSongs: body.pauseAtSongs, songOriginal: body.songOriginal });
     if (body.sendText !== undefined) ctx.bridge.refresh(account.churchId);
     if (body.pauseAtSongs !== undefined) ctx.songPause.refresh(account.churchId);
-    return reply.send({ ok: true, sendText: settings.bridgeText, pauseAtSongs: settings.pauseAtSongs });
+    // Turned off mid-song: the original leaves the room at once; turned on: it joins the song on screen.
+    if (body.songOriginal !== undefined) ctx.syncSongOriginal(account.churchId);
+    return reply.send({ ok: true, sendText: settings.bridgeText, pauseAtSongs: settings.pauseAtSongs, songOriginal: settings.songOriginal });
   });
 
   app.post('/api/team/bridge/unpair', (request, reply) => {

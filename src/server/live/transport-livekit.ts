@@ -14,8 +14,9 @@ import type { AudioFrame, AudioSource, RemoteTrack, Room } from '@livekit/rtc-no
 import { reconnectDelayMs } from '../../engine-test/engines/gemini.ts';
 import { INPUT_SAMPLE_RATE } from '../../engine-test/types.ts';
 import type { Logger } from '../logger.ts';
+import { ORIGINAL_TRACK, WORKER_IDENTITY } from '../../lib/voices.ts';
 import { mintToken, roomName, trackName, type LiveKitConfig } from './livekit.ts';
-import type { MediaTransport, MicStream, TrackSink } from './transport.ts';
+import type { MediaTransport, MicStream, OriginalRelay, TrackSink } from './transport.ts';
 
 type LiveKitRtcModule = typeof import('@livekit/rtc-node');
 /** The fields of a received frame this adapter reads. */
@@ -23,6 +24,17 @@ type AudioFrameLike = Pick<AudioFrame, 'data' | 'sampleRate' | 'channels' | 'sam
 
 /** Speech needs little: 32 kbit/s Opus per language keeps a listener under 15 MB an hour. */
 const TRACK_BITRATE = 32_000n;
+/**
+ * The original sound at songs is music: 64 kbit/s Opus, mono, at the rate the
+ * operator's browser sends (48 kHz), so it is relayed without resampling.
+ */
+const ORIGINAL_BITRATE = 64_000n;
+const ORIGINAL_SAMPLE_RATE = 48_000;
+/**
+ * The original must reach the phones as soon as it arrives, never wait behind a
+ * second of queued sound: a short queue (the library's default is 1000 ms).
+ */
+const ORIGINAL_QUEUE_MS = 100;
 
 /** How the worker waits between attempts to rejoin the room after a disconnect. */
 const DEFAULT_RECONNECT_BACKOFF = { baseMs: 1000, maxMs: 30_000, jitter: 0.2 } as const;
@@ -82,6 +94,15 @@ export interface LiveKitTransportDeps {
   readonly random?: () => number;
 }
 
+/** The original sound relayed while a song is on; one at a time. */
+interface Original {
+  source: AudioSource;
+  sid: string | undefined;
+  closed: boolean;
+  /** The mic track being relayed right now. */
+  reading: RemoteTrack | null;
+}
+
 /** One translated track the worker publishes, kept so it can be published again after a rejoin. */
 interface Published {
   readonly language: string;
@@ -104,6 +125,8 @@ class LiveKitTransport implements MediaTransport {
   #standby: RemoteTrack[] = [];
   /** Bumped by close(): a rejoin loop from before it stops. */
   #epoch = 0;
+  /** The original sound, while a song is on. */
+  #original: Original | null = null;
 
   constructor(deps: LiveKitTransportDeps) {
     this.#deps = deps;
@@ -126,7 +149,7 @@ class LiveKitTransport implements MediaTransport {
   async #doConnect(): Promise<void> {
     const rtc = await (this.#deps.loadRtc ?? loadRtc)();
     const room = new rtc.Room();
-    const minted = await mintToken(this.#deps.config, { churchId: this.#deps.churchId, identity: 'worker', role: 'worker', name: 'Translator' });
+    const minted = await mintToken(this.#deps.config, { churchId: this.#deps.churchId, identity: WORKER_IDENTITY, role: 'worker', name: 'Translator' });
     const { churchId, log } = this.#deps;
     // Only the team's operator may publish into the room, so a subscribed audio track is the microphone.
     room.on(rtc.RoomEvent.TrackSubscribed, (track) => {
@@ -167,6 +190,10 @@ class LiveKitTransport implements MediaTransport {
     this.#activeMic = null;
     this.#standby = [];
     for (const entry of this.#published) entry.sid = undefined;
+    if (this.#original) {
+      this.#original.sid = undefined;
+      this.#original.reading = null;
+    }
     const rejoin = this.#rejoin(this.#epoch);
     this.#connect = rejoin;
     rejoin.catch(() => {
@@ -209,6 +236,14 @@ class LiveKitTransport implements MediaTransport {
       entry.sid = await this.#publish(rtc, room, entry);
       if (!this.#published.has(entry)) this.#unpublish(room, entry);
     }
+    const original = this.#original;
+    if (original && !original.closed) {
+      const old = original.source;
+      original.source = new rtc.AudioSource(ORIGINAL_SAMPLE_RATE, 1, ORIGINAL_QUEUE_MS);
+      closeSource(old);
+      original.sid = await this.#publishOriginal(rtc, room, original.source);
+      if (this.#original !== original) this.#unpublishOriginal(room, original);
+    }
   }
 
   #current(): { rtc: LiveKitRtcModule; room: Room } {
@@ -226,6 +261,95 @@ class LiveKitTransport implements MediaTransport {
     });
     const publication = await room.localParticipant?.publishTrack(track, options);
     return publication?.sid;
+  }
+
+  async #publishOriginal(rtc: LiveKitRtcModule, room: Room, source: AudioSource): Promise<string | undefined> {
+    const track = rtc.LocalAudioTrack.createAudioTrack(ORIGINAL_TRACK, source);
+    const options = new rtc.TrackPublishOptions({
+      source: rtc.TrackSource.SOURCE_MICROPHONE,
+      dtx: false,
+      audioEncoding: { maxBitrate: ORIGINAL_BITRATE },
+    });
+    const publication = await room.localParticipant?.publishTrack(track, options);
+    return publication?.sid;
+  }
+
+  #unpublishOriginal(room: Room | null, original: Original): void {
+    const sid = original.sid;
+    original.sid = undefined;
+    const participant = room?.localParticipant;
+    const ended = sid !== undefined && participant ? participant.unpublishTrack(sid) : Promise.resolve();
+    ended
+      .catch((err: unknown) => {
+        this.#deps.log.warn('livekit original track close failed', { churchId: this.#deps.churchId, error: String(err) });
+      })
+      .finally(() => {
+        closeSource(original.source);
+      });
+  }
+
+  /**
+   * Relays one mic track, as it arrives, into the original track: a second
+   * reader of the same track at 48 kHz, apart from the engine's 16 kHz one, so
+   * the translation path is not touched. Ends when the song ends (the relay is
+   * closed) or another mic track takes over.
+   */
+  async #relayOriginal(rtc: LiveKitRtcModule, track: RemoteTrack, original: Original): Promise<void> {
+    if (original.reading === track) return;
+    original.reading = track;
+    const stream = new rtc.AudioStream(track, { sampleRate: ORIGINAL_SAMPLE_RATE, numChannels: 1 });
+    try {
+      for await (const frame of stream) {
+        if (original.closed || this.#original !== original || this.#activeMic !== track || original.reading !== track) break;
+        // While the worker rejoins there is no track to send to: the frame is dropped.
+        if (original.sid === undefined) continue;
+        original.source.captureFrame(frame).catch((err: unknown) => {
+          this.#deps.log.warn('livekit original captureFrame failed', { churchId: this.#deps.churchId, error: String(err) });
+        });
+      }
+    } catch (err) {
+      this.#deps.log.warn('livekit original stream ended', { churchId: this.#deps.churchId, error: String(err) });
+    } finally {
+      if (original.reading === track) original.reading = null;
+    }
+  }
+
+  async openOriginal(): Promise<OriginalRelay> {
+    const { rtc, room } = await this.#ensureConnected();
+    const epoch = this.#epoch;
+    this.#closeOriginal();
+    const original: Original = { source: new rtc.AudioSource(ORIGINAL_SAMPLE_RATE, 1, ORIGINAL_QUEUE_MS), sid: undefined, closed: false, reading: null };
+    this.#original = original;
+    try {
+      original.sid = await this.#publishOriginal(rtc, room, original.source);
+    } catch (err) {
+      if (this.#original === original) this.#original = null;
+      original.closed = true;
+      closeSource(original.source);
+      throw err;
+    }
+    if (epoch !== this.#epoch || original.closed) {
+      this.#unpublishOriginal(room, original);
+      throw new Error('The original sound was closed while it opened.');
+    }
+    this.#deps.log.info('original sound at songs: relaying', { churchId: this.#deps.churchId });
+    const mic = this.#activeMic;
+    if (mic) void this.#relayOriginal(rtc, mic, original);
+    return {
+      close: () => {
+        if (this.#original === original) this.#closeOriginal();
+      },
+    };
+  }
+
+  #closeOriginal(): void {
+    const original = this.#original;
+    if (!original) return;
+    this.#original = null;
+    original.closed = true;
+    original.reading = null;
+    this.#unpublishOriginal(this.#room, original);
+    this.#deps.log.info('original sound at songs: stopped', { churchId: this.#deps.churchId });
   }
 
   #unpublish(room: Room | null, entry: Published): void {
@@ -255,6 +379,8 @@ class LiveKitTransport implements MediaTransport {
     this.#standby = this.#standby.filter((t) => t !== track);
     // The library hands the frames over already in the engine's format (16 kHz mono).
     const stream = new rtc.AudioStream(track, { sampleRate: INPUT_SAMPLE_RATE, numChannels: 1 });
+    // A song is on: the original follows this microphone too.
+    if (this.#original && !this.#original.closed) void this.#relayOriginal(rtc, track, this.#original);
     try {
       for await (const frame of stream) {
         // A rejoin or close() let go of this track: stop reading it.
@@ -326,6 +452,7 @@ class LiveKitTransport implements MediaTransport {
 
   async close(): Promise<void> {
     this.#epoch++;
+    this.#closeOriginal();
     for (const entry of this.#published) {
       entry.closed = true;
       closeSource(entry.source);

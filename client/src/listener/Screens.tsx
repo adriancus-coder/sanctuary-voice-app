@@ -9,7 +9,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { READING_STEP_MIN, READING_STEP_MAX, readingSizeRem, readingHyphenates } from '../../../src/lib/reading-size.ts';
-import { Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
+import { Balance, Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
@@ -255,6 +255,12 @@ export interface ListenProps {
   readonly onChangeLanguage: () => void;
   readonly onToggleText: (on: boolean) => void;
   readonly onToggleSongVoice: (on: boolean) => void;
+  /** "Muzica din sală la cântări": the original sound at songs, where the church sends it. */
+  readonly onToggleSongOriginal: (on: boolean) => void;
+  /** The balance between the music and the voice at songs. */
+  readonly onSongBalance: (value: number) => void;
+  /** "Citește din nou" on the lyrics card. */
+  readonly onReadSongAgain: () => void;
   /** null = the speaker's own voice (the default). */
   readonly onChangeVoice: (voice: string | null) => void;
   readonly onTextSize: (step: number) => void;
@@ -352,7 +358,7 @@ export function Listen(props: ListenProps): JSX.Element {
         <LiveState running={running} />
         {S.song.value ? (
           <>
-            <Song onToggleSongVoice={props.onToggleSongVoice} />
+            <Song {...props} />
             {control !== null ? <div class="lv-player">{control}</div> : null}
           </>
         ) : (
@@ -406,6 +412,11 @@ function OptionRows(props: ListenProps & { songRow: boolean; languageRow?: boole
       {props.songRow ? (
         <OptionRow icon="note">
           <Switch checked={S.songVoice.value} onChange={props.onToggleSongVoice} label={t('listen.voiceAtSongs')} />
+        </OptionRow>
+      ) : null}
+      {S.service.value?.songOriginal === true ? (
+        <OptionRow icon="volume">
+          <SongOriginal {...props} />
         </OptionRow>
       ) : null}
       <OptionRow icon="voice">
@@ -728,7 +739,7 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
 
       {S.song.value ? (
         <div class="lv-readarea">
-          <Song reading onToggleSongVoice={props.onToggleSongVoice} />
+          <Song reading {...props} />
         </div>
       ) : (
         <Flow flow={muted ? S.sourceFlow.value : S.transcript.value} note={muted ? t('listen.yourLanguage') : null} />
@@ -905,7 +916,21 @@ function Flow({ flow, note }: { flow: S.TextFlow; note: string | null }): JSX.El
  * the voice reads it. On the reading screen (`reading`) the section is set like
  * the spoken text, at the same size, and the voice choice is behind "Opțiuni".
  */
-function Song({ onToggleSongVoice, reading }: { onToggleSongVoice: (on: boolean) => void; reading?: boolean }): JSX.Element {
+/**
+ * "Muzica din sală la cântări": shown only while the church sends the mixer's
+ * sound for a song. On, the balance between the music and the voice follows.
+ */
+function SongOriginal(props: ListenProps): JSX.Element {
+  return (
+    <div class="lv-original">
+      <Switch checked={S.songOriginal.value} onChange={props.onToggleSongOriginal} label={t('song.original')} hint={t('song.originalHint')} />
+      {S.songOriginal.value ? <Balance value={S.songBalance.value} onChange={props.onSongBalance} label={t('song.balance')} start={t('song.balanceMusic')} end={t('song.balanceVoice')} /> : null}
+    </div>
+  );
+}
+
+function Song(props: ListenProps & { reading?: boolean }): JSX.Element {
+  const { onToggleSongVoice, reading } = props;
   const s = S.song.value;
   if (!s) return <></>;
   // "The voice reads the verses — once, at the start of the verse": a label and its explanation.
@@ -926,6 +951,12 @@ function Song({ onToggleSongVoice, reading }: { onToggleSongVoice: (on: boolean)
       <p class="lv-song__text" lang={s.translated ? (S.language.value ?? undefined) : undefined} dir={s.translated ? (bundle.value?.dir ?? 'ltr') : 'auto'}>
         {s.text}
       </p>
+      {/* A section read once already (the chorus again): the person may hear it once more. */}
+      {S.songAudioUrl.value !== null && S.songVoice.value && !S.songReading.value ? (
+        <Button variant="ghost" icon="volume" class="lv-song__again" onClick={props.onReadSongAgain}>
+          {t('song.readAgain')}
+        </Button>
+      ) : null}
       {s.nextLabel !== null ? (
         <div class="lv-song__next">
           <p>{t('song.next', { section: s.nextLabel })}</p>
@@ -935,6 +966,7 @@ function Song({ onToggleSongVoice, reading }: { onToggleSongVoice: (on: boolean)
       {reading === true ? null : (
         <div class="lv-song__voice">
           <Switch checked={S.songVoice.value} onChange={onToggleSongVoice} label={voiceLabel ?? ''} {...(voiceHint !== undefined ? { hint: voiceHint.charAt(0).toLocaleUpperCase() + voiceHint.slice(1) } : {})} />
+          {S.service.value?.songOriginal === true ? <SongOriginal {...props} /> : null}
         </div>
       )}
     </section>

@@ -8,6 +8,8 @@
  * is written to the documented livekit-client v2 API.
  */
 import type { Room, RemoteTrack, RemoteTrackPublication } from 'livekit-client';
+import { ORIGINAL_TRACK } from '../../../src/lib/voices.ts';
+import { DEFAULT_BALANCE, ORIGINAL_OUT_S, SongMix, mixLevels } from '../../../src/lib/song-mix.ts';
 
 /**
  * The LiveKit client is most of the app's code (about 620 KB), and nothing on
@@ -31,6 +33,23 @@ export interface ListenerAudioHandlers {
   onError?(message: string): void;
   /** The audio connection's own state (the room reconnects by itself; "disconnected" means it gave up). */
   onLink?(link: AudioLink): void;
+}
+
+/** What a voice cue is: a song section's reading (set by the balance) or a quick signal (always at full). */
+export type CueKind = 'song' | 'signal';
+
+/**
+ * The original sound at songs: the mixer's music and singing, which the server
+ * puts in the room as its own track only while a song is on. It is played
+ * through the same audio context as the song voice, so the voice can lower it
+ * smoothly (see src/lib/song-mix.ts); its <audio> element only keeps the
+ * stream flowing (browsers feed a remote stream to Web Audio only while it is
+ * attached to an element) and stays silent, as LiveKit does itself.
+ */
+interface Original {
+  readonly track: RemoteTrack;
+  readonly element: HTMLMediaElement;
+  source: MediaStreamAudioSourceNode | null;
 }
 
 /** Something playing a voice cue right now, which can be cut short. */
@@ -59,6 +78,14 @@ export class ListenerAudio {
   #track: RemoteTrack | null = null;
   /** The previous reading of the receiver's counters, to turn totals into recent figures. */
   #lastStats: { delay: number; emitted: number; bytes: number } | null = null;
+  /** The original sound at songs, while its track is subscribed. */
+  #original: Original | null = null;
+  /** Whether the original is wanted now: a song is on, the server sends it, and the person has it on. */
+  #originalWanted = false;
+  #balance = DEFAULT_BALANCE;
+  /** The mix at songs, once the audio context exists (the person's tap). */
+  #mix: { music: GainNode; voice: GainNode; songs: SongMix } | null = null;
+  #originalOff: ReturnType<typeof setTimeout> | null = null;
   /** For the level meter: an analyser on the track being played. */
   #meter: { context: AudioContext; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; trackId: string } | null = null;
 
@@ -93,12 +120,19 @@ export class ListenerAudio {
       this.#maybeSubscribe(pub);
     });
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication) => {
+      if (pub.trackName === ORIGINAL_TRACK && track.kind === Track.Kind.Audio) {
+        this.#attachOriginal(track);
+        return;
+      }
       if (pub.trackName === this.#trackName && track.kind === Track.Kind.Audio) {
         track.attach(this.#audio);
         this.#track = track;
         this.#lastStats = null;
         if (this.#wantPlaying) void this.#audio.play().catch(() => undefined);
       }
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+      if (this.#original?.track === track) this.#detachOriginal();
     });
     room.on(RoomEvent.Reconnecting, () => this.#handlers.onLink?.('reconnecting'));
     room.on(RoomEvent.Reconnected, () => this.#handlers.onLink?.('connected'));
@@ -146,6 +180,103 @@ export class ListenerAudio {
 
   #maybeSubscribe(pub: RemoteTrackPublication): void {
     if (pub.trackName === this.#trackName) pub.setSubscribed(true);
+    // The original is in the room only during a song; taken only when wanted, to save the phone's data.
+    if (pub.trackName === ORIGINAL_TRACK && this.#originalWanted) pub.setSubscribed(true);
+  }
+
+  #originalPublications(): RemoteTrackPublication[] {
+    const room = this.#room;
+    if (!room) return [];
+    const found: RemoteTrackPublication[] = [];
+    for (const participant of room.remoteParticipants.values()) {
+      for (const pub of participant.trackPublications.values()) if (pub.trackName === ORIGINAL_TRACK) found.push(pub);
+    }
+    return found;
+  }
+
+  /**
+   * A song is on and the original is sent (true), or the song ended or the
+   * person turned it off (false). On: the track is taken and comes in over a
+   * moment. Off: it fades out (a quarter of a second) and is let go.
+   */
+  setOriginal(on: boolean): void {
+    if (on === this.#originalWanted) return;
+    this.#originalWanted = on;
+    if (this.#originalOff !== null) {
+      clearTimeout(this.#originalOff);
+      this.#originalOff = null;
+    }
+    if (on) {
+      for (const pub of this.#originalPublications()) pub.setSubscribed(true);
+      this.#mix?.songs.setOriginal(this.#wantPlaying);
+      return;
+    }
+    this.#mix?.songs.setOriginal(false);
+    if (this.#original && !this.#mix) this.#original.element.volume = 0;
+    this.#originalOff = setTimeout(
+      () => {
+        this.#originalOff = null;
+        if (this.#originalWanted) return;
+        for (const pub of this.#originalPublications()) pub.setSubscribed(false);
+        this.#detachOriginal();
+      },
+      Math.round(ORIGINAL_OUT_S * 1000) + 50,
+    );
+  }
+
+  /** Whether the original is being heard now (its track is here and wanted). */
+  get originalPlaying(): boolean {
+    return this.#original !== null && this.#originalWanted && this.#wantPlaying;
+  }
+
+  /** The balance between music and voice at songs (0 most music, 100 most voice). */
+  setBalance(balance: number): void {
+    this.#balance = balance;
+    this.#mix?.songs.setBalance(balance);
+    if (this.#original && !this.#mix) this.#original.element.volume = mixLevels(balance).music;
+  }
+
+  #attachOriginal(track: RemoteTrack): void {
+    this.#detachOriginal();
+    const element = track.attach();
+    const original: Original = { track, element, source: null };
+    this.#original = original;
+    this.#routeOriginal();
+    if (this.#wantPlaying) void element.play().catch(() => undefined);
+  }
+
+  /** Sends the original through the mix, once the person's tap made the audio context. */
+  #routeOriginal(): void {
+    const original = this.#original;
+    const mix = this.#mix;
+    const context = this.#cueContext;
+    if (!original || original.source) return;
+    const media = original.track.mediaStreamTrack;
+    if (!mix || !context || context.state === 'closed') {
+      // No Web Audio (an old browser): the element plays it, at the balance's level; no smooth lowering.
+      original.element.muted = false;
+      original.element.volume = this.#originalWanted ? mixLevels(this.#balance).music : 0;
+      return;
+    }
+    try {
+      original.element.muted = true;
+      original.element.volume = 0;
+      original.source = context.createMediaStreamSource(new MediaStream([media]));
+      original.source.connect(mix.music);
+      mix.songs.setOriginal(this.#originalWanted && this.#wantPlaying);
+    } catch {
+      original.source = null;
+      original.element.muted = false;
+    }
+  }
+
+  #detachOriginal(): void {
+    const original = this.#original;
+    if (!original) return;
+    this.#original = null;
+    original.source?.disconnect();
+    original.track.detach(original.element);
+    original.element.pause();
   }
 
   /** Subscribe to a different language's track; call after the server grant for the new language. */
@@ -165,6 +296,10 @@ export class ListenerAudio {
   async play(): Promise<void> {
     this.#wantPlaying = true;
     this.#unlockCues();
+    if (this.#original) {
+      void this.#original.element.play().catch(() => undefined);
+      this.#mix?.songs.setOriginal(this.#originalWanted);
+    }
     try {
       await this.#audio.play();
     } catch (err) {
@@ -175,6 +310,9 @@ export class ListenerAudio {
   pause(): void {
     this.#wantPlaying = false;
     this.#audio.pause();
+    // Every sound stops with the person's pause (or the headphones' rule), the original too.
+    this.#mix?.songs.setOriginal(false);
+    this.#original?.element.pause();
   }
 
   /**
@@ -221,6 +359,13 @@ export class ListenerAudio {
    */
   setDucked(ducked: boolean): void {
     this.#audio.volume = ducked ? 0.2 : 1;
+    // The original at songs goes down to about a quarter, smoothly, and comes back after.
+    this.#mix?.songs.setReading(ducked);
+    const original = this.#original;
+    if (original && !this.#mix && this.#originalWanted) {
+      const levels = mixLevels(this.#balance);
+      original.element.volume = ducked ? levels.musicDucked : levels.music;
+    }
   }
 
   /**
@@ -234,6 +379,14 @@ export class ListenerAudio {
       this.#cueContext ??= new AudioContext();
       const context = this.#cueContext;
       void context.resume().catch(() => undefined);
+      if (!this.#mix) {
+        const music = context.createGain();
+        const voice = context.createGain();
+        music.connect(context.destination);
+        voice.connect(context.destination);
+        this.#mix = { music, voice, songs: new SongMix(music.gain, voice.gain, () => context.currentTime, this.#balance) };
+        this.#routeOriginal();
+      }
       const silence = context.createBufferSource();
       silence.buffer = context.createBuffer(1, 1, context.sampleRate);
       silence.connect(context.destination);
@@ -269,7 +422,7 @@ export class ListenerAudio {
    * Only when the person has sound on: a cue never starts audio they paused.
    * Resolves true when the cue played to its end.
    */
-  playCue(url: string, maxMs = 8000): Promise<boolean> {
+  playCue(url: string, maxMs = 8000, kind: CueKind = 'signal'): Promise<boolean> {
     if (!this.#wantPlaying) return Promise.resolve(false);
     this.stopCue();
     return new Promise((resolve) => {
@@ -308,7 +461,8 @@ export class ListenerAudio {
             if (settled) return;
             const source = context.createBufferSource();
             source.buffer = buffer;
-            source.connect(context.destination);
+            // A song's reading goes through the balance; a quick signal is always said at full.
+            source.connect(kind === 'song' && this.#mix ? this.#mix.voice : context.destination);
             source.onended = () => {
               finish(true);
             };
@@ -322,17 +476,18 @@ export class ListenerAudio {
             source.start();
           })
           .catch(() => {
-            if (!settled) this.#playCueElement(url, finish, (stop) => (stopSound = stop));
+            if (!settled) this.#playCueElement(url, kind, finish, (stop) => (stopSound = stop));
           });
         return;
       }
-      this.#playCueElement(url, finish, (stop) => (stopSound = stop));
+      this.#playCueElement(url, kind, finish, (stop) => (stopSound = stop));
     });
   }
 
   /** The fallback: an <audio> element of its own (works where the browser lets a page play after a first tap). */
-  #playCueElement(url: string, finish: (played: boolean) => void, onStop: (stop: () => void) => void): void {
+  #playCueElement(url: string, kind: CueKind, finish: (played: boolean) => void, onStop: (stop: () => void) => void): void {
     const cue = new Audio(url);
+    if (kind === 'song') cue.volume = mixLevels(this.#balance).voice;
     onStop(() => {
       cue.pause();
     });
@@ -367,11 +522,17 @@ export class ListenerAudio {
     void room.disconnect();
     this.#room = null;
     this.#track = null;
+    // The new room's original (if a song is on) is taken again when it is published there.
+    this.#detachOriginal();
     this.#lastStats = null;
   }
 
   close(): void {
     this.stopCue();
+    if (this.#originalOff !== null) clearTimeout(this.#originalOff);
+    this.#originalOff = null;
+    this.#detachOriginal();
+    this.#mix = null;
     void this.#cueContext?.close().catch(() => undefined);
     this.#cueContext = null;
     this.#cueBuffers.clear();

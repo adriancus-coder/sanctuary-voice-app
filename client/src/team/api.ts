@@ -160,6 +160,8 @@ export interface BridgeView {
   readonly canVoice: boolean;
   readonly sendText: boolean;
   readonly pauseAtSongs: boolean;
+  /** The mixer's own sound goes to listeners during songs (off by default). */
+  readonly songOriginal: boolean;
 }
 /** Text translation requests today (the whole server, per Google's day), and its daily limit. */
 export interface TextUsage {
@@ -283,6 +285,7 @@ export const api = {
   usage: () => call<TextUsage>('GET', '/api/team/usage'),
   setBridgeText: (sendText: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { sendText }),
   setPauseAtSongs: (pauseAtSongs: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { pauseAtSongs }),
+  setSongOriginal: (songOriginal: boolean) => call<{ ok: boolean }>('PATCH', '/api/team/bridge', { songOriginal }),
   /** "Reia acum" (false) / "Pune pauză" (true) for the song on screen. */
   songPause: (paused: boolean) => call<{ songPause: { song: boolean; paused: boolean } }>('POST', '/api/live/song-pause', { paused }),
   bridgePairCode: () => call<BridgeCode>('POST', '/api/bridge/pair-code'),

@@ -77,6 +77,8 @@ export interface AppContext {
   readonly bridge: BridgeHub;
   /** Pauses the speech translation while a song is on the worship app's screen. */
   readonly songPause: SongPause;
+  /** Follows the church setting and the song on screen: the original sound at songs on or off. */
+  readonly syncSongOriginal: (churchId: string) => void;
   /** The church's glossary of religious terms, fed to every translation prompt. */
   readonly glossary: GlossaryStore;
   /** The listeners' guided help and their conversations with the team (memory only). */
@@ -140,7 +142,11 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const interfaceStrings = new InterfaceStringStore(db);
-  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null });
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null, onSongChange: (churchId) => { syncSongOriginal(churchId); } });
+  /** The operator's own sound goes to the room only while a song is on, and only where the church allows it. */
+  const syncSongOriginal = (churchId: string): void => {
+    live.setSongOriginal(churchId, churchSettings.get(churchId).songOriginal && songs.inSong(churchId));
+  };
   const songPause = new SongPause({
     apply: (churchId, view) => {
       live.setSongPause(churchId, view);
@@ -183,6 +189,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     songs,
     bridge,
     songPause,
+    syncSongOriginal,
     glossary,
     help,
     helpTriage,
