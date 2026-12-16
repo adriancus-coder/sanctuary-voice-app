@@ -58,6 +58,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       requireHeadphones: ctx.churchSettings.get(church.id).requireHeadphones,
       // "Arată steaguri la limbi": a flag beside each language, or its code.
       showFlags: ctx.churchSettings.get(church.id).showFlags,
+      // The team allows the mixer's own sound at songs (the line-out offers its balance before the service).
+      songOriginal: ctx.churchSettings.get(church.id).songOriginal,
     });
   });
 

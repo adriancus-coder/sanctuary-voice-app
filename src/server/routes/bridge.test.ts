@@ -388,6 +388,8 @@ describe('worship bridge: the /bridge socket', () => {
 
     // Off by default: a song sends nothing but its lyrics and voice.
     assert.equal((await inj(t.app, jar, 'GET', '/api/team/bridge')).json<{ songOriginal: boolean }>().songOriginal, false);
+    const publicInfo = async (): Promise<boolean | undefined> => (await t.app.inject({ method: 'GET', url: `/api/churches/${slug}` })).json<{ songOriginal?: boolean }>().songOriginal;
+    assert.equal(await publicInfo(), false);
     const verse = { hash: SHA(5), title: 'Ce mare ești Tu', label: 'Strofa 1', text: 'O, Doamne mare' };
     worship.socket.emit('song.current', { ...verse, lang: 'ro' });
     await waitFor(() => phone.received.some((m) => m.t === 'song'));
@@ -397,6 +399,7 @@ describe('worship bridge: the /bridge socket', () => {
     // Allowed mid-song: the original joins the song on screen, and the phones are told.
     const on = await inj(t.app, jar, 'PATCH', '/api/team/bridge', { songOriginal: true });
     assert.equal(on.json<{ songOriginal: boolean }>().songOriginal, true);
+    assert.equal(await publicInfo(), true);
     await waitFor(() => told() === true);
     assert.equal(s.transport.original.open, true);
     assert.equal(sent(), true);

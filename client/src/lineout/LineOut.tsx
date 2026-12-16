@@ -10,18 +10,22 @@
 import './lineout.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BrandMark, Button, Flag, LevelMeter } from '../ui/index.ts';
+import { Balance, BrandMark, Button, Flag, LevelMeter } from '../ui/index.ts';
 import { fetchChurch, type ChurchInfo, type ListenGrant } from '../listener/api.ts';
 import { ListenerAudio, requestWakeLock, type AudioLink } from '../listener/audio.ts';
 import { RealtimeClient, streamOf, type ServiceSnapshot } from '../listener/realtime.ts';
 import { languageInTeamLang, loadTeamStrings, stringsReady, t } from '../team/i18n.ts';
 import { keepSoundAlive, letSoundRest } from '../native.ts';
+import { clampBalance, DEFAULT_BALANCE } from '../../../src/lib/song-mix.ts';
+import { SongReadings } from '../../../src/lib/song-reading.ts';
 
 type Problem = 'bad-link' | 'no-audio' | 'no-church';
 const RETRY_MS = 4000;
 const METER_MS = 80;
 /** Above this the meter counts as "sound is going out" (about −48 dB). */
 const SOUND_FLOOR = 0.2;
+/** The longest a song section's voice may play. */
+const SONG_VOICE_MAX_MS = 60_000;
 
 interface Place {
   readonly slug: string;
@@ -46,6 +50,24 @@ function saveDevice(slug: string, code: string): void {
     localStorage.setItem(storeKey(slug), code);
   } catch {
     /* private mode: a new code each time is fine */
+  }
+}
+
+/** The balance between the mixer's sound and the voice at songs, kept on this device. */
+const balanceKey = (slug: string): string => `sv:line-out:${slug}:balance`;
+function savedBalance(slug: string): number {
+  try {
+    const saved = localStorage.getItem(balanceKey(slug));
+    return saved === null ? DEFAULT_BALANCE : clampBalance(Number(saved));
+  } catch {
+    return DEFAULT_BALANCE;
+  }
+}
+function saveBalance(slug: string, value: number): void {
+  try {
+    localStorage.setItem(balanceKey(slug), String(value));
+  } catch {
+    /* private mode: the middle each time is fine */
   }
 }
 
@@ -97,6 +119,7 @@ export function LineOut(): JSX.Element {
       place={place}
       language={language}
       showFlags={church.showFlags !== false}
+      songOriginal={church.songOriginal === true}
       onProblem={setProblem}
       onChangeLanguage={() => {
         choose(null);
@@ -155,11 +178,13 @@ interface OutputProps {
   readonly language: string;
   /** The church's "Arată steaguri la limbi". */
   readonly showFlags: boolean;
+  /** The team allows the mixer's own sound at songs. */
+  readonly songOriginal: boolean;
   readonly onProblem: (problem: Problem) => void;
   readonly onChangeLanguage: () => void;
 }
 
-function Output({ place, language, showFlags, onProblem, onChangeLanguage }: OutputProps): JSX.Element {
+function Output({ place, language, showFlags, songOriginal, onProblem, onChangeLanguage }: OutputProps): JSX.Element {
   const [on, setOn] = useState(false);
   const [link, setLink] = useState<AudioLink | 'connecting'>('connecting');
   const [channel, setChannel] = useState(false);
@@ -169,6 +194,11 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
   const audio = useRef<ListenerAudio | null>(null);
   const realtime = useRef<RealtimeClient | null>(null);
   const wanted = useRef(false);
+  const [balance, setBalance] = useState(() => savedBalance(place.slug));
+  const balanceNow = useRef(balance);
+  const original = useRef(false);
+  const readings = useRef(new SongReadings());
+  const songHash = useRef<string | null>(null);
 
   // Join, and join again by itself whenever the audio connection gives up.
   useEffect(() => {
@@ -192,8 +222,28 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
       if (!realtime.current) {
         const channelClient = new RealtimeClient(grant.realtimePath, {
           onMessage: (message) => {
-            if (message.t === 'state') setService(message.service);
+            if (message.t === 'state') {
+              setService(message.service);
+              // The mixer's own sound plays while the server sends it: only during a song.
+              original.current = message.service.songOriginal === true;
+              audio.current?.setOriginal(original.current);
+            }
             if (message.t === 'command' && message.command === 'reload') location.reload();
+            // The voice reads each new section of a song once, as it appears; the music goes down under it.
+            if (message.t === 'song') {
+              const player = audio.current;
+              const read = wanted.current && readings.current.shouldRead(message.title, message.hash, message.audioUrl !== null);
+              if (read && message.audioUrl !== null) {
+                player?.stopCue();
+                void player?.playCue(message.audioUrl, SONG_VOICE_MAX_MS, 'song');
+              } else if (songHash.current !== message.hash) player?.stopCue();
+              songHash.current = message.hash;
+            }
+            if (message.t === 'song-clear') {
+              songHash.current = null;
+              readings.current.clear();
+              audio.current?.stopCue();
+            }
           },
           onConnectedChange: setChannel,
         });
@@ -210,6 +260,8 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
         },
       });
       audio.current = player;
+      player.setBalance(balanceNow.current);
+      player.setOriginal(original.current);
       await player.connect(grant.livekit.url, grant.livekit.token, grant.livekit.track);
       if (alive() && wanted.current) void player.play();
     };
@@ -280,6 +332,14 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
     };
   }, [on]);
 
+  const changeBalance = (value: number): void => {
+    const next = clampBalance(value);
+    balanceNow.current = next;
+    setBalance(next);
+    saveBalance(place.slug, next);
+    audio.current?.setBalance(next);
+  };
+
   const toggle = (): void => {
     const next = !on;
     wanted.current = next;
@@ -299,9 +359,11 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
         ? t('out.notStarted')
         : mine?.muted === true
           ? t('out.sameLanguage')
-          : sounding
-            ? t('out.sending')
-            : t('out.silence');
+          : service.songOriginal === true
+            ? t('out.atSong')
+            : sounding
+              ? t('out.sending')
+              : t('out.silence');
 
   return (
     <main class="lo">
@@ -335,6 +397,13 @@ function Output({ place, language, showFlags, onProblem, onChangeLanguage }: Out
           <dd>{awake || !on ? t('out.screen.on') : t('out.screen.unknown')}</dd>
         </div>
       </dl>
+
+      {songOriginal || service?.songOriginal === true ? (
+        <section class="lo__songs">
+          <Balance value={balance} onChange={changeBalance} label={t('out.songs')} start={t('out.songsMusic')} end={t('out.songsVoice')} />
+          <p class="lo__hint">{t('out.songsHint')}</p>
+        </section>
+      ) : null}
 
       <p class="lo__hint">{t('out.wiring')}</p>
 
