@@ -29,7 +29,8 @@ export interface AddedChurch {
   readonly expiresAt: string;
 }
 
-export function addChurch(db: DB, publicBaseUrl: string, input: { name: string; email: string; slug?: string }): AddedChurch {
+/** `teamUrl` is where the team app starts (config.teamUrl): the invitation page is under it. */
+export function addChurch(db: DB, teamUrl: string, input: { name: string; email: string; slug?: string }): AddedChurch {
   if (!isEmail(input.email)) throw badRequest('Enter a valid email address.');
   const email = normaliseEmail(input.email);
   if (new AccountStore(db).getByEmail(email)) throw conflict('That email already has an account.', 'email_taken');
@@ -41,7 +42,7 @@ export function addChurch(db: DB, publicBaseUrl: string, input: { name: string; 
   return db.transaction((): AddedChurch => {
     const church = new ChurchStore(db).create({ name: input.name, ...(input.slug ? { slug: input.slug } : {}) });
     const { token, invitation } = new InvitationStore(db).create({ churchId: church.id, email: input.email, role: 'owner', invitedBy: null });
-    return { church, inviteUrl: `${publicBaseUrl}/team/invite?token=${encodeURIComponent(token)}`, expiresAt: invitation.expiresAt };
+    return { church, inviteUrl: `${teamUrl}/invite?token=${encodeURIComponent(token)}`, expiresAt: invitation.expiresAt };
   })();
 }
 
@@ -55,7 +56,7 @@ function main(): void {
   const config = loadConfig();
   const db = openDatabase(config.databasePath);
   try {
-    const added = addChurch(db, config.publicBaseUrl, { name: values.name, email: values.email, ...(values.slug ? { slug: values.slug } : {}) });
+    const added = addChurch(db, config.teamUrl, { name: values.name, email: values.email, ...(values.slug ? { slug: values.slug } : {}) });
     console.log(`Church created: ${added.church.name}`);
     console.log(`Listener address: ${config.publicBaseUrl}/${added.church.slug}`);
     console.log(`Owner invitation for ${values.email} (valid until ${added.expiresAt}):`);

@@ -14,7 +14,7 @@ describe('add-church', () => {
     });
     assert.equal(first.statusCode, 201);
 
-    const added = addChurch(ctx.db, ctx.config.publicBaseUrl, { name: 'Biserica Betel', email: 'Dan@Example.org', slug: 'betel' });
+    const added = addChurch(ctx.db, ctx.config.teamUrl, { name: 'Biserica Betel', email: 'Dan@Example.org', slug: 'betel' });
     assert.equal(added.church.slug, 'betel');
     assert.ok(added.inviteUrl.startsWith('https://next.sanctuaryvoice.com/team/invite?token='));
     const token = new URL(added.inviteUrl).searchParams.get('token') ?? '';

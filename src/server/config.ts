@@ -31,6 +31,15 @@ const schema = z.object({
   PUBLIC_BASE_URL: z.url().optional(),
 
   /**
+   * Where the team app lives at the root, e.g. https://app.sanctuaryvoice.com.
+   * When set, a request on that host gets the team app without the /team
+   * prefix, every /team address on the other hosts moves there (301), and
+   * every link and email to the team names it. Unset, the team app stays at
+   * <PUBLIC_BASE_URL>/team.
+   */
+  TEAM_ORIGIN: z.url().optional(),
+
+  /**
    * WebAuthn Relying Party ID. Fixed to the registrable domain so passkeys made
    * on a test subdomain keep working in production (see Stage 2).
    */
@@ -99,6 +108,10 @@ export interface Config {
   readonly port: number;
   readonly databasePath: string;
   readonly publicBaseUrl: string;
+  /** The team app's own origin (TEAM_ORIGIN, no path, no trailing slash), or null when the team is at /team. */
+  readonly teamOrigin: string | null;
+  /** Where the team app starts, without a trailing slash: the team origin, or <publicBaseUrl>/team. */
+  readonly teamUrl: string;
   readonly rpId: string;
   readonly cookieSecret: string;
   readonly logLevel: RawConfig['LOG_LEVEL'];
@@ -143,6 +156,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const publicBaseUrl = (c.PUBLIC_BASE_URL ?? `http://localhost:${String(c.PORT)}`).replace(/\/+$/, '');
 
+  const teamOrigin = c.TEAM_ORIGIN !== undefined ? new URL(c.TEAM_ORIGIN).origin : null;
+  if (teamOrigin !== null && teamOrigin === new URL(publicBaseUrl).origin) {
+    throw new ConfigError('TEAM_ORIGIN must be a different host from PUBLIC_BASE_URL (for example https://app.sanctuaryvoice.com).');
+  }
+
   let cookieSecret = c.COOKIE_SECRET;
   if (cookieSecret === undefined) {
     if (isProduction) throw new ConfigError('COOKIE_SECRET is required in production (at least 16 characters).');
@@ -168,6 +186,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: c.PORT,
     databasePath: c.DATABASE_PATH,
     publicBaseUrl,
+    teamOrigin,
+    teamUrl: teamOrigin ?? `${publicBaseUrl}/team`,
     rpId: c.RP_ID,
     cookieSecret,
     logLevel: c.LOG_LEVEL,

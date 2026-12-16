@@ -76,7 +76,7 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (existing) throw conflict('That email already has an account.', 'email_taken');
     const { token, invitation } = ctx.invitations.create({ churchId: account.churchId, email: body.email, role: body.role, invitedBy: account.id });
     const church = ctx.churches.getById(account.churchId);
-    const acceptUrl = `${ctx.config.publicBaseUrl}/team/invite?token=${encodeURIComponent(token)}`;
+    const acceptUrl = `${ctx.config.teamUrl}/invite?token=${encodeURIComponent(token)}`;
     let emailed = true;
     try {
       await ctx.mailer.send(invitationEmail({ to: body.email, churchName: church?.name ?? 'your church', inviterName: account.displayName, acceptUrl }));
