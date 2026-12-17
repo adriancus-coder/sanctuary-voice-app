@@ -38,7 +38,12 @@ function holdMicTurn(granted: () => void, signal: AbortSignal): void {
     });
 }
 
-export function createLiveSession(churchSlug: string): LiveSession<OperatorMic> {
+/**
+ * `askBeforeLeaving: false` for the panel inside the worship app: there the
+ * worship page asks its own question before it leaves live (and only once).
+ */
+export function createLiveSession(churchSlug: string, options: { askBeforeLeaving?: boolean } = {}): LiveSession<OperatorMic> {
+  const ask = options.askBeforeLeaving !== false;
   return new LiveSession<OperatorMic>({
     createMic: () => new OperatorMic(),
     micWasEnabled: () => OperatorMic.wasEnabled(),
@@ -48,7 +53,7 @@ export function createLiveSession(churchSlug: string): LiveSession<OperatorMic> 
     holdMicTurn,
     page: {
       addEventListener: (type, listener) => {
-        window.addEventListener(type, listener);
+        if (ask) window.addEventListener(type, listener);
       },
       removeEventListener: (type, listener) => {
         window.removeEventListener(type, listener);

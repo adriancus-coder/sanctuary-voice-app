@@ -268,6 +268,8 @@ export const api = {
   renamePasskey: (id: string, name: string) => call<{ passkey: { id: string; name: string } }>('PATCH', `/api/auth/passkeys/${enc(id)}`, { name }),
   removePasskey: (id: string) => call<{ ok: boolean }>('DELETE', `/api/auth/passkeys/${enc(id)}`),
   me: () => call<{ account: Account }>('GET', '/api/auth/me'),
+  /** The worship app's panel: its one-time code for a session of this person, and the page it may talk to. */
+  worshipPanelSession: (code: string) => call<{ ok: boolean; account: Account; parentOrigin: string }>('POST', '/api/team/worship-panel/session', { code }),
   setPassword: (password: string, currentPassword?: string) =>
     call<{ ok: boolean }>('POST', '/api/auth/password', { password, ...(currentPassword !== undefined ? { currentPassword } : {}) }),
   requestReset: (email: string) => call<{ ok: boolean }>('POST', '/api/auth/password-reset/request', { email }),

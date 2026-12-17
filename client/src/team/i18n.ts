@@ -23,14 +23,15 @@ const strings = signal<Record<string, string> | null>(null);
 /** True once a bundle is loaded; screens wait for it so no raw key ever shows. */
 export const stringsReady = signal(false);
 
-export async function loadTeamStrings(lang: TeamLang = teamLang.value): Promise<void> {
+/** `remember: false` loads a language for this page only (the worship app's panel follows the worship app's language). */
+export async function loadTeamStrings(lang: TeamLang = teamLang.value, options: { remember?: boolean } = {}): Promise<void> {
   const res = await fetch(`/api/i18n/team/${lang}`, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new Error(`strings → ${String(res.status)}`);
   const bundle = (await res.json()) as { lang: TeamLang; strings: Record<string, string> };
   strings.value = bundle.strings;
   teamLang.value = bundle.lang;
   stringsReady.value = true;
-  localStorage.setItem(STORAGE_KEY, bundle.lang);
+  if (options.remember !== false) localStorage.setItem(STORAGE_KEY, bundle.lang);
   document.documentElement.lang = bundle.lang;
 }
 
