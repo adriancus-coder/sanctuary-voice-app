@@ -56,6 +56,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // The worship app's translation panel: always the network's copy (it carries its own framing
+  // permission and a one-time code), never kept as the shell.
+  if (request.mode === 'navigate' && url.pathname.endsWith('/worship-panel')) return;
+
   // A page: the network's copy when there is one (so a new version shows at once), else the kept shell.
   if (request.mode === 'navigate') {
     event.respondWith(

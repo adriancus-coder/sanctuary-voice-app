@@ -5,6 +5,8 @@
  * downloads the team pages, the line-out page or the style guide:
  *   - /design            → the design-system style guide (both worlds);
  *   - /team…             → the team app (sign-in, operator, settings; light);
+ *                           /team/worship-panel is the Live panel framed by
+ *                           the worship app (WorshipPanel.tsx);
  *                           on its own host (TEAM_ORIGIN) the team app is at
  *                           the root, and the server marks those pages;
  *   - /<church>/line-out… → the line-out page for the mixer (dark);
@@ -25,7 +27,7 @@ import './styles/components.css';
 
 import { render } from 'preact';
 import { lastChurch } from './listener/device.ts';
-import { servedAtTeamRoot, setTeamBase } from './team/base.ts';
+import { servedAtTeamRoot, setTeamBase, teamPageOf } from './team/base.ts';
 
 /**
  * Installed from a church's address, the app must open at that address: each
@@ -51,11 +53,21 @@ if (root) {
   const atTeamRoot = servedAtTeamRoot(document);
   if (atTeamRoot || path === '/team' || path.startsWith('/team/')) {
     setTeamBase(atTeamRoot ? '' : '/team');
-    // The team world is light.
-    document.documentElement.dataset['theme'] = 'light';
-    void import('./team/TeamApp.tsx').then(({ TeamApp }) => {
-      render(<TeamApp />, root);
-    });
+    if (teamPageOf(path) === '/team/worship-panel') {
+      // WORSHIP-TRANSLATE-PANEL: the Live panel framed by the worship app, in its theme.
+      const theme = new URLSearchParams(location.search).get('theme');
+      document.documentElement.dataset['theme'] = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.classList.add('wp-page');
+      void import('./team/WorshipPanel.tsx').then(({ WorshipPanel }) => {
+        render(<WorshipPanel />, root);
+      });
+    } else {
+      // The team world is light.
+      document.documentElement.dataset['theme'] = 'light';
+      void import('./team/TeamApp.tsx').then(({ TeamApp }) => {
+        render(<TeamApp />, root);
+      });
+    }
   } else if (path.startsWith('/design')) {
     void import('./design/DesignGuide.tsx').then(({ DesignGuide }) => {
       render(<DesignGuide />, root);

@@ -101,6 +101,12 @@ export class AccountStore {
     return row ? toAccount(row) : undefined;
   }
 
+  /** The team member of one church linked to this person at the account service, or undefined. */
+  getInChurchByAccountSub(churchId: string, sub: string): Account | undefined {
+    const row = this.#db.prepare('SELECT * FROM account WHERE church_id = ? AND account_sub = ?').get(churchId, sub) as AccountRow | undefined;
+    return row ? toAccount(row) : undefined;
+  }
+
   getByAccountSub(sub: string): Account | undefined {
     const row = this.#db.prepare('SELECT * FROM account WHERE account_sub = ?').get(sub) as AccountRow | undefined;
     return row ? toAccount(row) : undefined;

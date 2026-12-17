@@ -1,0 +1,138 @@
+/* WORSHIP-TRANSLATE-PANEL: the compact Live panel framed by the worship app's
+   operator screen. Tokens only; the frame takes the panel's height, so the
+   page itself never scrolls. */
+html.wp-page,
+html.wp-page body {
+  margin: 0;
+  background: var(--sv-surface);
+  overflow: hidden;
+}
+.wp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  padding: var(--sv-space-3);
+  color: var(--sv-text);
+}
+.wp-note {
+  margin: 0;
+  padding: var(--sv-space-3);
+  color: var(--sv-text-muted);
+}
+.wp-note--problem {
+  color: var(--sv-problem);
+}
+.wp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2) var(--sv-space-3);
+}
+.wp-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  font-size: var(--sv-text-md);
+  font-weight: var(--sv-weight-semibold);
+}
+.wp-status {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.wp-status.is-live {
+  color: var(--sv-ok);
+  font-weight: var(--sv-weight-medium);
+}
+.wp-status.is-problem {
+  color: var(--sv-problem);
+  font-weight: var(--sv-weight-medium);
+}
+.wp-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-border-strong);
+  flex: none;
+}
+.wp-dot.is-live {
+  background: var(--sv-ok);
+}
+.wp-dot.is-problem {
+  background: var(--sv-problem);
+}
+.wp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+}
+.wp-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sv-space-2);
+}
+.wp-confirm__ask {
+  margin: 0;
+  font-weight: var(--sv-weight-semibold);
+}
+.wp-mic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.wp-select {
+  margin-bottom: 0;
+}
+.wp-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  font-size: var(--sv-text-sm);
+}
+.wp-line.is-ok {
+  color: var(--sv-ok);
+}
+.wp-line.is-problem {
+  color: var(--sv-problem);
+}
+.wp-subtitle {
+  margin: 0 0 var(--sv-space-2);
+  font-size: var(--sv-text-sm);
+  font-weight: var(--sv-weight-semibold);
+  color: var(--sv-text-muted);
+}
+.wp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--sv-space-3);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-pill);
+  color: var(--sv-text-muted);
+  font-size: var(--sv-text-sm);
+}
+.wp-chip.is-heard {
+  border-color: var(--sv-ok);
+  color: var(--sv-text);
+  font-weight: var(--sv-weight-medium);
+}
+.wp-chip__n {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--sv-weight-semibold);
+}
+.wp .tm-plink {
+  margin: 0;
+}

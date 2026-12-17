@@ -37,7 +37,7 @@ function readWac(request: FastifyRequest): string | undefined {
   return r.valid ? r.value : undefined;
 }
 
-function viewAccount(ctx: AppContext, account: Account): Record<string, unknown> {
+export function viewAccount(ctx: AppContext, account: Account): Record<string, unknown> {
   const church = ctx.churches.getById(account.churchId);
   return {
     id: account.id,
@@ -50,7 +50,7 @@ function viewAccount(ctx: AppContext, account: Account): Record<string, unknown>
   };
 }
 
-function clientMeta(request: FastifyRequest): { userAgent: string | null; ip: string | null } {
+export function clientMeta(request: FastifyRequest): { userAgent: string | null; ip: string | null } {
   const ua = request.headers['user-agent'];
   return { userAgent: typeof ua === 'string' ? ua.slice(0, 400) : null, ip: request.ip };
 }
