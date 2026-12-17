@@ -210,6 +210,7 @@ export function ListenerApp(): JSX.Element {
       const info = await fetchChurch(s);
       languagesFetchedAt.current = Date.now();
       S.church.value = info;
+      S.dayLimit.value = info.liveLimitReached === true;
       rememberChurch(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
@@ -224,6 +225,12 @@ export function ListenerApp(): JSX.Element {
       const uiLang = prefs.language ?? (info.interfaceLocales.includes(phoneLanguage()) ? phoneLanguage() : 'en');
       // Without these strings the screen is in English (compiled in) until they come.
       await strings.current?.load(uiLang);
+      // DEMO-CHURCH: the demo has ended: the page says so, in the listener's language, and stops here.
+      if (info.demoEnded === true) {
+        S.errorKind.value = 'demoEnded';
+        S.phase.value = 'error';
+        return;
+      }
 
       if (prefs.language !== null && offered.has(prefs.language)) {
         await choose(prefs.language, prefs);
@@ -390,6 +397,7 @@ export function ListenerApp(): JSX.Element {
         break;
       case 'state':
         S.service.value = message.service;
+        if (message.service.running) S.dayLimit.value = false;
         syncOriginal();
         break;
       case 'text':
@@ -412,6 +420,14 @@ export function ListenerApp(): JSX.Element {
         }
         break;
       }
+      case 'demo-stop':
+        // DEMO-CHURCH: stopped by the demo's daily limit (or its end): the waiting screen says so.
+        if (message.reason === 'limit') S.dayLimit.value = true;
+        else {
+          S.errorKind.value = 'demoEnded';
+          S.phase.value = 'error';
+        }
+        break;
       case 'song-clear':
         S.song.value = null;
         S.songAudioUrl.value = null;
@@ -819,7 +835,7 @@ export function ListenerApp(): JSX.Element {
     return (
       <main class="lv lv--error">
         <p role="alert">{startupLine(S.errorKind.value)}</p>
-        {S.errorKind.value === 'noChurch' || S.errorKind.value === 'noAddress' ? null : (
+        {S.errorKind.value === 'noChurch' || S.errorKind.value === 'noAddress' || S.errorKind.value === 'demoEnded' ? null : (
           <Button
             variant="secondary"
             onClick={() => {

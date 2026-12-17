@@ -46,7 +46,7 @@ function viewAccount(ctx: AppContext, account: Account): Record<string, unknown>
     role: account.role,
     hasPassword: account.hasPassword,
     passkeyCount: ctx.passkeys.countForAccount(account.id),
-    church: church ? { id: church.id, slug: church.slug, name: church.name } : null,
+    church: church ? { id: church.id, slug: church.slug, name: church.name, demoUntil: church.demoUntil, liveMinutesPerDay: church.liveMinutesPerDay } : null,
   };
 }
 

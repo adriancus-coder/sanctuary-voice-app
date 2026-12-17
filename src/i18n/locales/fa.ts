@@ -36,6 +36,8 @@ export const fa: Strings = {
   'song.voiceReadsVerses': 'صدا بیت‌ها را می‌خواند — یک بار، در آغاز بند',
   'waiting.heading': 'به‌زودی شروع می‌شود',
   'waiting.note': 'ترجمه هنوز شروع نشده است. این صفحه خودش شروع می‌شود.',
+  'error.demoEnded': 'دوره آزمایشی این کلیسا به پایان رسیده است. ترجمه دیگر در اینجا در دسترس نیست.',
+  'waiting.dayLimit': 'ترجمه برای امروز به پایان رسید.',
   'audio.tapToHear': 'برای شنیدن اینجا را بزن',
   'headphones.connect': 'برای گوش دادن هدفون وصل کن',
   'headphones.confirmTitle': 'هدفونت را بگذار',

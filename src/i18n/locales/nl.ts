@@ -36,6 +36,8 @@ export const nl: Strings = {
   'song.voiceReadsVerses': 'De stem leest de regels voor — één keer, aan het begin van het couplet',
   'waiting.heading': 'Begint zo',
   'waiting.note': 'De vertaling is nog niet begonnen. Dit scherm begint vanzelf.',
+  'error.demoEnded': 'De demo van deze kerk is afgelopen. De vertaling is hier niet meer beschikbaar.',
+  'waiting.dayLimit': 'De vertaling is voor vandaag afgelopen.',
   'audio.tapToHear': 'Tik hier om te luisteren',
   'headphones.connect': 'Sluit een koptelefoon aan om te luisteren',
   'headphones.confirmTitle': 'Zet je koptelefoon op',

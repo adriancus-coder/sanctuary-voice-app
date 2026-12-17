@@ -36,6 +36,8 @@ export const sv: Strings = {
   'song.voiceReadsVerses': 'Rösten läser verserna — en gång, i början av versen',
   'waiting.heading': 'Börjar snart',
   'waiting.note': 'Översättningen har inte börjat än. Den här skärmen startar av sig själv.',
+  'error.demoEnded': 'Demon för den här församlingen har avslutats. Översättningen finns inte längre här.',
+  'waiting.dayLimit': 'Översättningen är slut för i dag.',
   'audio.tapToHear': 'Tryck här för att höra',
   'headphones.connect': 'Anslut hörlurar för att lyssna',
   'headphones.confirmTitle': 'Sätt på dig hörlurarna',

@@ -52,8 +52,23 @@ export interface AccountIdentity {
   readonly churches: readonly string[] | null;
   /** Church key → the role set at the account service (claim `app_roles`); null when the token carries none. */
   readonly roles: Readonly<Record<string, AccountRole>> | null;
+  /**
+   * DEMO-CHURCH: church key → name, demo end date and daily live minutes (claim
+   * `church_info`, scope `access`); null when the token carries none (an older
+   * account service).
+   */
+  readonly churchInfo: Readonly<Record<string, ChurchInfo>> | null;
   readonly idToken: string;
   readonly refreshToken: string | null;
+}
+
+/** One entry of the `church_info` claim. */
+export interface ChurchInfo {
+  readonly name: string;
+  /** The demo's last day (YYYY-MM-DD, Europe/Oslo); null = not a demo. */
+  readonly demoUntil: string | null;
+  /** Minutes of live translation per day; null = no limit. */
+  readonly liveMinutesPerDay: number | null;
 }
 
 /** The outcome of a refresh: the new identity, or why the session must end, or that the service could not be reached. */
@@ -97,6 +112,33 @@ export function rolesFromClaims(claims: Record<string, unknown>): Readonly<Recor
   const out: Record<string, AccountRole> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof value === 'string' && ACCOUNT_ROLES.includes(value)) out[key] = value as AccountRole;
+  }
+  return out;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Church key → info from the `church_info` claim; entries without a usable name
+ * are left out, a malformed date or limit counts as none; null when there is no
+ * such claim.
+ */
+export function churchInfoFromClaims(claims: Record<string, unknown>): Readonly<Record<string, ChurchInfo>> | null {
+  const raw = claims['church_info'];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out: Record<string, ChurchInfo> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value !== 'object' || value === null) continue;
+    const v = value as Record<string, unknown>;
+    const name = typeof v['name'] === 'string' ? v['name'].trim() : '';
+    if (name.length === 0) continue;
+    const until = v['demo_until'];
+    const minutes = v['live_minutes_per_day'];
+    out[key] = {
+      name,
+      demoUntil: typeof until === 'string' && DAY.test(until) ? until : null,
+      liveMinutesPerDay: typeof minutes === 'number' && Number.isInteger(minutes) && minutes > 0 ? minutes : null,
+    };
   }
   return out;
 }
@@ -251,6 +293,7 @@ export class AccountSignIn {
       emailVerified: claims['email_verified'] === true,
       churches: churchesFromClaims(claims, this.#settings.clientId),
       roles: rolesFromClaims(claims),
+      churchInfo: churchInfoFromClaims(claims),
       idToken: tokens.id_token,
       refreshToken: tokens.refresh_token ?? previousRefresh,
     };

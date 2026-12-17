@@ -36,6 +36,8 @@ export const it: Strings = {
   'song.voiceReadsVerses': 'La voce legge i versi — una volta, all’inizio della strofa',
   'waiting.heading': 'Tra poco si inizia',
   'waiting.note': 'La traduzione non è ancora iniziata. Questa schermata partirà da sola.',
+  'error.demoEnded': 'La demo di questa chiesa è terminata. La traduzione non è più disponibile qui.',
+  'waiting.dayLimit': 'La traduzione è terminata per oggi.',
   'audio.tapToHear': 'Tocca qui per ascoltare',
   'headphones.connect': 'Collega le cuffie per ascoltare',
   'headphones.confirmTitle': 'Metti le cuffie',

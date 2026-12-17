@@ -2490,3 +2490,10 @@ main.tm:focus {
 .tm-member--guest .tm-people__role {
   font-weight: 600;
 }
+
+/* DEMO-CHURCH: "Demo până la …" above every team page of a demo church. */
+.tm-demo {
+  max-width: 72rem;
+  margin: var(--sv-space-3) auto 0;
+  padding: 0 var(--sv-space-4);
+}

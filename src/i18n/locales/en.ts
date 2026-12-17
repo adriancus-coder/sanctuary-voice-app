@@ -44,6 +44,8 @@ export const en: Strings = {
   // Waiting screen
   'waiting.heading': 'Starting soon',
   'waiting.note': 'The translation has not started yet. This screen will begin by itself.',
+  'error.demoEnded': 'This church\'s demo has ended. The translation is no longer available here.',
+  'waiting.dayLimit': 'The translation has ended for today.',
   // Audio needs a tap
   'audio.tapToHear': 'Tap here to hear',
   'headphones.connect': 'Connect headphones to listen',

@@ -15,7 +15,7 @@
  */
 import type { AppContext } from '../context.ts';
 import type { AccountSignIn } from './account-sso.ts';
-import { mayUseChurch } from './account-members.ts';
+import { mayUseChurch, syncChurchInfo } from './account-members.ts';
 import { applyAccountRole } from './account-roles.ts';
 
 /** How often the work list is looked at. */
@@ -78,6 +78,7 @@ export class AccountRefresher {
           ...(outcome.identity.name !== null ? { displayName: outcome.identity.name } : {}),
           ...(outcome.identity.email !== null && outcome.identity.emailVerified ? { email: outcome.identity.email } : {}),
         });
+        syncChurchInfo(this.#ctx, updated, outcome.identity);
         applyAccountRole(this.#ctx, updated, outcome.identity);
       }
     } finally {

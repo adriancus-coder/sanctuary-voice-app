@@ -754,3 +754,41 @@ live service, Members read-only, old sign-in keeps the role);
 `node scripts/browser-roles.ts` (Vite + test provider, headless Chromium at 360
 and 1280 px). **Not verified**: Render, the real account service, real phones.
 
+## 23. Demo churches with an end date (DEMO-CHURCH)
+
+The platform owner makes demo churches at cont.sanctuaryvoice.com (a "Demo" tick
+box with an end date and, optionally, live translation minutes per day). The
+account service sends them in the claim `church_info` (scope `access`):
+`{ "<church key>": { "name", "demo_until", "live_minutes_per_day" } }` for exactly
+the church keys in `apps` (sanctuary-account `docs/INTEGRATION.md` section 4a).
+
+- **Made at the first sign-in** (`auth/account-members.ts`): when none of the
+  token's churches is known here but `church_info` describes one, that church is
+  made with slug = key and the claim's name, then the person joins it as every
+  newcomer does (Guest; with `ROLES_FROM_ACCOUNT=true` the role follows
+  `app_roles`, so the demo's first admin becomes Owner). **Without
+  ROLES_FROM_ACCOUNT the first person stays Guest and the church has no owner
+  here.** A reserved or invalid slug refuses the sign-in (`?account=church_refused`,
+  "Biserica din contul tău nu poate fi creată aici …"). The other refusals stay.
+- **Stored and refreshed**: table `church_demo` (migration 21; a church without a
+  row is a normal church) holds `demo_until` and `live_minutes_per_day`, set from
+  the claim at every account sign-in and background refresh. A token without the
+  claim changes nothing.
+- **How live minutes are counted** (`live/demo-minutes.ts`): the time the church's
+  live service runs, Start to Stop, whatever the number of languages or
+  listeners, per church and Norwegian day (Europe/Oslo), in table `live_usage`.
+  While running it is written every 15 s (and at Stop), in whole seconds; a run
+  across midnight is split between the two days. At the limit the service is
+  stopped like the operator's Stop and everyone connected gets `demo-stop`;
+  Start answers `409 demo_limit` until the next Norwegian day. After the demo's
+  last day Start answers `403 demo_ended`, `/listen` too, and a service still
+  running at midnight is stopped.
+- **Screens**: every team page shows "Demo până la <data>" and, with a limit,
+  "Traducere live azi: N din M min" (read every 30 s) or "Limita zilnică de
+  traducere a demo-ului a fost atinsă (M min)." The listener page `/<slug>` of an
+  ended demo says "Demo-ul acestei biserici s-a încheiat …"; after the daily limit
+  the waiting screen says "Traducerea s-a încheiat pentru azi." (two new listener
+  strings in all 26 built-in languages; churches' generated languages show them in
+  English until regenerated).
+- Browser pass: `node scripts/browser-demo.ts [out]`.
+

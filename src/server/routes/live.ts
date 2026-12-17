@@ -15,7 +15,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
-import { notFound, forbidden, tooMany, badRequest } from '../errors.ts';
+import { AppError, notFound, forbidden, tooMany, badRequest } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireAuth, currentAuth, requireTeam } from '../auth/guard.ts';
 import { newId, newDeviceCode, nowIso } from '../ids.ts';
@@ -67,6 +67,8 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
   // ── Operator (signed-in team) ───────────────────────────────────────────
   app.post('/api/live/start', async (request, reply) => {
     const { account } = requireTeam(ctx, request);
+    // DEMO-CHURCH: no Start after the demo's end or at today's limit.
+    if (!ctx.live.isRunning(account.churchId)) ctx.demoMinutes.assertMayStart(account.churchId);
     const state = await ctx.live.start(account.churchId);
     // Make sure every quick signal is ready in every language; never blocks Start.
     void ctx.signalService.prepare(account.churchId).catch(() => undefined);
@@ -92,7 +94,13 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.get('/api/live/state', (request, reply) => {
     const { account } = requireAuth(ctx, request);
     // `listeners`: how many listeners are connected now (all a guest sees of them).
-    return reply.send({ state: ctx.live.snapshot(account.churchId), listeners: ctx.hub.countListeners(account.churchId) });
+    // `demo`: the demo's end date and today's live minutes (DEMO-CHURCH); null for a normal church.
+    const demo = ctx.demoMinutes.status(account.churchId);
+    return reply.send({
+      state: ctx.live.snapshot(account.churchId),
+      listeners: ctx.hub.countListeners(account.churchId),
+      demo: demo.demoUntil !== null ? demo : null,
+    });
   });
 
   app.get('/api/live/operator-token', async (request, reply) => {
@@ -121,6 +129,8 @@ export function registerLiveRoutes(app: FastifyInstance, ctx: AppContext): void 
     const slug = (request.params as { slug: string }).slug;
     const church = ctx.churches.getBySlug(slug);
     if (!church) throw notFound('No church at this address.');
+    // DEMO-CHURCH: an ended demo translates for nobody.
+    if (ctx.demoMinutes.status(church.id).ended) throw new AppError(403, 'demo_ended', 'The demo of this church has ended.');
     const body = parseBody(listenBody, request.body);
     const livekit = requireLiveKit(ctx.config.livekit);
     const deviceCode = body.deviceCode ?? newDeviceCode();

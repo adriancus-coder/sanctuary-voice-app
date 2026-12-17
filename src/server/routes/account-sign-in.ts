@@ -23,7 +23,7 @@ const PENDING_COOKIE = 'sv_account_login';
 const LIMIT = { rateLimit: { max: 30, timeWindow: '1 minute' } };
 
 /** What the sign-in page is told when the account sign-in did not end in a session. */
-export type AccountNotice = 'unreachable' | 'expired' | 'cancelled' | 'failed' | 'no_app' | 'no_email' | 'unknown' | 'disabled' | 'no_church' | 'unknown_church';
+export type AccountNotice = 'unreachable' | 'expired' | 'cancelled' | 'failed' | 'no_app' | 'no_email' | 'unknown' | 'disabled' | 'no_church' | 'unknown_church' | 'church_refused';
 
 /** A path on the team app to return to: only a plain local path, never another site. */
 export function safeNext(next: unknown): string {

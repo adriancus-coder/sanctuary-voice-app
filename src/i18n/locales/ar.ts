@@ -36,6 +36,8 @@ export const ar: Strings = {
   'song.voiceReadsVerses': 'الصوت يقرأ الأبيات — مرة واحدة، في بداية المقطع',
   'waiting.heading': 'تبدأ قريبًا',
   'waiting.note': 'لم تبدأ الترجمة بعد. ستبدأ هذه الشاشة وحدها.',
+  'error.demoEnded': 'انتهت الفترة التجريبية لهذه الكنيسة. لم تعد الترجمة متاحة هنا.',
+  'waiting.dayLimit': 'انتهت الترجمة لهذا اليوم.',
   'audio.tapToHear': 'اضغط هنا لتسمع',
   'headphones.connect': 'وصّل سماعات الأذن لتستمع',
   'headphones.confirmTitle': 'ضع سماعات الأذن',

@@ -36,6 +36,7 @@ import { SongTranslationStore } from './bridge/song-store.ts';
 import { MeteredTranslator, TextQuota, TextUsageStore } from './ai/quota.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
+import { DemoMinutes } from './live/demo-minutes.ts';
 import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
 
 export interface AppContext {
@@ -88,6 +89,8 @@ export interface AppContext {
   readonly help: HelpDesk;
   /** Sorts a listener's own description of a problem; null without an engine key. */
   readonly helpTriage: HelpTriage | null;
+  /** DEMO-CHURCH: live minutes per day, the daily limit and the demo's end. */
+  readonly demoMinutes: DemoMinutes;
 }
 
 export interface ContextOverrides {
@@ -106,6 +109,8 @@ export interface ContextOverrides {
   readonly songResumeAfterMs?: number;
   /** The AI that sorts a listener's description of a problem; pass null to run without it. */
   readonly helpTriage?: HelpTriage | null;
+  /** The clock of the demo minutes (tests move it by hand). */
+  readonly demoNow?: () => number;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -157,6 +162,21 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     enabled: (churchId) => churchSettings.get(churchId).pauseAtSongs,
     ...(overrides.songResumeAfterMs !== undefined ? { resumeAfterMs: overrides.songResumeAfterMs } : {}),
   });
+  const delays = new DelayTracker();
+  const demoMinutes = new DemoMinutes({
+    db,
+    churches,
+    live,
+    hub,
+    log,
+    // The same as the operator's Stop (routes/live.ts).
+    stop: async (churchId) => {
+      await live.stop(churchId);
+      delays.clear(churchId);
+      help.clearChurch(churchId);
+    },
+    ...(overrides.demoNow !== undefined ? { now: overrides.demoNow } : {}),
+  });
   const bridge = new BridgeHub({ store: bridgeStore, songs, songPause, live, log, languagesOf, sendsText: (churchId) => churchSettings.get(churchId).bridgeText });
   return {
     config,
@@ -181,7 +201,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     blockedDevices: new BlockedDeviceStore(db),
     deviceHistory: new DeviceHistoryStore(db),
     diagnostics: new DiagnosticStore(db),
-    delays: new DelayTracker(),
+    delays,
     signals,
     signalCues,
     signalService,
@@ -197,5 +217,6 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     glossary,
     help,
     helpTriage,
+    demoMinutes,
   };
 }

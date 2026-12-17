@@ -148,12 +148,15 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
 
   // Sessions started through the church account re-read their access in the background.
   const stopRefresh = ctx.accountSignIn !== null ? new AccountRefresher(ctx, ctx.accountSignIn).start() : (): void => undefined;
+  // DEMO-CHURCH: live minutes of demo churches are counted and their daily limit kept.
+  const stopDemoMinutes = ctx.demoMinutes.start();
 
   // Stop every running live service when the app closes, so engine and LiveKit
   // connections are not left open on shutdown.
   app.addHook('onClose', async () => {
     clearInterval(pruneTimer);
     stopRefresh();
+    stopDemoMinutes();
     await ctx.bridge.close();
     ctx.songPause.close();
     await ctx.live.stopAll();

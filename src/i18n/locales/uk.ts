@@ -36,6 +36,8 @@ export const uk: Strings = {
   'song.voiceReadsVerses': 'Голос читає рядки — один раз, на початку куплету',
   'waiting.heading': 'Незабаром почнеться',
   'waiting.note': 'Переклад ще не почався. Цей екран запуститься сам.',
+  'error.demoEnded': 'Демоверсія цієї церкви закінчилася. Переклад тут більше недоступний.',
+  'waiting.dayLimit': 'Переклад на сьогодні завершено.',
   'audio.tapToHear': 'Торкніться тут, щоб чути',
   'headphones.connect': 'Підключіть навушники, щоб слухати',
   'headphones.confirmTitle': 'Одягніть навушники',

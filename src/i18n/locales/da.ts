@@ -36,6 +36,8 @@ export const da: Strings = {
   'song.voiceReadsVerses': 'Stemmen læser versene — én gang, i starten af verset',
   'waiting.heading': 'Starter snart',
   'waiting.note': 'Oversættelsen er ikke startet endnu. Denne skærm starter af sig selv.',
+  'error.demoEnded': 'Demoen for denne menighed er slut. Oversættelsen er ikke længere tilgængelig her.',
+  'waiting.dayLimit': 'Oversættelsen er slut for i dag.',
   'audio.tapToHear': 'Tryk her for at høre',
   'headphones.connect': 'Tilslut høretelefoner for at lytte',
   'headphones.confirmTitle': 'Tag høretelefonerne på',

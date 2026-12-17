@@ -36,6 +36,8 @@ export const ja: Strings = {
   'song.voiceReadsVerses': '音声が歌詞を読みます — 節の始めに一度だけ',
   'waiting.heading': 'まもなく始まります',
   'waiting.note': '通訳はまだ始まっていません。この画面は自動的に始まります。',
+  'error.demoEnded': 'この教会のデモは終了しました。ここでは翻訳をご利用いただけません。',
+  'waiting.dayLimit': '本日の翻訳は終了しました。',
   'audio.tapToHear': 'ここをタップして聞く',
   'headphones.connect': '聞くにはイヤホンをつないでください',
   'headphones.confirmTitle': 'イヤホンをつけてください',

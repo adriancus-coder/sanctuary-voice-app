@@ -33,9 +33,9 @@ function ErrorLine({ text }: { text: string | null }): JSX.Element | null {
 }
 
 /** What the server said when the church-account sign-in came back without a session (`?account=` on the sign-in page). */
-type AccountNotice = 'unreachable' | 'expired' | 'cancelled' | 'failed' | 'no_app' | 'no_email' | 'unknown' | 'disabled' | 'no_church' | 'unknown_church';
-const NOTICES: readonly AccountNotice[] = ['unreachable', 'expired', 'cancelled', 'failed', 'no_app', 'no_email', 'unknown', 'disabled', 'no_church', 'unknown_church'];
-const NO_ACCESS: readonly AccountNotice[] = ['no_app', 'no_email', 'unknown', 'disabled', 'no_church', 'unknown_church'];
+type AccountNotice = 'unreachable' | 'expired' | 'cancelled' | 'failed' | 'no_app' | 'no_email' | 'unknown' | 'disabled' | 'no_church' | 'unknown_church' | 'church_refused';
+const NOTICES: readonly AccountNotice[] = ['unreachable', 'expired', 'cancelled', 'failed', 'no_app', 'no_email', 'unknown', 'disabled', 'no_church', 'unknown_church', 'church_refused'];
+const NO_ACCESS: readonly AccountNotice[] = ['no_app', 'no_email', 'unknown', 'disabled', 'no_church', 'unknown_church', 'church_refused'];
 
 /** Reads the notice once and takes it out of the address, so a reload starts clean. */
 function takeAccountNotice(): AccountNotice | null {

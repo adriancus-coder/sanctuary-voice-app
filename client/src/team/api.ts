@@ -16,7 +16,17 @@ export interface Account {
   readonly role: Role;
   readonly hasPassword?: boolean;
   readonly passkeyCount?: number;
-  readonly church?: { readonly slug: string; readonly name: string } | null;
+  /** DEMO-CHURCH: `demoUntil` is the demo's last day (YYYY-MM-DD); null/absent for a normal church. */
+  readonly church?: { readonly slug: string; readonly name: string; readonly demoUntil?: string | null; readonly liveMinutesPerDay?: number | null } | null;
+}
+/** DEMO-CHURCH: the demo's end and today's live minutes (from /api/live/state). */
+export interface DemoStatus {
+  readonly demoUntil: string | null;
+  readonly ended: boolean;
+  readonly limitMinutes: number | null;
+  readonly usedMinutes: number;
+  readonly usedSeconds: number;
+  readonly limitReached: boolean;
 }
 /** One of the signed-in person's passkeys. */
 export interface Passkey {
@@ -277,7 +287,7 @@ export const api = {
   invitations: () => call<{ invitations: PendingInvitation[] }>('GET', '/api/team/invitations'),
   cancelInvitation: (id: string) => call<{ ok: boolean }>('DELETE', `/api/team/invitations/${enc(id)}`),
 
-  state: () => call<{ state: ServiceSnapshot; listeners?: number }>('GET', '/api/live/state'),
+  state: () => call<{ state: ServiceSnapshot; listeners?: number; demo?: DemoStatus | null }>('GET', '/api/live/state'),
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),
   stop: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/stop'),
   operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),

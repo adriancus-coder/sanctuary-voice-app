@@ -23,6 +23,13 @@ import { isValidLanguage } from '../churches/language-code.ts';
 
 const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
 
+/** DEMO-CHURCH: what a listener page needs to know of a demo; nothing for a normal church. */
+function demoView(ctx: AppContext, churchId: string): { demoEnded?: true; liveLimitReached?: true } {
+  const s = ctx.demoMinutes.status(churchId);
+  if (s.demoUntil === null) return {};
+  return { ...(s.ended ? { demoEnded: true } : {}), ...(s.limitReached && !ctx.live.isRunning(churchId) ? { liveLimitReached: true } : {}) };
+}
+
 /** The church's event languages as the listener's choose-language screen shows them. */
 export function listenerLanguages(ctx: AppContext, churchId: string): ListenerLanguage[] {
   return ctx.churchLanguages.list(churchId).map((l) => {
@@ -60,6 +67,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       showFlags: ctx.churchSettings.get(church.id).showFlags,
       // The team allows the mixer's own sound at songs (the line-out offers its balance before the service).
       songOriginal: ctx.churchSettings.get(church.id).songOriginal,
+      // DEMO-CHURCH: the demo's last day has passed (the page says so); today's live minutes are spent.
+      ...demoView(ctx, church.id),
     });
   });
 
