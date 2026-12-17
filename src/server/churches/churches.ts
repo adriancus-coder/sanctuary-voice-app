@@ -14,6 +14,16 @@ export interface Church {
   readonly name: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** DEMO-CHURCH: the demo's last day (YYYY-MM-DD, Europe/Oslo), from the church account; null = not a demo. */
+  readonly demoUntil: string | null;
+  /** Minutes of live translation allowed per day (Europe/Oslo); null = no limit. */
+  readonly liveMinutesPerDay: number | null;
+}
+
+/** What the church account says about a church (claim `church_info`). */
+export interface DemoInfo {
+  readonly demoUntil: string | null;
+  readonly liveMinutesPerDay: number | null;
 }
 
 interface ChurchRow {
@@ -22,6 +32,8 @@ interface ChurchRow {
   name: string;
   created_at: string;
   updated_at: string;
+  demo_until: string | null;
+  live_minutes_per_day: number | null;
 }
 
 const rowToChurch = (r: ChurchRow): Church => ({
@@ -30,7 +42,12 @@ const rowToChurch = (r: ChurchRow): Church => ({
   name: r.name,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  demoUntil: r.demo_until,
+  liveMinutesPerDay: r.live_minutes_per_day,
 });
+
+/** A church with its demo row (DEMO-CHURCH), if any. */
+const SELECT = 'SELECT c.*, d.demo_until, d.live_minutes_per_day FROM church c LEFT JOIN church_demo d ON d.church_id = c.id';
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])?$/;
 /** Reserved so a church slug can never shadow an app route under the public origin. */
@@ -71,20 +88,38 @@ export class ChurchStore {
     assertValidSlug(slug);
     if (this.getBySlug(slug)) throw conflict(`The address "${slug}" is already taken.`, 'slug_taken');
     const now = nowIso();
-    const church: Church = { id: newId('ch'), slug, name, createdAt: now, updatedAt: now };
+    const church: Church = { id: newId('ch'), slug, name, createdAt: now, updatedAt: now, demoUntil: null, liveMinutesPerDay: null };
     this.#db
       .prepare('INSERT INTO church (id, slug, name, created_at, updated_at) VALUES (@id, @slug, @name, @createdAt, @updatedAt)')
       .run(church);
     return church;
   }
 
+  /** DEMO-CHURCH: stores what the church account says; returns the church as it is now. */
+  setDemo(id: string, info: DemoInfo): Church | undefined {
+    const current = this.getById(id);
+    if (!current) return undefined;
+    const limit = info.demoUntil !== null ? info.liveMinutesPerDay : null;
+    if (current.demoUntil === info.demoUntil && current.liveMinutesPerDay === limit) return current;
+    if (info.demoUntil === null) this.#db.prepare('DELETE FROM church_demo WHERE church_id = ?').run(id);
+    else {
+      this.#db
+        .prepare(
+          `INSERT INTO church_demo (church_id, demo_until, live_minutes_per_day) VALUES (?, ?, ?)
+           ON CONFLICT (church_id) DO UPDATE SET demo_until = excluded.demo_until, live_minutes_per_day = excluded.live_minutes_per_day`,
+        )
+        .run(id, info.demoUntil, limit);
+    }
+    return this.getById(id);
+  }
+
   getById(id: string): Church | undefined {
-    const row = this.#db.prepare('SELECT * FROM church WHERE id = ?').get(id) as ChurchRow | undefined;
+    const row = this.#db.prepare(`${SELECT} WHERE c.id = ?`).get(id) as ChurchRow | undefined;
     return row ? rowToChurch(row) : undefined;
   }
 
   getBySlug(slug: string): Church | undefined {
-    const row = this.#db.prepare('SELECT * FROM church WHERE slug = ?').get(slug) as ChurchRow | undefined;
+    const row = this.#db.prepare(`${SELECT} WHERE c.slug = ?`).get(slug) as ChurchRow | undefined;
     return row ? rowToChurch(row) : undefined;
   }
 
@@ -105,7 +140,7 @@ export class ChurchStore {
   }
 
   list(): Church[] {
-    const rows = this.#db.prepare('SELECT * FROM church ORDER BY created_at ASC').all() as ChurchRow[];
+    const rows = this.#db.prepare(`${SELECT} ORDER BY c.created_at ASC`).all() as ChurchRow[];
     return rows.map(rowToChurch);
   }
 }

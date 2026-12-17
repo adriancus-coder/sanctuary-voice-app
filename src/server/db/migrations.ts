@@ -537,6 +537,30 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 21,
+    name: 'demo_church',
+    up: (db) => {
+      db.exec(`
+        -- DEMO-CHURCH: from the church account's claim church_info. demo_until is
+        -- the demo's last day (YYYY-MM-DD, it ends at midnight Europe/Oslo).
+        -- live_minutes_per_day: the daily limit of live translation, NULL = none.
+        -- A church without a row is not a demo: every existing church stays as it is.
+        CREATE TABLE church_demo (
+          church_id            TEXT PRIMARY KEY REFERENCES church(id) ON DELETE CASCADE,
+          demo_until           TEXT NOT NULL,
+          live_minutes_per_day INTEGER
+        ) STRICT;
+        -- Seconds the live translation ran per church and day (Europe/Oslo).
+        CREATE TABLE live_usage (
+          church_id TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          day       TEXT NOT NULL,
+          seconds   INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (church_id, day)
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
