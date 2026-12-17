@@ -26,6 +26,7 @@ import { registerLineOutRoutes } from './routes/lineout.ts';
 import { registerFrontRoutes } from './routes/front.ts';
 import { registerTeamHost } from './routes/team-host.ts';
 import { registerAccountSignInRoutes } from './routes/account-sign-in.ts';
+import { registerWorshipPanelRoutes } from './routes/worship-panel.ts';
 import { AccountRefresher } from './auth/account-refresh.ts';
 
 /** The built client, served in production; absent in tests and before the first build. */
@@ -117,6 +118,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
   registerBridgeRoutes(app, ctx);
+  registerWorshipPanelRoutes(app, ctx);
   registerLineOutRoutes(app, ctx);
 
   // The worship app's server connects with Socket.IO on this same HTTP server.

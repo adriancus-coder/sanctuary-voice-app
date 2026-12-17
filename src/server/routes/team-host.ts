@@ -3,7 +3,8 @@
  *
  * With TEAM_ORIGIN set:
  *   - on the team host, the team pages are at the root (`/` is Live,
- *     `/members`, `/glossary`, `/settings`, `/qr`, `/invite`, `/reset`), the
+ *     `/members`, `/glossary`, `/settings`, `/qr`, `/invite`, `/reset`,
+ *     `/worship-panel`), the
  *     API, the live channel and the app's own files are served as on any host,
  *     a leftover `/team…` address drops its prefix, and every other page (a
  *     church's address, a line-out page, the front page's own paths) moves to
@@ -22,7 +23,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../context.ts';
 
 /** The team app's pages, as addresses on the team host. */
-export const TEAM_ROOT_PAGES: readonly string[] = Object.freeze(['/', '/members', '/glossary', '/settings', '/qr', '/invite', '/reset']);
+export const TEAM_ROOT_PAGES: readonly string[] = Object.freeze(['/', '/members', '/glossary', '/settings', '/qr', '/invite', '/reset', '/worship-panel']);
 
 /** The mark the client looks for: the team app is at the root of this host. */
 export const TEAM_ROOT_META = '<meta name="sv-team-root" content="1" />';
