@@ -792,3 +792,36 @@ the church keys in `apps` (sanctuary-account `docs/INTEGRATION.md` section 4a).
   English until regenerated).
 - Browser pass: `node scripts/browser-demo.ts [out]`.
 
+
+## 24. The live translation from the worship app's operator console (WORSHIP-TRANSLATE-PANEL)
+
+An Owner or Operator of a church runs the live translation from the worship app's operator
+console (`/events/:id/operator` there), in the same tab, without opening this app.
+
+- **Who sees it** (`src/server/routes/worship-panel.ts`): each time the console loads, the worship
+  app's server calls `POST /api/bridge/operator-panel` with the church's **pairing token** and
+  `{ sub, churchKey, origin }`. Allowed only when the pairing's church has the address
+  `churchKey` and the team member of that church linked to `sub` (church-account sign-in) is an
+  owner or operator and not disabled. Otherwise `{ allowed: false, reason: other_church |
+  not_member | role }` and the console shows nothing. 401 `unpaired` without a live pairing.
+- **The panel** is the page `/team/worship-panel?c=<code>` (`/worship-panel` on `TEAM_ORIGIN`),
+  `client/src/team/WorshipPanel.tsx`, framed by the worship app. The code (one-time, 2 min, hash in
+  memory, `src/server/bridge/panel-grants.ts`) is traded at `POST /api/team/worship-panel/session`
+  for an ordinary team session cookie of that person (the role is read again then). The worship
+  app and this app are the same site (`*.sanctuaryvoice.com`), so the cookie works in the frame.
+  Only that page, and only with a live code, gets `frame-ancestors 'self' <the worship origin>`;
+  every other page keeps `'self'`. The service worker never keeps that page.
+- **No second engine**: the panel is the team app's own `createLiveSession` (realtime channel,
+  state, roster, languages, Web Lock for the sending tab, screen wake lock) and `OperatorMic`
+  (device, level, sending to the church's room, reconnecting by itself), with the browser's leave
+  question off (`askBeforeLeaving: false`): the worship page asks "Oprești și traducerea?" itself.
+  Start / Stop / state are the same as on every Live screen of the church; one Stop stops it for all.
+- **postMessage** (`client/src/team/worship-panel-link.ts`): the panel posts `state` (running,
+  mic, reconnecting, height) to the worship origin only; it accepts only `{ source: 'worship',
+  type: 'stop', id }` from its parent window at that origin and answers `stopped`.
+- **Strings**: `panel.*`, `error.panel_code`, `error.panel_role` (ro / en / nb); the panel follows
+  the worship app's language (`lang`) and theme (`theme`) and does not change the team's saved language.
+- **Browser pass**: `LIVEKIT_SERVER=<livekit-server binary> node scripts/browser-worship-panel.ts
+  [out]` (needs `../worship-app` with its dependencies, Chromium, ports 7880, 8080, 5173 free).
+- **Not verified**: the real domains on Render (the frame, the cookie in the frame on Safari),
+  LiveKit Cloud, a real microphone, real phones.
