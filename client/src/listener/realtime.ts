@@ -112,6 +112,8 @@ export type ServerMessage =
   | { readonly t: 'command'; readonly command: string; readonly data?: Record<string, unknown> }
   | { readonly t: 'song'; readonly hash: string; readonly title: string; readonly section: string; readonly text: string; readonly nextLabel: string | null; readonly nextLine: string | null; readonly audioUrl: string | null; readonly translated?: boolean }
   | { readonly t: 'song-clear' }
+  /** DEMO-CHURCH: the translation was stopped by the demo's daily limit or its end. */
+  | { readonly t: 'demo-stop'; readonly reason: 'limit' | 'ended'; readonly minutes: number | null }
   /** The church's event languages changed (one was added mid-service). */
   | { readonly t: 'languages'; readonly languages: readonly EventLanguage[] }
   | { readonly t: 'listeners'; readonly listeners: readonly ListenerInfo[] }

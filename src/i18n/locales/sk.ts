@@ -36,6 +36,8 @@ export const sk: Strings = {
   'song.voiceReadsVerses': 'Hlas číta verše — raz, na začiatku slohy',
   'waiting.heading': 'Čoskoro začne',
   'waiting.note': 'Preklad sa ešte nezačal. Táto obrazovka sa spustí sama.',
+  'error.demoEnded': 'Ukážka tohto zboru sa skončila. Preklad tu už nie je k dispozícii.',
+  'waiting.dayLimit': 'Preklad sa na dnes skončil.',
   'audio.tapToHear': 'Ťuknite sem, aby ste počuli',
   'headphones.connect': 'Pripojte slúchadlá, aby ste mohli počúvať',
   'headphones.confirmTitle': 'Nasaďte si slúchadlá',

@@ -36,6 +36,8 @@ export const hu: Strings = {
   'song.voiceReadsVerses': 'A hang felolvassa a sorokat — egyszer, a versszak elején',
   'waiting.heading': 'Hamarosan kezdődik',
   'waiting.note': 'A fordítás még nem kezdődött el. Ez a képernyő magától indul.',
+  'error.demoEnded': 'Ennek a gyülekezetnek a bemutatója véget ért. A fordítás itt már nem érhető el.',
+  'waiting.dayLimit': 'A fordítás mára véget ért.',
   'audio.tapToHear': 'Koppints ide a hallgatáshoz',
   'headphones.connect': 'Csatlakoztass fülhallgatót a hallgatáshoz',
   'headphones.confirmTitle': 'Tedd fel a fülhallgatót',

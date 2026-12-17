@@ -36,6 +36,8 @@ export const bg: Strings = {
   'song.voiceReadsVerses': 'Гласът чете стиховете — веднъж, в началото на строфата',
   'waiting.heading': 'Започва скоро',
   'waiting.note': 'Преводът още не е започнал. Този екран ще започне сам.',
+  'error.demoEnded': 'Демото на тази църква приключи. Преводът вече не е наличен тук.',
+  'waiting.dayLimit': 'Преводът за днес приключи.',
   'audio.tapToHear': 'Докосни тук, за да чуваш',
   'headphones.connect': 'Свържи слушалки, за да слушаш',
   'headphones.confirmTitle': 'Сложи си слушалките',

@@ -36,6 +36,8 @@ export const tr: Strings = {
   'song.voiceReadsVerses': 'Ses dizeleri okur — bir kez, kıtanın başında',
   'waiting.heading': 'Birazdan başlıyor',
   'waiting.note': 'Çeviri henüz başlamadı. Bu ekran kendiliğinden başlayacak.',
+  'error.demoEnded': 'Bu kilisenin demosu sona erdi. Çeviri artık burada kullanılamıyor.',
+  'waiting.dayLimit': 'Çeviri bugünlük sona erdi.',
   'audio.tapToHear': 'Duymak için buraya dokun',
   'headphones.connect': 'Dinlemek için kulaklık bağla',
   'headphones.confirmTitle': 'Kulaklığını tak',

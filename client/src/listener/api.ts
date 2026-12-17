@@ -23,6 +23,10 @@ export interface ChurchInfo {
   readonly showFlags?: boolean;
   /** The team allows the mixer's own sound at songs (absent from an older server: not allowed). */
   readonly songOriginal?: boolean;
+  /** DEMO-CHURCH: the church's demo has ended (absent otherwise). */
+  readonly demoEnded?: boolean;
+  /** DEMO-CHURCH: today's live translation time of the demo is spent (absent otherwise). */
+  readonly liveLimitReached?: boolean;
 }
 export interface Bundle {
   readonly lang: string;

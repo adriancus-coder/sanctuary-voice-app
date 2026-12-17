@@ -36,6 +36,8 @@ export const fi: Strings = {
   'song.voiceReadsVerses': 'Ääni lukee säkeet — kerran, säkeistön alussa',
   'waiting.heading': 'Alkaa pian',
   'waiting.note': 'Käännös ei ole vielä alkanut. Tämä näkymä käynnistyy itsestään.',
+  'error.demoEnded': 'Tämän seurakunnan demo on päättynyt. Käännös ei ole enää saatavilla täällä.',
+  'waiting.dayLimit': 'Käännös on päättynyt tältä päivältä.',
   'audio.tapToHear': 'Napauta tästä kuullaksesi',
   'headphones.connect': 'Yhdistä kuulokkeet kuunnellaksesi',
   'headphones.confirmTitle': 'Laita kuulokkeet päähän',

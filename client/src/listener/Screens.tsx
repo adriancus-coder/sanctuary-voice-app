@@ -150,7 +150,7 @@ export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): J
       </header>
       <div class="lv-waiting-body">
         <h2 class="lv-heading">{t('waiting.heading')}</h2>
-        <p class="lv-note">{t('waiting.note')}</p>
+        <p class="lv-note">{t(S.dayLimit.value ? 'waiting.dayLimit' : 'waiting.note')}</p>
       </div>
       <div class="lv-foot">
         <Pill icon="language" onClick={onChangeLanguage}>

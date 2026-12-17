@@ -36,6 +36,8 @@ export const zh: Strings = {
   'song.voiceReadsVerses': '语音朗读歌词 — 每段开始时读一次',
   'waiting.heading': '即将开始',
   'waiting.note': '翻译还没有开始。这个画面会自动开始。',
+  'error.demoEnded': '本教会的试用已结束。此处不再提供翻译。',
+  'waiting.dayLimit': '今天的翻译已结束。',
   'audio.tapToHear': '点这里收听',
   'headphones.connect': '请连接耳机收听',
   'headphones.confirmTitle': '请戴上耳机',

@@ -21,6 +21,7 @@ import { holdsLiveSession, inAppTarget, TeamRouter, type TeamPage } from './nav.
 import { Operator } from './Operator.tsx';
 import { createLiveSession } from './session-browser.ts';
 import { TeamBar } from './TeamBar.tsx';
+import { DemoBanner } from './DemoBanner.tsx';
 import { QrPrint } from './QrPrint.tsx';
 import { Settings } from './Settings.tsx';
 import { Glossary } from './Glossary.tsx';
@@ -223,6 +224,7 @@ export function TeamApp(): JSX.Element {
       return (
         <>
           <TeamBar account={account} current={page === 'glossary' ? 'glossary' : 'translate'} onSignOut={signOut} />
+          <DemoBanner account={account} />
           {page === 'glossary' ? <Glossary account={account} onSignOut={signOut} /> : <GuestHome account={account} onSignOut={signOut} />}
         </>
       );
@@ -231,6 +233,7 @@ export function TeamApp(): JSX.Element {
     return (
       <>
         <TeamBar account={account} current={page} onSignOut={signOut} />
+        <DemoBanner account={account} />
         {running && page !== 'translate' ? <LiveStrip session={session} /> : null}
         {page === 'settings' ? (
           <Settings account={account} onSignOut={signOut} />

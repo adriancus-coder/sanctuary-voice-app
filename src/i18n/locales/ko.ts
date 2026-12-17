@@ -36,6 +36,8 @@ export const ko: Strings = {
   'song.voiceReadsVerses': '음성이 가사를 읽습니다 — 절이 시작될 때 한 번',
   'waiting.heading': '곧 시작합니다',
   'waiting.note': '통역이 아직 시작되지 않았습니다. 이 화면은 자동으로 시작됩니다.',
+  'error.demoEnded': '이 교회의 체험판이 끝났습니다. 이곳에서는 더 이상 번역을 이용할 수 없습니다.',
+  'waiting.dayLimit': '오늘의 통역이 끝났습니다.',
   'audio.tapToHear': '여기를 눌러 들으세요',
   'headphones.connect': '들으려면 이어폰을 연결하세요',
   'headphones.confirmTitle': '이어폰을 착용하세요',
