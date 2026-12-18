@@ -251,6 +251,17 @@ try {
     await page.screenshot({ path: `${OUT}/${tag}-2-panou-pornit.png` });
     ok('Start from the panel: the service runs and the microphone captured in the worship tab is in the church\'s room');
 
+    // LIVE-STATUS: the Live screen's own status card, inside the panel.
+    await frame.locator('.ls').waitFor();
+    await frame.locator('.ls-row', { hasText: 'trimite, sunetul ajunge' }).waitFor();
+    await frame.getByRole('button', { name: 'Detalii' }).click();
+    await frame.locator('.ls-lines li', { hasText: 'Traducerea a pornit' }).first().waitFor();
+    await page.waitForTimeout(400); // the frame takes its new height
+    await page.locator('#sv-panel').scrollIntoViewIfNeeded();
+    await page.locator('#sv-panel').screenshot({ path: `${OUT}/${tag}-2b-stare-live.png` });
+    await frame.getByRole('button', { name: 'Mai puține detalii' }).click();
+    ok('the Live screen\'s status card in the panel: the microphone row, "Detalii", the timeline');
+
     // Moving around the console: Program / Adaugă, a search, the projector settings.
     await frame.evaluate(() => {
       (window as unknown as { wpMark: number }).wpMark = 42;
