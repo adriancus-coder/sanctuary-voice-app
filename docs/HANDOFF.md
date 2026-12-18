@@ -825,3 +825,46 @@ console (`/events/:id/operator` there), in the same tab, without opening this ap
   [out]` (needs `../worship-app` with its dependencies, Chromium, ports 7880, 8080, 5173 free).
 - **Not verified**: the real domains on Render (the frame, the cookie in the frame on Safari),
   LiveKit Cloud, a real microphone, real phones.
+
+## 25. Live status card and the live event log (LIVE-STATUS)
+
+What is happening in the live translation, for Owner and Operator, on the Live screen and inside
+the worship app's translation panel; and the same events as lines in the server log.
+
+- **The card** "Stare live" (`client/src/team/LiveStatusCard.tsx`, rules in `live-status.ts`):
+  first in the Live screen's column; in the worship panel (`WorshipPanel.tsx`) the same component,
+  unframed, while the service runs. One line per part, each green / amber / red / grey with a mark
+  (✓ ! ✕ ·) and words: microphone (device, level, sending, muted by the system, sent from another
+  tab), connection to LiveKit (livekit-client `ConnectionQuality`; round trip, packet loss and
+  upload bitrate from `getSenderStats()` every 2 s; reconnects this page), one line per stream
+  (language or language/voice: starting / running / reconnecting / stopped / error, the reason in
+  words, delay speech → translation, seconds since the last translated audio; amber after 60 s
+  without output while people listen), listeners (total, per language, poor connection from the
+  phones' existing `health.weak`), songs (song on screen: translation ready / from the cache /
+  being translated / held back by the quota; SONG-ORIGINAL on/off), a demo's minutes today.
+  "Detalii" shows the figures and the last 30 events newest first; "Copiază" copies them with a
+  heading line. Strings `ls.*` (ro / en / nb).
+- **Server**: `GET /api/live/status` (`routes/live-status.ts`, `requireTeam`: Guest 403 `guest`)
+  gives the streams (`LiveService.diagnostics()`), the last 30 events, the song and the demo; the
+  card reads it every 3 s while visible. `POST /api/live/events` takes only the page's own
+  `op_reconnecting`, `op_reconnected`, `op_lost`, `op_quality` (30 a minute).
+- **Event log** (`src/server/live/event-log.ts`): one raw line per event,
+  `live_event church=<slug> lang=<x> kind=<kind> code=<code> detail=<detail>` (missing = `-`,
+  a value with a space, quote or `=` in JSON double quotes), and a row in `live_event`
+  (migration 22), the last 500 per church, deleted after 7 days (hourly sweep and never shown
+  older). Details are cut to 160 characters and anything like a key, token, `key=` parameter or
+  JWT is replaced before it is written. No audio, no transcript text.
+- **Kinds**: `service_start`, `service_stop` (code `team` / `demo` / `shutdown`), `mic_joined`,
+  `mic_left`, `livekit_reconnecting|reconnected|lost|rejoined` (the server's worker),
+  `op_*` (the operator's browser), `lang_start`, `lang_stop`, `engine_open`, `engine_drop`
+  (code = close code, or `quota` / `invalid_key` / … when the reason says so), `engine_reconnect`
+  (code of the drop, ms it took), `engine_error`, `engine_failing`, `engine_start_failed`,
+  `engine_restart`, `jump_live`, `stream_capped`, `song_translated`, `song_cached`,
+  `song_failed`, `song_quota`, `demo_limit`, `demo_ended`. `quota_spent` is reserved (the quota
+  gate shows per church as `song_quota`).
+- **Reading Render logs**: search `live_event church=<slug>`; e.g. `kind=engine_drop` for Google
+  closing sessions.
+- **Browser pass**: `LIVEKIT_SERVER=<binary> node scripts/browser-live-status.ts [out]` (Owner and
+  Operator at 390 and 1280 px, Guest); the worship panel pass checks the card in the frame.
+- **Not verified**: real Gemini errors (codes and wording come from the SDK's close reasons as
+  seen in tests), LiveKit Cloud quality figures, Safari's `getSenderStats`, real phones.
