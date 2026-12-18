@@ -19,6 +19,7 @@ import { registerAuthRoutes } from './routes/auth.ts';
 import { registerTeamRoutes } from './routes/team.ts';
 import { registerGlossaryRoutes } from './routes/glossary.ts';
 import { registerLiveRoutes } from './routes/live.ts';
+import { registerLiveStatusRoutes } from './routes/live-status.ts';
 import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
 import { registerBridgeRoutes } from './routes/bridge.ts';
@@ -115,6 +116,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   registerTeamRoutes(app, ctx);
   registerGlossaryRoutes(app, ctx);
   registerLiveRoutes(app, ctx);
+  registerLiveStatusRoutes(app, ctx);
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
   registerBridgeRoutes(app, ctx);
@@ -152,6 +154,8 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   const stopRefresh = ctx.accountSignIn !== null ? new AccountRefresher(ctx, ctx.accountSignIn).start() : (): void => undefined;
   // DEMO-CHURCH: live minutes of demo churches are counted and their daily limit kept.
   const stopDemoMinutes = ctx.demoMinutes.start();
+  // LIVE-STATUS: live events older than 7 days go, every hour.
+  const stopEventSweep = ctx.liveEvents.start();
 
   // Stop every running live service when the app closes, so engine and LiveKit
   // connections are not left open on shutdown.
@@ -159,6 +163,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
     clearInterval(pruneTimer);
     stopRefresh();
     stopDemoMinutes();
+    stopEventSweep();
     await ctx.bridge.close();
     ctx.songPause.close();
     await ctx.live.stopAll();

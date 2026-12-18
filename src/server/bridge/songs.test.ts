@@ -10,6 +10,7 @@ import { openDatabase } from '../db/db.ts';
 import { ChurchStore } from '../churches/churches.ts';
 import type { RealtimeHub, ServerMessage } from '../live/realtime.ts';
 import type { GlossaryHint } from '../glossary/glossary.ts';
+import type { LiveEventInput } from '../live/event-log.ts';
 
 /** A hub that keeps what each language was sent; `listening` says which languages have a listener. */
 function fakeHub(listening: string[]): { hub: RealtimeHub; sent: { lang: string; message: ServerMessage }[] } {
@@ -76,7 +77,7 @@ interface Rig {
   lyricsFor: (lang: string) => ServerMessage[];
   listening: string[];
 }
-function service(translator: MockTextTranslator, options: { listening?: string[]; store?: SongTranslationStore; churchId?: string; quota?: TextQuota; glossary?: GlossaryHint[] } = {}): Rig {
+function service(translator: MockTextTranslator, options: { listening?: string[]; store?: SongTranslationStore; churchId?: string; quota?: TextQuota; glossary?: GlossaryHint[]; events?: LiveEventInput[] } = {}): Rig {
   const listening = options.listening ?? ['en', 'nb'];
   const { hub, sent } = fakeHub(listening);
   const songs = new SongService({
@@ -91,6 +92,7 @@ function service(translator: MockTextTranslator, options: { listening?: string[]
     likelySongLang: () => 'ro',
     ...(options.store ? { store: options.store } : {}),
     ...(options.quota ? { quota: options.quota } : {}),
+    ...(options.events ? { onEvent: (_c: string, e: LiveEventInput) => options.events?.push(e) } : {}),
     ...(options.glossary ? { glossaryFor: (_c: string, text: string) => (options.glossary ?? []).filter((g) => Object.values(g.forms).some((f) => text.includes(f))) } : {}),
   });
   const lyricsFor = (lang: string) => sent.filter((s) => s.lang === lang && s.message.t === 'song').map((s) => s.message);
@@ -291,5 +293,47 @@ describe('SongService: fewer requests', () => {
     assert.equal(store.count(churchId), 1);
     deleteChurch();
     assert.equal(store.count(churchId), 0);
+  });
+});
+
+describe('LIVE-STATUS: the song on screen, for the status card', () => {
+  it('ready when translated now, from the cache when read from disk, held back by the quota; each logged once per song', async () => {
+    const { store, churchId } = storeWithChurch();
+    const events: LiveEventInput[] = [];
+    const a = service(new MockTextTranslator(), { store, listening: ['en'], events });
+    await a.songs.setCurrent(churchId, verse);
+    assert.equal(a.songs.status(churchId).current?.state, 'ready');
+    assert.deepEqual(
+      events.map((e) => [e.kind, e.code]),
+      [['song_translated', 'en']],
+    );
+
+    // Next service (a new server, the same database): the same song comes from the cache, logged once.
+    const cachedEvents: LiveEventInput[] = [];
+    const b = service(new MockTextTranslator(), { store, listening: ['en'], events: cachedEvents });
+    await b.songs.setCurrent(churchId, verse);
+    await b.songs.setCurrent(churchId, verse);
+    assert.equal(b.songs.status(churchId).current?.state, 'cache');
+    assert.deepEqual(
+      cachedEvents.map((e) => e.kind),
+      ['song_cached'],
+    );
+
+    // The daily quota spent: a new song is held back.
+    const quota = new TextQuota();
+    quota.close(Date.now() + 60_000);
+    const quotaEvents: LiveEventInput[] = [];
+    const c = service(new MockTextTranslator(), { listening: ['en'], quota, events: quotaEvents });
+    await c.songs.setCurrent('ch_q', { ...verse, hash: 'b'.repeat(64), title: 'Alt cântec' });
+    assert.equal(c.songs.status('ch_q').current?.state, 'quota');
+    assert.ok(quotaEvents.some((e) => e.kind === 'song_quota' && e.code === 'quota'));
+  });
+
+  it('a failed translation is logged with its reason', async () => {
+    const events: LiveEventInput[] = [];
+    const rig = service(new FlakyTranslator(9), { listening: ['en'], events });
+    await rig.songs.setCurrent('ch_f', verse);
+    assert.equal(rig.songs.status('ch_f').current?.state, 'waiting');
+    assert.ok(events.some((e) => e.kind === 'song_failed'));
   });
 });

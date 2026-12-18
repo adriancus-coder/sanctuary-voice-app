@@ -27,6 +27,7 @@ import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
 import { LevelStats, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
 import { channelKey } from '../../lib/voices.ts';
+import { closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
@@ -131,7 +132,35 @@ export interface ServiceSnapshot {
   readonly songOriginal: boolean;
 }
 
+/**
+ * LIVE-STATUS: one stream (a language in one voice) as the operator's status
+ * card shows it. Not part of the snapshot every phone gets.
+ */
+export type StreamState = 'starting' | 'running' | 'reconnecting' | 'stopped' | 'error';
+export interface StreamDiagnostics {
+  /** language, or language_voice */
+  readonly key: string;
+  readonly language: string;
+  readonly voice: string | null;
+  readonly consumers: number;
+  readonly state: StreamState;
+  /** Why it is not running, when it is not: a code (engineErrorCode, `capped`) and a short detail. */
+  readonly problem: { readonly code: string; readonly detail: string | null; readonly atMs: number } | null;
+  /** Speech → first translated audio (ms); null until measured. */
+  readonly latencyMs: number | null;
+  /** Since the last translated audio came from the engine (ms); null if none yet. */
+  readonly lastOutputAgoMs: number | null;
+  /** Translated audio queued and not yet sent (ms). */
+  readonly lagMs: number;
+  /** Times the engine reconnected since this stream started. */
+  readonly reconnects: number;
+  /** The speaker speaks this language: its audio is muted. */
+  readonly muted: boolean;
+}
+
 export interface LiveServiceEvents {
+  /** LIVE-STATUS: something for the event log (live/event-log.ts). */
+  onEvent?(e: LiveEventInput): void;
   /**
    * Translated text as paragraphs. While a paragraph is being spoken, `text` is
    * the whole paragraph so far (`final: false`); when it closes, the same
@@ -229,6 +258,14 @@ interface LanguageSession {
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
   cancelLinger: (() => void) | null;
+  /** LIVE-STATUS: when translated audio last came from the engine. */
+  lastOutputAtMs: number | null;
+  /** LIVE-STATUS: the last problem, cleared when the engine runs again. */
+  problem: { code: string; detail: string | null; atMs: number } | null;
+  /** LIVE-STATUS: when the engine connection dropped, and its code (for "reconnected in N s"). */
+  dropAtMs: number | null;
+  dropCode: string | null;
+  reconnects: number;
 }
 
 const ENTRIES_PER_FLOW = 1_000_000;
@@ -425,8 +462,10 @@ export class LiveService {
       if (capped) {
         this.#o.events.onNotice?.({ language, message: `waiting: already ${String(this.#o.maxSessions)} translation streams running, the most allowed; starts when one stops`, level: 'warn' });
       }
-      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns() };
+      session = { language, voice, key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns(), lastOutputAtMs: null, problem: capped ? { code: 'capped', detail: null, atMs: this.#o.now() } : null, dropAtMs: null, dropCode: null, reconnects: 0 };
       this.#sessions.set(key, session);
+      this.#event({ kind: 'lang_start', lang: key, detail: `consumers=1${capped ? ' capped' : ''}` });
+      if (capped) this.#event({ kind: 'stream_capped', lang: key, code: 'capped', detail: `max ${String(this.#o.maxSessions)} streams` });
     }
     session.consumers.add(consumerId);
     // Back within the grace period: the language never stopped.
@@ -469,6 +508,7 @@ export class LiveService {
     // Dropped while its start may still be in flight: that start sees the new
     // generation and closes whatever it opens.
     this.#sessions.delete(session.key);
+    this.#event({ kind: 'lang_stop', lang: session.key, detail: 'no consumers' });
     void this.#stopSession(session);
     this.#admitWaiting();
     this.#emitState();
@@ -487,6 +527,7 @@ export class LiveService {
       if (!s.capped) continue;
       if (this.#admittedCount() >= this.#o.maxSessions) return;
       s.capped = false;
+      s.problem = null;
       this.#beginStart(s);
     }
   }
@@ -534,11 +575,17 @@ export class LiveService {
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       session.startFailures = 0;
       session.reconnectFailing = false;
+      session.problem = null;
       engineSession = null;
       sink = null;
+      this.#event({ kind: 'engine_open', lang: session.key });
     } catch (err) {
       if (this.#isCurrent(session, generation)) {
         session.startFailures += 1;
+        const message = errorText(err);
+        const code = engineErrorCode(message);
+        session.problem = { code, detail: message, atMs: this.#o.now() };
+        this.#event({ kind: 'engine_start_failed', lang: session.key, code, detail: `attempt ${String(session.startFailures)}: ${message}` });
         this.#o.events.onNotice?.({ language: session.language, message: `could not start (attempt ${String(session.startFailures)}): ${errorText(err)}`, level: 'warn' });
         this.#scheduleRetry(session, generation);
       }
@@ -678,9 +725,13 @@ export class LiveService {
       // an onset the old engine already heard would count the restart itself.
       session.latency = new FirstAudioLatency();
       session.latency.skipOnsetsUpTo(this.#onsets.onset?.seq ?? 0);
+      session.problem = null;
       this.#o.events.onNotice?.({ language: session.language, message: 'translation restarted by the team', level: 'info' });
+      this.#event({ kind: 'engine_restart', lang: session.key, code: 'ok', detail: 'restarted by the team' });
       return true;
     } catch (err) {
+      session.problem = { code: engineErrorCode(errorText(err)), detail: errorText(err), atMs: this.#o.now() };
+      this.#event({ kind: 'engine_restart', lang: session.key, code: session.problem.code, detail: `restart failed: ${errorText(err)}` });
       // No engine now; the team can press again (restart also starts a missing engine).
       this.#o.events.onNotice?.({ language: session.language, message: `translation restart failed: ${String(err)}`, level: 'warn' });
       return false;
@@ -731,6 +782,7 @@ export class LiveService {
       case 'audio': {
         const now = this.#o.now();
         if (!this.#admit(session.audioTurns, now, session.language, 'audio')) break;
+        session.lastOutputAtMs = now;
         session.latency.onOutput(now, this.#onsets.onset);
         session.pacer?.push(bufferToInt16(event.pcm));
         break;
@@ -759,27 +811,48 @@ export class LiveService {
       case 'language':
         if (this.#source.setSource(event.code, this.#o.now())) this.#recomputeMutes();
         break;
-      case 'drop':
+      case 'drop': {
         session.connected = false;
+        const now = this.#o.now();
+        const code = engineErrorCode(event.reason, event.code ?? closeCodeOf(event.reason));
+        session.dropAtMs = now;
+        session.dropCode = code;
+        session.problem = { code, detail: event.reason, atMs: now };
         this.#o.events.onNotice?.({ language: session.language, message: `connection dropped: ${event.reason}`, level: 'warn' });
+        this.#event({ kind: 'engine_drop', lang: session.key, code, detail: event.reason });
         this.#emitState();
         break;
-      case 'reconnect':
+      }
+      case 'reconnect': {
         session.connected = true;
         session.reconnectFailing = false;
+        session.reconnects += 1;
+        const took = session.dropAtMs !== null ? this.#o.now() - session.dropAtMs : null;
         this.#o.events.onNotice?.({ language: session.language, message: 'reconnected', level: 'info' });
+        this.#event({ kind: 'engine_reconnect', lang: session.key, code: session.dropCode, ms: took, detail: took !== null ? `after ${(took / 1000).toFixed(1)} s` : null });
+        session.dropAtMs = null;
+        session.dropCode = null;
+        session.problem = null;
         this.#emitState();
         break;
-      case 'error':
+      }
+      case 'error': {
+        const code = engineErrorCode(event.message);
         if (event.reconnectFailures !== undefined) {
           // Not a short blip any more: the team must see that this language is down.
           session.reconnectFailing = true;
+          // The reason is the drop that started it, when there was one.
+          session.problem = { code: session.dropCode ?? code, detail: event.message, atMs: this.#o.now() };
           this.#o.events.onNotice?.({ language: session.language, message: event.message, level: 'warn' });
+          this.#event({ kind: 'engine_failing', lang: session.key, code: session.dropCode ?? code, detail: event.message });
           this.#emitState();
           break;
         }
+        session.problem = { code, detail: event.message, atMs: this.#o.now() };
         this.#o.events.onNotice?.({ language: session.language, message: event.message, level: 'warn' });
+        this.#event({ kind: 'engine_error', lang: session.key, code, detail: event.message });
         break;
+      }
       case 'closed':
         session.connected = false;
         break;
@@ -806,6 +879,7 @@ export class LiveService {
   #onPacing(session: LanguageSession, e: PacingEvent): void {
     if (e.type === 'jump') {
       this.#o.events.onNotice?.({ language: session.language, message: `jumped to the live edge, dropped ${String(Math.round(e.droppedMs))} ms`, level: 'warn' });
+      this.#event({ kind: 'jump_live', lang: session.key, ms: e.droppedMs, detail: `dropped ${String(Math.round(e.droppedMs))} ms` });
     }
     this.#emitState();
   }
@@ -851,6 +925,31 @@ export class LiveService {
     return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null };
   }
 
+  /**
+   * LIVE-STATUS: every stream as the operator's status card shows it: its
+   * state, why it is not running, the delay and how long since it last spoke.
+   */
+  diagnostics(): StreamDiagnostics[] {
+    const now = this.#o.now();
+    return [...this.#sessions.values()].map((s) => ({
+      key: s.key,
+      language: s.language,
+      voice: s.voice,
+      consumers: s.consumers.size,
+      state: streamState(s),
+      problem: s.problem,
+      latencyMs: s.latency.valueMs,
+      lastOutputAgoMs: s.lastOutputAtMs !== null ? Math.max(0, now - s.lastOutputAtMs) : null,
+      lagMs: Math.round(s.pacer?.backlogMs ?? 0),
+      reconnects: s.reconnects,
+      muted: s.muted,
+    }));
+  }
+
+  #event(e: LiveEventInput): void {
+    this.#o.events.onEvent?.(e);
+  }
+
   #emitState(): void {
     this.#o.events.onState?.(this.snapshot());
   }
@@ -867,6 +966,15 @@ export class LiveService {
     await this.#o.transport.close();
     this.#emitState();
   }
+}
+
+/** The stream's state for the status card. */
+function streamState(s: LanguageSession): StreamState {
+  if (s.capped) return 'stopped';
+  if (s.restarting) return 'starting';
+  if (s.engine === null) return s.startFailures > 0 ? 'error' : 'starting';
+  if (s.reconnectFailing) return 'error';
+  return s.connected ? 'running' : 'reconnecting';
 }
 
 async function closeQuietly(engine: EngineSession): Promise<void> {

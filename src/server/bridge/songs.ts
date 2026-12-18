@@ -37,6 +37,7 @@ import type { VoiceSynth } from '../ai/voice.ts';
 import type { Logger } from '../logger.ts';
 import type { RealtimeHub, ServerMessage } from '../live/realtime.ts';
 import type { GlossaryHint } from '../glossary/glossary.ts';
+import { engineErrorCode, type LiveEventInput } from '../live/event-log.ts';
 import { glossaryKey, textHash, type SongPartKind, type SongPartKey, type SongTranslationStore } from './song-store.ts';
 
 export interface IncomingSection {
@@ -101,7 +102,17 @@ export interface SongServiceDeps {
   readonly translateDeadlineMs?: number;
   /** How long a whole song may take. */
   readonly songDeadlineMs?: number;
+  /** LIVE-STATUS: song events for the live event log (translated, from the cache, failed, held back by the quota). */
+  readonly onEvent?: (churchId: string, event: LiveEventInput) => void;
 }
+
+/**
+ * LIVE-STATUS: the section on screen, for the operator's status card:
+ * `ready` translated into every language heard (this service), `cache` the same
+ * but read from the kept translations of an earlier time, `waiting` not yet,
+ * `quota` held back by the spent daily quota, `none` nobody to translate for.
+ */
+export type SongTextState = 'ready' | 'cache' | 'waiting' | 'quota' | 'none';
 
 export interface SongStatus {
   readonly sections: number;
@@ -109,7 +120,7 @@ export interface SongStatus {
   readonly translated: number;
   /** The languages songs are being translated into now (heard, or on the worship app's screen). */
   readonly targets: readonly string[];
-  readonly current: { readonly title: string; readonly label: string } | null;
+  readonly current: { readonly title: string; readonly label: string; readonly state?: SongTextState } | null;
 }
 
 const DEFAULT_VOICE_BUDGET = 48 * 1024 * 1024;
@@ -189,6 +200,10 @@ export class SongService {
   readonly #pending = new Map<string, Promise<unknown>>();
   /** Per church: the background run that translates the setlist ahead. */
   readonly #ahead = new Map<string, { again: boolean; done: Promise<void> }>();
+  /** LIVE-STATUS: translations read from the store (not made in this run); keys as in `#memory`. */
+  readonly #fromStore = new Set<string>();
+  /** LIVE-STATUS: per church, the last song event logged (title|kind), so a song is logged once, not per section. */
+  readonly #logged = new Map<string, string>();
 
   constructor(deps: SongServiceDeps) {
     this.#d = deps;
@@ -263,7 +278,10 @@ export class SongService {
     const inMemory = this.#memory.get(mk);
     if (inMemory !== undefined) return inMemory;
     const stored = this.#d.store?.get(key);
-    if (stored !== undefined) this.#memory.set(mk, stored);
+    if (stored !== undefined) {
+      this.#memory.set(mk, stored);
+      this.#fromStore.add(mk);
+    }
     return stored;
   }
 
@@ -322,6 +340,7 @@ export class SongService {
       try {
         const work = translator.translateItems ? translator.translateItems(request) : this.#partByPart(translator, request, keyOf);
         const out = await withDeadline(work, deadlineMs, 'the song translation');
+        this.#event(churchId, { kind: 'song_translated', code: wanted.join(','), detail: `parts=${String(todo.length)} languages=${wanted.join(',')}` });
         for (const lang of wanted) {
           for (const [key, part] of keyOf) {
             const text = out[lang]?.[key];
@@ -329,8 +348,13 @@ export class SongService {
           }
         }
       } catch (err) {
-        if (isQuotaSpent(err)) this.#d.log.warn('song translation held back: the daily quota of the text model is spent', { churchId, until: new Date(err.until).toISOString() });
-        else this.#d.log.warn('song translation failed', { churchId, parts: todo.length, languages: wanted, error: String(err) });
+        if (isQuotaSpent(err)) {
+          this.#d.log.warn('song translation held back: the daily quota of the text model is spent', { churchId, until: new Date(err.until).toISOString() });
+          this.#event(churchId, { kind: 'song_quota', code: 'quota', detail: `until ${new Date(err.until).toISOString()}` });
+        } else {
+          this.#d.log.warn('song translation failed', { churchId, parts: todo.length, languages: wanted, error: String(err) });
+          this.#event(churchId, { kind: 'song_failed', code: engineErrorCode(String(err)), detail: `languages=${wanted.join(',')}: ${String(err)}` });
+        }
       }
     });
   }
@@ -496,6 +520,10 @@ export class SongService {
     for (const lang of targets) send(lang, true);
     const untranslated = targets.filter((l) => !this.#hasSection(churchId, song, l));
     if (untranslated.length > 0) void this.#retryMissing(churchId, church, song, untranslated, send);
+    // LIVE-STATUS: once per song, where its text came from (the made ones are logged when made).
+    const state = this.#sectionState(churchId, song);
+    if (state === 'cache') this.#eventOnce(churchId, song.title, { kind: 'song_cached', code: 'cache', detail: `languages=${targets.join(',')}` });
+    if (state === 'quota') this.#eventOnce(churchId, song.title, { kind: 'song_quota', code: 'quota', detail: 'section on screen held back' });
 
     // Voices that were not ready: make them, and let the phones read the section as soon as it is.
     const late = this.#heard(churchId, song.lang).filter((lang) => this.wav(churchId, song.hash, lang) === undefined && this.#hasSection(churchId, song, lang));
@@ -667,6 +695,32 @@ export class SongService {
     return { hash: song.hash, translations };
   }
 
+  /** LIVE-STATUS: the section on screen: translated (now or from the cache), waiting, or held back. */
+  #sectionState(churchId: string, song: CurrentSong): SongTextState {
+    const targets = this.#targets(churchId, song.lang);
+    if (targets.length === 0) return 'none';
+    const part = { kind: 'section' as const, text: song.text };
+    const missing = targets.filter((l) => this.#known(churchId, part, song.lang, l) === undefined);
+    if (missing.length > 0) return this.#quotaOpen() ? 'waiting' : 'quota';
+    const fromStore = targets.some((l) => this.#fromStore.has(this.#memoryKey(this.#partKey(churchId, part, song.lang, l))));
+    return fromStore ? 'cache' : 'ready';
+  }
+
+  #event(churchId: string, event: LiveEventInput): void {
+    try {
+      this.#d.onEvent?.(churchId, event);
+    } catch {
+      /* the event log never breaks the songs */
+    }
+  }
+
+  #eventOnce(churchId: string, title: string, event: LiveEventInput): void {
+    const key = `${title}|${event.kind}`;
+    if (this.#logged.get(churchId) === key) return;
+    this.#logged.set(churchId, key);
+    this.#event(churchId, event);
+  }
+
   inSong(churchId: string): boolean {
     return this.#churches.get(churchId)?.current != null;
   }
@@ -681,12 +735,17 @@ export class SongService {
     if (source !== null && targets.length > 0) {
       for (const s of sections) if (targets.every((l) => this.#known(churchId, { kind: 'section', text: s.text }, source, l) !== undefined)) translated++;
     }
-    return { sections: sections.length, translated, targets, current: church.current ? { title: church.current.title, label: church.current.label } : null };
+    return { sections: sections.length, translated, targets, current: church.current ? { title: church.current.title, label: church.current.label, state: this.#sectionState(churchId, church.current) } : null };
   }
 
   /** The service ended: the voices go; translations stay on disk for the next time the song is sung. */
   forgetTranslations(churchId: string): void {
-    for (const key of [...this.#memory.keys()]) if (key.startsWith(`${churchId}|`)) this.#memory.delete(key);
+    for (const key of [...this.#memory.keys()]) {
+      if (!key.startsWith(`${churchId}|`)) continue;
+      this.#memory.delete(key);
+      this.#fromStore.delete(key);
+    }
+    this.#logged.delete(churchId);
     this.#dropVoices(churchId);
     this.clear(churchId);
   }

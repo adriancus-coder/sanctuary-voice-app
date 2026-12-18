@@ -19,6 +19,12 @@ export interface Logger {
   info(msg: string, fields?: LogFields): void;
   warn(msg: string, fields?: LogFields): void;
   error(msg: string, fields?: LogFields): void;
+  /**
+   * Writes one already formatted line as it is, at the info level (no JSON, no
+   * bindings): for lines meant to be searched for by their own words in the
+   * hosting logs, such as `live_event church=… kind=…` (live/event-log.ts).
+   */
+  line(text: string): void;
   /** Returns a new logger that merges `bindings` into every line. */
   child(bindings: LogFields): Logger;
 }
@@ -75,6 +81,10 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     },
     error: (msg, fields) => {
       log('error', msg, fields);
+    },
+    line: (text) => {
+      if (RANK.info < RANK[level]) return;
+      write(text);
     },
     child: (extra) => createLogger({ level, bindings: { ...bindings, ...extra }, write, now }),
   };

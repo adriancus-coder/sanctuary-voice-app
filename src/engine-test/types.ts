@@ -52,7 +52,8 @@ export type SessionEvent =
   | { readonly type: 'text'; readonly text: string; readonly final: boolean }
   | { readonly type: 'source_text'; readonly text: string; readonly final: boolean }
   | { readonly type: 'language'; readonly code: string }
-  | { readonly type: 'drop'; readonly reason: string }
+  /** The connection dropped; `code` is the WebSocket close code when the server closed it. */
+  | { readonly type: 'drop'; readonly reason: string; readonly code?: number }
   | { readonly type: 'reconnect' }
   /**
    * Something went wrong. `reconnectFailures` is set when the engine has been

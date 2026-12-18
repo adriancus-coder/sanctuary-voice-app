@@ -40,6 +40,8 @@ const FORBIDDEN: readonly [string, string, object?][] = [
   ['GET', '/api/live/monitor-token?language=en'],
   ['GET', '/api/live/listeners'],
   ['GET', '/api/live/history'],
+  ['GET', '/api/live/status'],
+  ['POST', '/api/live/events', { kind: 'op_reconnecting' }],
   ['GET', '/api/live/signals'],
   ['POST', '/api/live/signals/prepare', {}],
   ['POST', '/api/live/signals/start', {}],

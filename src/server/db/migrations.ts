@@ -561,6 +561,31 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 22,
+    name: 'live_events',
+    up: (db) => {
+      db.exec(`
+        -- LIVE-STATUS: what happened in a church's live translation (start, stop,
+        -- microphone, LiveKit, each language's engine, songs, limits), for the
+        -- operator's status card. The last 500 per church, for 7 days
+        -- (live/event-log.ts). No audio, no transcript, no secrets: a kind, a
+        -- code and a short technical detail.
+        CREATE TABLE live_event (
+          id        INTEGER PRIMARY KEY AUTOINCREMENT,
+          church_id TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          at_ms     INTEGER NOT NULL,
+          lang      TEXT,
+          kind      TEXT NOT NULL,
+          code      TEXT,
+          detail    TEXT,
+          ms        INTEGER
+        ) STRICT;
+        CREATE INDEX live_event_church ON live_event (church_id, id);
+        CREATE INDEX live_event_at ON live_event (at_ms);
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

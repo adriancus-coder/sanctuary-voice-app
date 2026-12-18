@@ -70,6 +70,7 @@ export class DemoMinutes {
   readonly #churches: ChurchStore;
   readonly #log: Logger;
   readonly #hub: RealtimeHub;
+  readonly #live: LiveServiceRegistry;
   readonly #stop: (churchId: string) => Promise<void>;
   readonly #now: () => number;
   /** Running services: church → the moment up to which their time is written. */
@@ -81,6 +82,7 @@ export class DemoMinutes {
     this.#churches = options.churches;
     this.#log = options.log;
     this.#hub = options.hub;
+    this.#live = options.live;
     this.#stop = options.stop;
     this.#now = options.now ?? Date.now;
     options.live.tap({
@@ -164,6 +166,7 @@ export class DemoMinutes {
       this.#stopping.add(churchId);
       try {
         this.#log.info('demo: live translation stopped', { churchId, reason, limitMinutes: s.limitMinutes, usedSeconds: s.usedSeconds });
+        this.#live.recordEvent(churchId, { kind: reason === 'ended' ? 'demo_ended' : 'demo_limit', code: reason, detail: `used ${String(s.usedMinutes)} of ${s.limitMinutes !== null ? String(s.limitMinutes) : '-'} min today` });
         await this.#stop(churchId);
         this.#hub.toChurch(churchId, { t: 'demo-stop', reason, minutes: s.limitMinutes });
       } finally {
