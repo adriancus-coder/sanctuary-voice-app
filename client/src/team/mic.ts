@@ -47,6 +47,20 @@ import {
   parseProcessing,
   type MicProcessing,
 } from './mic-processing.ts';
+import { senderFigures, type Quality, type SenderReading } from './live-status.ts';
+
+/** LIVE-STATUS: the microphone's connection to LiveKit, for the status card. */
+export interface MicLink {
+  readonly quality: Quality;
+  readonly rttMs: number | null;
+  readonly lossPct: number | null;
+  readonly upKbps: number | null;
+}
+const NO_LINK: MicLink = { quality: 'unknown', rttMs: null, lossPct: null, upKbps: null };
+/** How often the sender's WebRTC statistics are read while sending. */
+const STATS_MS = 2000;
+/** LIVE-STATUS: what the page reports to the server's event log (POST /api/live/events). */
+export type MicLinkEvent = { readonly kind: 'op_reconnecting' } | { readonly kind: 'op_reconnected'; readonly ms: number } | { readonly kind: 'op_lost' } | { readonly kind: 'op_quality'; readonly code: Quality };
 
 export type MicPermission = 'unknown' | 'granted' | 'blocked' | 'none';
 export type MicSending = 'idle' | 'connecting' | 'sending' | 'failed';
@@ -82,6 +96,16 @@ export class OperatorMic {
   readonly processingWaiting = signal(false);
   /** The browser knows strong voice isolation. */
   readonly voiceIsolationSupported: boolean = OperatorMic.#voiceIsolation();
+  /** LIVE-STATUS: LiveKit's connection quality and the sender's WebRTC figures. */
+  readonly link = signal<MicLink>(NO_LINK);
+  /** LIVE-STATUS: times the room reconnected since this page opened. */
+  readonly reconnects = signal(0);
+  /** LIVE-STATUS: the system muted the input (another app took it, a hardware mute). */
+  readonly trackMuted = signal(false);
+  /** LIVE-STATUS: told about reconnects and a poor connection (the session sends them to the server). */
+  onLinkEvent: ((event: MicLinkEvent) => void) | null = null;
+  #statsTimer: ReturnType<typeof setInterval> | null = null;
+  #lastReading: SenderReading | null = null;
 
   #stream: MediaStream | null = null;
   #context: AudioContext | null = null;
@@ -115,6 +139,7 @@ export class OperatorMic {
     if (!room) return;
     this.#room = null;
     this.#publication = null;
+    this.#stopStats();
     void room.disconnect();
     this.sending.value = 'failed';
   };
@@ -234,6 +259,13 @@ export class OperatorMic {
     // Unplugged, or taken by the system: capture again rather than send silence.
     input?.addEventListener('ended', () => {
       if (this.#stream === stream) void this.#recoverInput();
+    });
+    this.trackMuted.value = input?.muted === true;
+    input?.addEventListener('mute', () => {
+      if (this.#stream === stream) this.trackMuted.value = true;
+    });
+    input?.addEventListener('unmute', () => {
+      if (this.#stream === stream) this.trackMuted.value = false;
     });
     const used = input?.getSettings().deviceId;
     if (used !== undefined && used !== '') this.deviceId.value = used;
@@ -362,7 +394,7 @@ export class OperatorMic {
       const loading = import('livekit-client');
       loading.catch(() => undefined);
       const { livekit } = await api.operatorToken();
-      const { Room, RoomEvent } = await loading;
+      const { Room, RoomEvent, ConnectionQuality } = await loading;
       if (!this.#wantSending) {
         this.sending.value = 'idle';
         return;
@@ -380,10 +412,35 @@ export class OperatorMic {
         if (this.#room !== room) return;
         this.#room = null;
         this.#publication = null;
+        this.#stopStats();
+        this.onLinkEvent?.({ kind: 'op_lost' });
         this.#failed('disconnected', true);
+      });
+      // LIVE-STATUS: reconnects and LiveKit's own judgement of this connection.
+      let reconnectingAt: number | null = null;
+      room.on(RoomEvent.Reconnecting, () => {
+        if (this.#room !== room) return;
+        reconnectingAt = Date.now();
+        this.reconnects.value += 1;
+        this.onLinkEvent?.({ kind: 'op_reconnecting' });
+      });
+      room.on(RoomEvent.Reconnected, () => {
+        if (this.#room !== room) return;
+        this.onLinkEvent?.({ kind: 'op_reconnected', ms: reconnectingAt !== null ? Date.now() - reconnectingAt : 0 });
+        reconnectingAt = null;
+      });
+      room.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+        if (this.#room !== room || participant.identity !== room.localParticipant.identity) return;
+        const q: Quality = quality === ConnectionQuality.Excellent ? 'excellent' : quality === ConnectionQuality.Good ? 'good' : quality === ConnectionQuality.Poor ? 'poor' : quality === ConnectionQuality.Lost ? 'lost' : 'unknown';
+        const was = this.link.value.quality;
+        this.link.value = { ...this.link.value, quality: q };
+        // Told when it gets bad, and when it is good again after that.
+        const bad = (x: Quality): boolean => x === 'poor' || x === 'lost';
+        if (bad(q) !== bad(was) && (bad(q) || bad(was))) this.onLinkEvent?.({ kind: 'op_quality', code: q });
       });
       await this.#publishTrack();
       this.sending.value = 'sending';
+      this.#startStats();
       this.#sendRetry.reset();
     } catch (err) {
       void this.#room?.disconnect();
@@ -393,6 +450,36 @@ export class OperatorMic {
       // Our server saying no (not signed in, no permission) will say no again: wait for the operator.
       const final = err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
       this.#failed(code, !final);
+    }
+  }
+
+  /** LIVE-STATUS: reads the sender's WebRTC statistics every couple of seconds while sending. */
+  #startStats(): void {
+    this.#stopStats();
+    this.#statsTimer = setInterval(() => {
+      void this.#readStats();
+    }, STATS_MS);
+  }
+
+  #stopStats(): void {
+    if (this.#statsTimer !== null) clearInterval(this.#statsTimer);
+    this.#statsTimer = null;
+    this.#lastReading = null;
+    this.link.value = NO_LINK;
+  }
+
+  async #readStats(): Promise<void> {
+    const track = this.#publication?.track as { getSenderStats?: () => Promise<{ bytesSent?: number; packetsSent?: number; packetsLost?: number; roundTripTime?: number } | undefined> } | undefined;
+    if (!track?.getSenderStats) return;
+    try {
+      const stats = await track.getSenderStats();
+      if (!stats) return;
+      const reading: SenderReading = { at: Date.now(), bytesSent: stats.bytesSent, packetsSent: stats.packetsSent, packetsLost: stats.packetsLost, roundTripTime: stats.roundTripTime };
+      const figures = senderFigures(this.#lastReading, reading);
+      this.#lastReading = reading;
+      this.link.value = { quality: this.link.value.quality, rttMs: figures.rttMs ?? this.link.value.rttMs, lossPct: figures.lossPct ?? this.link.value.lossPct, upKbps: figures.upKbps ?? this.link.value.upKbps };
+    } catch {
+      /* statistics are best effort */
     }
   }
 
@@ -496,6 +583,7 @@ export class OperatorMic {
     await this.#unpublishTrack().catch(() => undefined);
     await this.#room?.disconnect().catch(() => undefined);
     this.#room = null;
+    this.#stopStats();
     this.sending.value = 'idle';
   }
 

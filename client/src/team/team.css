@@ -2497,3 +2497,137 @@ main.tm:focus {
   margin: var(--sv-space-3) auto 0;
   padding: 0 var(--sv-space-4);
 }
+
+/* ---- LIVE-STATUS: "Stare live", the status card (LiveStatusCard.tsx) ------
+   One line per part of the live path. Each line has a mark (✓ ! ✕ ·) and words
+   as well as its colour, so the state never rests on colour alone. */
+.ls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  min-width: 0;
+}
+.ls.is-bad {
+  border-color: var(--sv-problem);
+}
+.ls--bare {
+  padding-top: var(--sv-space-3);
+  border-top: 1px solid var(--sv-border);
+}
+.ls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-3);
+  flex-wrap: wrap;
+}
+.ls-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+  font-size: var(--sv-text-md);
+}
+.ls-subtitle {
+  margin: 0;
+  font-size: var(--sv-text-sm);
+  color: var(--sv-text-muted);
+}
+.ls-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.ls-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--sv-radius-round);
+  border: 1.5px solid currentColor;
+}
+.ls-mark.is-ok,
+.ls-row.is-ok .ls-row__text {
+  color: var(--sv-ok);
+}
+.ls-mark.is-warn,
+.ls-row.is-warn .ls-row__text {
+  color: var(--sv-warning);
+}
+.ls-mark.is-bad,
+.ls-row.is-bad .ls-row__text {
+  color: var(--sv-problem);
+}
+.ls-mark.is-idle,
+.ls-row.is-idle .ls-row__text {
+  color: var(--sv-text-muted);
+}
+.ls-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+}
+.ls-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--sv-space-2);
+  align-items: start;
+  font-size: var(--sv-text-sm);
+}
+.ls-row .ls-mark {
+  grid-row: span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.ls-row__name {
+  font-weight: 600;
+  color: var(--sv-text);
+}
+.ls-row__text {
+  overflow-wrap: anywhere;
+}
+.ls-row__details {
+  grid-column: 2;
+  margin: var(--sv-space-1) 0 0;
+  padding-left: var(--sv-space-4);
+  color: var(--sv-text-muted);
+  overflow-wrap: anywhere;
+}
+.ls-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-2);
+  border-top: 1px solid var(--sv-border);
+  padding-top: var(--sv-space-3);
+}
+.ls-timeline__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sv-space-2);
+}
+.ls-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 18rem;
+  overflow-y: auto;
+  font-size: var(--sv-text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ls-lines li {
+  padding: var(--sv-space-1) 0;
+  border-bottom: 1px solid var(--sv-border);
+}
+.ls-lines li:last-child {
+  border-bottom: 0;
+}
