@@ -45,7 +45,14 @@ function holdMicTurn(granted: () => void, signal: AbortSignal): void {
 export function createLiveSession(churchSlug: string, options: { askBeforeLeaving?: boolean } = {}): LiveSession<OperatorMic> {
   const ask = options.askBeforeLeaving !== false;
   return new LiveSession<OperatorMic>({
-    createMic: () => new OperatorMic(),
+    createMic: () => {
+      const mic = new OperatorMic();
+      // LIVE-STATUS: this computer's LiveKit reconnects and a poor connection go to the server's event log.
+      mic.onLinkEvent = (event) => {
+        void api.liveEvent({ kind: event.kind, ...('ms' in event ? { ms: Math.round(event.ms) } : {}), ...('code' in event ? { code: event.code } : {}) }).catch(() => undefined);
+      };
+      return mic;
+    },
     micWasEnabled: () => OperatorMic.wasEnabled(),
     openChannel: (handlers) => new RealtimeClient(`/api/live/ws?church=${encodeURIComponent(churchSlug)}&role=operator`, handlers),
     loadState: () => api.state().then((r) => r.state),

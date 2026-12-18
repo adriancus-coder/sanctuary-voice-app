@@ -23,6 +23,8 @@ import { wallClockScheduler } from './pump-clock.ts';
 import { requireLiveKit } from './livekit.ts';
 import { AppError } from '../errors.ts';
 import { RealtimeHub } from './realtime.ts';
+import type { LiveEventInput } from './event-log.ts';
+import type { StreamDiagnostics } from './service.ts';
 
 /**
  * Source languages the speaker may use when the church has not set its own
@@ -40,7 +42,8 @@ export interface PumpScheduler {
 const intervalScheduler: PumpScheduler = wallClockScheduler();
 
 export type EngineFactory = (churchId: string) => Engine;
-export type TransportFactory = (churchId: string) => MediaTransport;
+/** `onEvent` gets the transport's own events (the microphone joining, LiveKit reconnecting). */
+export type TransportFactory = (churchId: string, onEvent?: (event: LiveEventInput) => void) => MediaTransport;
 
 export interface RegistryOptions {
   readonly config: Config;
@@ -57,6 +60,8 @@ export interface RegistryOptions {
   readonly lingerMs?: number;
   /** The engine instructions (religious context + glossary) for a church's target language. */
   readonly instructionsFor?: (churchId: string, language: string) => string | undefined;
+  /** LIVE-STATUS: where live events go (the event log: a log line and a row). */
+  readonly recordEvent?: (churchId: string, event: LiveEventInput) => void;
 }
 
 /** What a follower of the live services is told. Every callback is optional. */
@@ -99,6 +104,7 @@ export class LiveServiceRegistry {
   readonly #frameMs: number;
   readonly #lingerMs: number | undefined;
   readonly #instructionsFor: ((churchId: string, language: string) => string | undefined) | undefined;
+  readonly #recordEvent: (churchId: string, event: LiveEventInput) => void;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
@@ -113,13 +119,25 @@ export class LiveServiceRegistry {
     this.#log = options.log;
     this.#hub = options.hub;
     this.#engineFactory = options.engineFactory ?? (() => geminiEngine(this.#config));
-    this.#transportFactory = options.transportFactory ?? ((churchId) => createLiveKitTransport({ config: requireLiveKit(this.#config.livekit), churchId, log: this.#log }));
+    this.#transportFactory =
+      options.transportFactory ?? ((churchId, onEvent) => createLiveKitTransport({ config: requireLiveKit(this.#config.livekit), churchId, log: this.#log, ...(onEvent ? { onEvent } : {}) }));
     this.#scheduler = options.scheduler ?? intervalScheduler;
     this.#sourceCandidates = options.sourceCandidates ?? DEFAULT_SOURCE_CANDIDATES;
     this.#speakerLanguagesOf = options.speakerLanguagesOf;
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
     this.#lingerMs = options.lingerMs;
     this.#instructionsFor = options.instructionsFor;
+    this.#recordEvent = options.recordEvent ?? ((): void => undefined);
+  }
+
+  /** LIVE-STATUS: writes one live event for a church (see event-log.ts). */
+  recordEvent(churchId: string, event: LiveEventInput): void {
+    this.#recordEvent(churchId, event);
+  }
+
+  /** LIVE-STATUS: the church's streams as the status card shows them; empty while stopped. */
+  diagnostics(churchId: string): StreamDiagnostics[] {
+    return this.#entries.get(churchId)?.service.diagnostics() ?? [];
   }
 
   /** Lets another part of the server (the worship bridge) follow every church's live service. */
@@ -187,7 +205,10 @@ export class LiveServiceRegistry {
     // Build the transport first: its factory throws 503 when LiveKit is absent,
     // so a misconfigured server fails the Start request cleanly before anything
     // else is allocated.
-    const transport = this.#transportFactory(churchId);
+    const record = (event: LiveEventInput): void => {
+      this.#recordEvent(churchId, event);
+    };
+    const transport = this.#transportFactory(churchId, record);
     const engine = this.#engineFactory(churchId);
     const service = new LiveService({
       churchId,
@@ -200,6 +221,7 @@ export class LiveServiceRegistry {
       maxSessions: this.#config.liveMaxSessions,
       ...(this.#instructionsFor !== undefined ? { instructionsFor: (language: string) => this.#instructionsFor?.(churchId, language) } : {}),
       events: {
+        onEvent: record,
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);
           for (const tap of this.#taps) tap.onState?.(churchId, snapshot);
@@ -229,6 +251,7 @@ export class LiveServiceRegistry {
     }, this.#frameMs);
     this.#entries.set(churchId, { service, stopPump });
     this.#log.info('live service started', { churchId });
+    record({ kind: 'service_start', detail: `listeners waiting=${String(this.#hub.consumers(churchId).length)}` });
     // People open the page before the service starts: whoever is already
     // connected becomes a consumer now, so their language starts translating.
     for (const c of this.#hub.consumers(churchId)) {
@@ -239,13 +262,15 @@ export class LiveServiceRegistry {
     for (const tap of this.#taps) tap.onStarted?.(churchId);
   }
 
-  async stop(churchId: string): Promise<ServiceSnapshot> {
+  async stop(churchId: string, why = 'team'): Promise<ServiceSnapshot> {
     const entry = this.#entries.get(churchId);
     if (!entry) return stoppedSnapshot(churchId, this.#songPauses.get(churchId));
     this.#entries.delete(churchId);
     entry.stopPump();
+    const startedAt = entry.service.snapshot().startedAtMs;
     await entry.service.stop();
     this.#log.info('live service stopped', { churchId });
+    this.#recordEvent(churchId, { kind: 'service_stop', code: why, ms: startedAt !== null ? Date.now() - startedAt : null, detail: startedAt !== null ? `ran ${String(Math.round((Date.now() - startedAt) / 60000))} min` : null });
     for (const tap of this.#taps) tap.onStopped?.(churchId);
     return stoppedSnapshot(churchId, this.#songPauses.get(churchId));
   }
@@ -278,6 +303,6 @@ export class LiveServiceRegistry {
   }
 
   async stopAll(): Promise<void> {
-    await Promise.all([...this.#entries.keys()].map((id) => this.stop(id)));
+    await Promise.all([...this.#entries.keys()].map((id) => this.stop(id, 'shutdown')));
   }
 }

@@ -11,6 +11,7 @@ import { Banner, BrandMark, Button } from '../ui/index.ts';
 import { api, type Account, type Newcomer, type RoleKept } from './api.ts';
 import { Before } from './Before.tsx';
 import { Live } from './Live.tsx';
+import { LiveStatusCard } from './LiveStatusCard.tsx';
 import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
@@ -184,7 +185,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           {t('app.loading')}
         </p>
       ) : running ? (
-        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} bridge={bridge} onAddLanguage={addLanguage} />
+        <Live account={account} service={service} roster={roster} languages={languages} mic={mic} busy={busy} bridge={bridge} onAddLanguage={addLanguage} status={<LiveStatusCard session={session} churchName={churchName} />} />
       ) : (
         <Before account={account} languages={languages} mic={mic} starting={busy} churchName={churchName} wide={wide} onStart={start} onLanguages={saveLanguages} />
       )}

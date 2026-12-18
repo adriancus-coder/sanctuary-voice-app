@@ -2,6 +2,7 @@
  * The team app's server calls (operator + sign-in). Cookies carry the session, so
  * every request is same-origin with credentials.
  */
+import type { LiveStatusView } from './live-status.ts';
 import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
 import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
@@ -290,6 +291,10 @@ export const api = {
   cancelInvitation: (id: string) => call<{ ok: boolean }>('DELETE', `/api/team/invitations/${enc(id)}`),
 
   state: () => call<{ state: ServiceSnapshot; listeners?: number; demo?: DemoStatus | null }>('GET', '/api/live/state'),
+  /** LIVE-STATUS: the status card's figures and the last live events (Owner and Operator). */
+  liveStatus: () => call<LiveStatusView>('GET', '/api/live/status'),
+  /** LIVE-STATUS: this page's own LiveKit reconnects and connection quality, for the event log. */
+  liveEvent: (event: { kind: string; code?: string; ms?: number; detail?: string }) => call<{ ok: true }>('POST', '/api/live/events', event),
   start: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/start'),
   stop: () => call<{ state: ServiceSnapshot }>('POST', '/api/live/stop'),
   operatorToken: () => call<{ livekit: { url: string; token: string; room: string }; identity: string }>('GET', '/api/live/operator-token'),

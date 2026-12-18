@@ -310,7 +310,7 @@ export class GeminiLiveTranslateEngine implements Engine {
               this.#compression = false;
               listener({ type: 'note', text: `the server refused context compression (${String(e.code)} ${e.reason}); connecting without it` });
             }
-            listener({ type: 'drop', reason: `closed by server (${String(e.code)} ${e.reason || 'no reason'})` });
+            listener({ type: 'drop', reason: `closed by server (${String(e.code)} ${e.reason || 'no reason'})`, code: e.code });
             // Reconnect only once the first connection has succeeded; a close
             // during the initial handshake is surfaced to the connect timeout.
             if (state.connected && !state.ended) void reconnect('close');

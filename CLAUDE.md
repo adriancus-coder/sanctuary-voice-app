@@ -19,6 +19,9 @@ unfinished stage.
 - **One change per commit**, each with a `NEXT-` marker in the message.
 - **Run `npm run check` before every commit.**
 - **Never commit secrets** (API keys, the service recording, any key values).
+- **When touching LiveKit code** (`livekit-client`, `@livekit/rtc-node`, tokens, the worker
+  transport), use the `livekit-docs` MCP server from `.mcp.json` (https://docs.livekit.io/mcp)
+  for the current LiveKit API instead of memory.
 
 ## Per-stage routine
 

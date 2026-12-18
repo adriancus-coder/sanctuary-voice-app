@@ -10,6 +10,7 @@
  * The app's state, text, commands and diagnostics do NOT travel over LiveKit;
  * only audio does (see realtime.ts and livekit.ts).
  */
+import type { LiveEventInput } from './event-log.ts';
 import type { AudioFrame, AudioSource, RemoteTrack, Room } from '@livekit/rtc-node';
 import { reconnectDelayMs } from '../../engine-test/engines/gemini.ts';
 import { INPUT_SAMPLE_RATE } from '../../engine-test/types.ts';
@@ -87,6 +88,8 @@ export interface LiveKitTransportDeps {
   readonly log: Logger;
   /** The identity of the operator whose published mic track the worker subscribes to. */
   readonly operatorIdentity?: string;
+  /** LIVE-STATUS: the microphone joining or leaving, and this worker's own reconnects (event-log.ts). */
+  readonly onEvent?: (event: LiveEventInput) => void;
   /** Test seams: the rtc module, the wait between rejoin attempts and its randomness. */
   readonly loadRtc?: () => Promise<LiveKitRtcModule>;
   readonly reconnectBackoff?: { baseMs: number; maxMs: number; jitter: number };
@@ -132,6 +135,14 @@ class LiveKitTransport implements MediaTransport {
     this.#deps = deps;
   }
 
+  #event(event: LiveEventInput): void {
+    try {
+      this.#deps.onEvent?.(event);
+    } catch {
+      /* the event log never breaks the media path */
+    }
+  }
+
   async #ensureConnected(): Promise<{ rtc: LiveKitRtcModule; room: Room }> {
     if (!this.#connect) {
       const attempt = this.#doConnect();
@@ -158,16 +169,22 @@ class LiveKitTransport implements MediaTransport {
     room.on(rtc.RoomEvent.TrackUnsubscribed, (track) => {
       this.#standby = this.#standby.filter((t) => t !== track);
     });
+    let reconnectingAt: number | null = null;
     room.on(rtc.RoomEvent.Reconnecting, () => {
       log.warn('livekit worker reconnecting', { churchId });
+      reconnectingAt = Date.now();
+      this.#event({ kind: 'livekit_reconnecting', detail: 'server worker' });
     });
     room.on(rtc.RoomEvent.Reconnected, () => {
       log.info('livekit worker reconnected', { churchId });
+      this.#event({ kind: 'livekit_reconnected', ms: reconnectingAt !== null ? Date.now() - reconnectingAt : null, detail: 'server worker' });
+      reconnectingAt = null;
     });
     room.on(rtc.RoomEvent.Disconnected, (reason) => {
       // close() lets go of the room first, so only a disconnect it did not ask for gets here.
       if (room !== this.#room) return;
       log.warn('livekit worker disconnected, rejoining', { churchId, reason: String(reason) });
+      this.#event({ kind: 'livekit_lost', code: String(reason), detail: 'server worker, rejoining' });
       this.#lostRoom();
     });
     // The room is current before connect() returns, so a track subscribed during the join is read.
@@ -214,6 +231,7 @@ class LiveKitTransport implements MediaTransport {
         if (epoch !== this.#epoch) throw new Error('The LiveKit transport was closed.');
         await this.#republish();
         log.info('livekit worker rejoined the room', { churchId, attempts: attempt, tracks: this.#published.size });
+        this.#event({ kind: 'livekit_rejoined', detail: `attempts=${String(attempt)}` });
         return;
       } catch (err) {
         if (epoch !== this.#epoch) throw err;
@@ -373,9 +391,11 @@ class LiveKitTransport implements MediaTransport {
     if (this.#activeMic !== null) {
       if (this.#activeMic !== track && !this.#standby.includes(track)) this.#standby.push(track);
       this.#deps.log.info('a second microphone was published and is kept as standby', { churchId: this.#deps.churchId });
+      this.#event({ kind: 'mic_joined', code: 'standby', detail: 'a second microphone, kept as standby' });
       return;
     }
     this.#activeMic = track;
+    this.#event({ kind: 'mic_joined', detail: 'operator microphone received' });
     this.#standby = this.#standby.filter((t) => t !== track);
     // The library hands the frames over already in the engine's format (16 kHz mono).
     const stream = new rtc.AudioStream(track, { sampleRate: INPUT_SAMPLE_RATE, numChannels: 1 });
@@ -391,6 +411,7 @@ class LiveKitTransport implements MediaTransport {
     } catch (err) {
       this.#deps.log.warn('livekit mic stream ended', { churchId: this.#deps.churchId, error: String(err) });
     } finally {
+      this.#event({ kind: 'mic_left', detail: 'operator microphone ended' });
       if (this.#activeMic === track) {
         this.#activeMic = null;
         const next = this.#standby.shift();

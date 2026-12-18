@@ -25,6 +25,7 @@ import { api, type Account, type DemoStatus } from './api.ts';
 import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
+import { LiveStatusCard } from './LiveStatusCard.tsx';
 import { createLiveSession } from './session-browser.ts';
 import { errorText } from './TeamApp.tsx';
 import { durationText, has, loadTeamStrings, stringsReady, t, tCount, TEAM_LANGS, type TeamLang } from './i18n.ts';
@@ -247,6 +248,9 @@ function Panel({ account, parentOrigin }: { account: Account; parentOrigin: stri
           })}
         </ul>
       </section>
+
+      {/* LIVE-STATUS: the Live screen's own status card, not a second one. */}
+      {running ? <LiveStatusCard session={session} churchName={account.church?.name ?? t('app.name')} framed={false} /> : null}
 
       <ParticipantLinkCard />
     </div>

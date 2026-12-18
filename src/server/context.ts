@@ -37,6 +37,7 @@ import { MeteredTranslator, TextQuota, TextUsageStore } from './ai/quota.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
 import { DemoMinutes } from './live/demo-minutes.ts';
+import { LiveEventLog } from './live/event-log.ts';
 import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
 
 export interface AppContext {
@@ -91,6 +92,8 @@ export interface AppContext {
   readonly helpTriage: HelpTriage | null;
   /** DEMO-CHURCH: live minutes per day, the daily limit and the demo's end. */
   readonly demoMinutes: DemoMinutes;
+  /** LIVE-STATUS: every live event as a log line and, the last 500 per church for 7 days, in the database. */
+  readonly liveEvents: LiveEventLog;
 }
 
 export interface ContextOverrides {
@@ -129,6 +132,8 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const help = new HelpDesk();
   const hub = new RealtimeHub({ helpOf: (churchId, device) => help.summary(churchId, device) });
   const glossary = new GlossaryStore(db);
+  // The church store is made further down; the event log reads it only when it writes.
+  const liveEvents = new LiveEventLog({ db, log, slugOf: (churchId) => churches.getById(churchId)?.slug });
   const glossaryFor = (churchId: string, text: string, targets: readonly string[]) => hintsFor(glossary.list(churchId), text, targets);
   const live = new LiveServiceRegistry({
     config,
@@ -140,6 +145,9 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
     instructionsFor: (churchId, language) => liveInstruction(glossary.list(churchId), language),
     speakerLanguagesOf: (churchId) => churchSettings.get(churchId).speakerLanguages,
+    recordEvent: (churchId, event) => {
+      liveEvents.record(churchId, event);
+    },
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);
@@ -150,7 +158,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const interfaceStrings = new InterfaceStringStore(db);
-  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null, onSongChange: (churchId) => { syncSongOriginal(churchId); } });
+  const songs = new SongService({ translator, voice, hub, log, languagesOf, slugOf: (churchId) => churches.getById(churchId)?.slug, glossaryFor, store: new SongTranslationStore(db), quota: textQuota, likelySongLang: (churchId) => live.speakerLanguages(churchId)[0] ?? null, onSongChange: (churchId) => { syncSongOriginal(churchId); }, onEvent: (churchId, event) => { liveEvents.record(churchId, event); } });
   /** The operator's own sound goes to the room only while a song is on, and only where the church allows it. */
   const syncSongOriginal = (churchId: string): void => {
     live.setSongOriginal(churchId, churchSettings.get(churchId).songOriginal && songs.inSong(churchId));
@@ -171,7 +179,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     log,
     // The same as the operator's Stop (routes/live.ts).
     stop: async (churchId) => {
-      await live.stop(churchId);
+      await live.stop(churchId, 'demo');
       delays.clear(churchId);
       help.clearChurch(churchId);
     },
@@ -218,5 +226,6 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     help,
     helpTriage,
     demoMinutes,
+    liveEvents,
   };
 }
