@@ -124,24 +124,32 @@ export function formatLiveEventLine(fields: { church: string; lang?: string | nu
 
 /**
  * Sorts an engine failure into a code the operator's card can word:
- * `invalid_key`, `quota`, `permission`, `timeout`, `network`, or the
- * WebSocket close code when Google closed the session for another reason, or
- * `unknown`.
+ * `livekit` (the translated track could not be published), `credits` (the
+ * prepaid Gemini credit is spent), `invalid_key`, `quota`, `model`,
+ * `permission`, `timeout`, `unavailable`, `network`, or the WebSocket close code
+ * when Google closed the session for another reason, or `unknown`.
+ *
+ * Google's own reasons arrive cut to 123 bytes (the WebSocket limit), so
+ * `credits` must be told from the start of the sentence.
  */
 export function engineErrorCode(message: string, closeCode?: number | null): string {
   const m = message.toLowerCase();
+  if (m.startsWith('livekit')) return 'livekit';
+  if (/prepay\w* credit|credits? (balance )?(is|are) depleted/.test(m)) return 'credits';
   if (/api.?key.*(not valid|invalid|expired)|invalid.*api.?key|api_key_invalid|unauthenticated|\b401\b/.test(m)) return 'invalid_key';
   if (/quota|resource.?exhausted|rate.?limit|\b429\b|too many requests/.test(m)) return 'quota';
-  if (/permission|forbidden|\b403\b|not allowed|billing/.test(m)) return 'permission';
+  if (/\bmodels?\b.*(not found|not supported)|model_not_found/.test(m)) return 'model';
+  if (/permission|forbidden|\b403\b|not allowed|billing|denied access/.test(m)) return 'permission';
   if (/timed? ?out|did not open within|timeout/.test(m)) return 'timeout';
+  if (/service is currently unavailable|\bunavailable\b|overloaded|\b503\b/.test(m)) return 'unavailable';
   if (closeCode !== null && closeCode !== undefined && closeCode > 0) return String(closeCode);
   if (/network|econn|enotfound|socket|websocket error|fetch failed|getaddrinfo/.test(m)) return 'network';
   return 'unknown';
 }
 
-/** The close code inside "closed by server (1011 …)", if any. */
+/** The close code inside "closed by server (1011 …)" or the SDK's "closed before setup completed (code 1011)", if any. */
 export function closeCodeOf(reason: string): number | null {
-  const hit = /\((\d{4})\b/.exec(reason);
+  const hit = /\((?:code )?(\d{4})\b/.exec(reason);
   return hit?.[1] !== undefined ? Number(hit[1]) : null;
 }
 
