@@ -1184,6 +1184,15 @@ a.tm-statusbar__alert:hover {
   align-self: stretch;
   margin: auto 0 0;
 }
+.tm-langrow__voice select {
+  padding: 0 var(--sv-space-1);
+  text-overflow: ellipsis;
+}
+@media (min-width: 68rem) {
+  .tm-langrow__voice select {
+    font-size: var(--sv-text-sm);
+  }
+}
 /* The status pill: "n ascultători" in the ok colour, "în așteptare" quiet. */
 .tm-langrow__count {
   display: inline-flex;

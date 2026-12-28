@@ -51,15 +51,15 @@ export function statusAlerts(input: AlertInput): StatusAlert[] {
   const base = { languages: [] as readonly string[], count: 0, until: null };
   if (input.linkLost) alerts.push({ ...base, kind: 'link', tone: 'problem', target: null });
 
+  // Google's credit ran out: one alert for it, not one more for every language it stopped.
+  const halted = input.service.halted === true;
+  if (halted) alerts.push({ ...base, kind: 'credits', tone: 'problem', target: CARD_IDS.credits });
+
   if (input.micSending === 'idle' || input.micSending === 'failed') {
     alerts.push({ ...base, kind: 'micNotSending', tone: input.micSending === 'failed' ? 'problem' : 'warning', target: CARD_IDS.mic });
   } else if (input.micSending === 'sending' && input.micSilent) {
     alerts.push({ ...base, kind: 'micSilent', tone: 'problem', target: CARD_IDS.mic });
   }
-
-  // Google's credit ran out: one alert for it, not one more for every language it stopped.
-  const halted = input.service.halted === true;
-  if (halted) alerts.push({ ...base, kind: 'credits', tone: 'problem', target: CARD_IDS.credits });
 
   // The same rules as the languages card: not starting, or reconnecting for a while without success.
   const states = input.service.languages;

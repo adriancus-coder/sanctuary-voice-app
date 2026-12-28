@@ -23,7 +23,7 @@ second, in and out.
 
 That is the ceiling: it assumes translated speech fills the whole hour. Output
 is billed only while the translation is speaking; input is billed for all the
-audio sent, silence included. Google's own summary is about $0.037 per minute.
+audio sent, silence included (which is why the app does not send it). Google's own summary is about $0.037 per minute.
 
 What this means in the app:
 
@@ -33,11 +33,28 @@ What this means in the app:
   the input side only, about **$0.32 per hour**.
 - Each language has its own session, and each session is billed for its own
   input.
-- The translation speaks in a fixed voice, a woman's by default; a listener
-  may choose a man's voice instead. That voice is a second session for the
-  language, billed like a language (up to **$2.21 per hour**), only while at
-  least one listener hears it. So a language costs at most two sessions, up to
-  **$4.42 per hour**; when nobody picks the man's voice the cost is as above.
+- **One session per language, whatever the voice** (GEMINI-SAVE). The team
+  chooses each language's voice on the Live screen; listeners no longer do, so
+  a language is never paid for twice.
+- **Silence is not sent.** After 3 seconds under the silence threshold
+  (`LIVE_SILENCE_THRESHOLD_DB`) no audio goes to the engine; the sessions stay
+  open and the last second is sent first when voice returns.
+- **After 5 minutes without a voice** (songs do not count) the sessions are
+  closed, and opened again by themselves at the next word.
+- **Engine-minutes** (audio sent, added up over the languages) are counted per
+  church and day: Setări → Consum, and today's on the "Stare live" card. The
+  cost shown there is those minutes times the price the owner enters.
+
+Three languages for one hour, in engine-minutes:
+
+| | Before | Now |
+| --- | --- | --- |
+| Speech without a pause, both voices asked for (as on 25 December) | 3 × 2 × 60 = 360 | 3 × 60 = 180 |
+| The same hour with 15 minutes of silence in it | 360 | 3 × 45 = 135 |
+
+At about $0.037 a minute that is at most $6.62 instead of $13.23 an hour. The
+output side is billed only while the translation speaks, so a silent minute saves
+less than $0.037 (the input side alone is about $0.005).
 
 | Example (speaker in Romanian) | Engine cost |
 | --- | --- |

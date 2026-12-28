@@ -87,7 +87,7 @@ const en = {
   'lang.hear.en': 'You hear · English',
   'lang.hear.ro': 'You hear · Romanian',
   'lang.hear.ru': 'You hear · Russian',
-  'lang.desc': "The same sentence, a second or two after the speaker, in a woman's or a man's voice: the listener chooses.",
+  'lang.desc': "The same sentence, a second or two after the speaker, in the speaker's own voice, a woman's or a man's: the church chooses.",
 
   'songs.eyebrow': 'Worship, included',
   'songs.title': 'The songs are translated too.',
@@ -208,7 +208,7 @@ const ro: FrontStrings = {
   'lang.hear.en': 'Tu auzi · engleză',
   'lang.hear.ro': 'Tu auzi · română',
   'lang.hear.ru': 'Tu auzi · rusă',
-  'lang.desc': 'Aceeași frază, la o secundă-două după vorbitor, cu voce de femeie sau de bărbat: alege ascultătorul.',
+  'lang.desc': 'Aceeași frază, la o secundă-două după vorbitor, cu vocea vorbitorului, de femeie sau de bărbat: alege biserica.',
 
   'songs.eyebrow': 'Cu tot cu închinare',
   'songs.title': 'Și cântările sunt traduse.',
@@ -326,7 +326,7 @@ const nb: FrontStrings = {
   'lang.hear.en': 'Du hører · engelsk',
   'lang.hear.ro': 'Du hører · rumensk',
   'lang.hear.ru': 'Du hører · russisk',
-  'lang.desc': 'Samme setning, et sekund eller to etter taleren, med kvinne- eller mannsstemme: lytteren velger selv.',
+  'lang.desc': 'Samme setning, et sekund eller to etter taleren, med talerens egen stemme, kvinne- eller mannsstemme: kirken velger.',
 
   'songs.eyebrow': 'Lovsangen er med',
   'songs.title': 'Sangene blir også oversatt.',
@@ -443,7 +443,7 @@ const ru: FrontStrings = {
   'lang.hear.en': 'Вы слышите · английский',
   'lang.hear.ro': 'Вы слышите · румынский',
   'lang.hear.ru': 'Вы слышите · русский',
-  'lang.desc': 'Та же фраза, на секунду-две позже говорящего, женским или мужским голосом: выбирает слушатель.',
+  'lang.desc': 'Та же фраза, на секунду-две позже говорящего, голосом говорящего, женским или мужским: выбирает церковь.',
 
   'songs.eyebrow': 'И поклонение тоже',
   'songs.title': 'Песни тоже переводятся.',

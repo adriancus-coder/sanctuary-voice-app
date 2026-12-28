@@ -32,7 +32,7 @@ is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).
 |----|------|
 | 19 | Quick signals and "Alt mesaj" played as audio on listeners' phones, over the translation |
 | 20 | "Repară întârzierea": one-tap remote fix for a too-high delay; jump-to-live empties the queue (C3) |
-| 22 | Listeners choose the translation voice: two fixed voices, woman (Kore, default) and man (Charon) |
+| 22 | Listeners choose the translation voice: two fixed voices, woman (Kore, default) and man (Charon). **Reversed on 2026-12-28 by GEMINI-SAVE**: the team chooses, per language |
 | 24 | Listener screen stays on (wake lock, re-acquired; iOS < 16.4 fallback) |
 | 25 | Speech translation pauses while a song is on screen, resumes 3 s after it clears (1.5 s since #49); song title translated (H9) |
 | 26 | Headphones: "Pune-ți căștile" / "Am căștile puse" confirmation before first sound (browser/iPhone) |
@@ -899,3 +899,33 @@ The listener page goes on the phone's home screen, so nobody scans the code twic
 - **Browser pass**: `npm run build:client && node scripts/browser-install.ts [out]`.
 - **Not verified**: a real install on a real iPhone or Android; sound in the installed iPhone app; the
   exact menu words of iOS in every language (they are from memory; the steps also show the signs).
+
+## GEMINI-SAVE (2026-12-28)
+
+Google was paid twice for a language with two voices, and for silence; and the credit ran out
+in the middle of a service.
+
+- **One session per language.** The team picks each language's voice on the Live screen
+  (`PUT /api/live/voice`, column `church_language.voice`, migration 23; null = the speaker's own
+  voice, the default). This reverses PR 22. Track names are `tr_<lang>`. A phone with an older page
+  that asks for a voice gets the language's stream (`src/lib/voices.ts`).
+- **Silence is not sent** (`SendGate`, `silence.ts`): `STOP_SENDING_AFTER_MS` 3 s, `PREROLL_MS` 1 s sent
+  first when voice returns. It uses the silence filter's threshold (`LIVE_SILENCE_THRESHOLD_DB`), also
+  when that filter is off. The pause at songs keeps its own `PAUSE_FLUSH_MS`.
+- **Closed after `CLOSE_AFTER_SILENCE_MS`** (5 min; songs do not count), opened by the next voice frame;
+  up to `REOPEN_HOLD_MS` (10 s) of speech is kept until the engine is open. Snapshot
+  `waitingForVoice`, stream state `waiting`, events `silence_close` / `silence_reopen`.
+- **Usage** (`engine-usage.ts`, table `engine_usage`, migration 24): audio sent to a connected session,
+  per church, Oslo day and language, written every 15 s. `GET /api/live/usage` (team), inside
+  `GET /api/live/status`; the owner's price and monthly minutes go through `PATCH /api/team/settings`.
+  The warning starts above 80 %. Counted from this version on; nothing is known about before.
+- **Credit spent** (`src/engine-test/billing.ts`): a billing refusal is code `credits`; the first one sets
+  `halted`: every retry is dropped (service and Gemini adapter) and only `POST /api/live/restart-engine`
+  (team), or a new Start, asks Google again. The ordinary 429 "check your plan and billing details" is
+  not one of these and is still retried. Event `credits_out`.
+- **Browser pass**: `LIVEKIT_SERVER=<binary> node scripts/browser-gemini-save.ts [out]`.
+- **Not verified**: anything against real Gemini: the speaker's-own-voice default in a real session, up
+  to 10 s of kept speech sent at once, wordings of billing refusals other than "prepayment credits are
+  depleted"; whether −50 dBFS suits each church's mixer (a speaker quieter than that is not translated).
+- `listen.waitingSpeaker` and `listen.paused` are in the 26 built-in languages; a language generated
+  earlier for a church shows them in English until its strings are generated again.

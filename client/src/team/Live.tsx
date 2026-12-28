@@ -247,7 +247,7 @@ function VoiceSelect({ language }: { language: EventLanguage }): JSX.Element {
       >
         {STREAM_VOICES.map((v) => (
           <option key={v.id ?? ''} value={v.id ?? ''}>
-            {t(v.labelKey)}
+            {t(v.labelKey.replace('langs.voice.', 'langs.voicePick.'))}
           </option>
         ))}
       </select>
