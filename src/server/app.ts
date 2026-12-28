@@ -13,6 +13,7 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { AppContext } from './context.ts';
 import { registerErrorHandler, notFound } from './errors.ts';
+import { churchPage } from './routes/church-shell.ts';
 import { pruneListenerData } from './live/operator-store.ts';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
@@ -109,7 +110,10 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
     registerFrontRoutes(app, ctx, { template: frontTemplate, ...(shell !== undefined ? { shell } : {}) });
   }
 
-  registerErrorHandler(app, serveClient ? { spaIndexFile: 'index.html' } : {});
+  registerErrorHandler(app, {
+    ...(serveClient ? { spaIndexFile: 'index.html' } : {}),
+    ...(shell !== undefined ? { page: (url: string) => churchPage(ctx, shell, url) } : {}),
+  });
   registerHealthRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerAccountSignInRoutes(app, ctx);

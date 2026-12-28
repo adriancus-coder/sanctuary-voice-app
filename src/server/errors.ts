@@ -43,7 +43,7 @@ export const tooMany = (message = 'Too many attempts. Wait a moment and try agai
 export const unavailable = (message: string, code = 'unavailable'): AppError => new AppError(503, code, message);
 
 /** Maps any thrown value to a safe status + body, logging unexpected faults. */
-export function registerErrorHandler(app: FastifyInstance, options: { spaIndexFile?: string } = {}): void {
+export function registerErrorHandler(app: FastifyInstance, options: { spaIndexFile?: string; page?: (url: string) => string | null } = {}): void {
   app.setErrorHandler((err: unknown, request: FastifyRequest, reply: FastifyReply) => {
     if (err instanceof AppError) {
       if (err.statusCode >= 500) request.log.error({ err, code: err.code }, err.message);
@@ -62,6 +62,9 @@ export function registerErrorHandler(app: FastifyInstance, options: { spaIndexFi
   });
 
   app.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply) => {
+    // A church's own address: the shell, naming that church's installable app.
+    const page = request.method === 'GET' ? (options.page?.(request.url) ?? null) : null;
+    if (page !== null) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(page);
     // The listener/team app is a single page: any GET that is not an API call and
     // not a missing asset is a client route (e.g. the permanent /<church-slug>
     // address), so serve the app shell and let it route.
