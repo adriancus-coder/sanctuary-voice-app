@@ -12,7 +12,7 @@ export const MIC_SILENT_MS = 20_000;
 export const CARD_IDS = { mic: 'tm-card-mic', languages: 'tm-card-languages', listeners: 'tm-card-listeners', songs: 'tm-card-songs', credits: 'tm-credits' } as const;
 
 export type AlertTone = 'problem' | 'warning';
-export type AlertKind = 'link' | 'credits' | 'micNotSending' | 'micSilent' | 'langDown' | 'langWaiting' | 'songsQuota' | 'phones';
+export type AlertKind = 'link' | 'credits' | 'micNotSending' | 'micSilent' | 'langDown' | 'langWaiting' | 'songsQuota' | 'usage' | 'phones';
 export interface StatusAlert {
   readonly kind: AlertKind;
   readonly tone: AlertTone;
@@ -20,6 +20,8 @@ export interface StatusAlert {
   readonly languages: readonly string[];
   /** Phones with a problem, for the phones alert. */
   readonly count: number;
+  /** The month's engine-minutes, for the usage alert. */
+  readonly usage?: { readonly percent: number; readonly minutes: number };
   /** Until about when (ms), for the song-lyrics alert. */
   readonly until: number | null;
   /** The id of the card that deals with it; null when there is nothing to open. */
@@ -39,6 +41,8 @@ export interface AlertInput {
    * spent, song lyrics cannot be translated: until about when (ms). Null otherwise.
    */
   readonly songsSpentUntil?: number | null;
+  /** GEMINI-SAVE: the owner's monthly minutes and how much of them is used; null = no warning asked for. */
+  readonly usageWarning?: { readonly percent: number; readonly minutes: number; readonly reached: boolean } | null;
 }
 
 /** The alerts to show, most urgent first. */
@@ -66,6 +70,9 @@ export function statusAlerts(input: AlertInput): StatusAlert[] {
 
   const spentUntil = input.songsSpentUntil ?? null;
   if (spentUntil !== null) alerts.push({ ...base, kind: 'songsQuota', tone: 'warning', until: spentUntil, target: CARD_IDS.songs });
+
+  const usage = input.usageWarning ?? null;
+  if (usage?.reached === true) alerts.push({ ...base, kind: 'usage', tone: 'warning', usage: { percent: usage.percent, minutes: usage.minutes }, target: null });
 
   if (input.troubled > 0) alerts.push({ ...base, kind: 'phones', tone: 'warning', count: input.troubled, target: CARD_IDS.listeners });
   return alerts;

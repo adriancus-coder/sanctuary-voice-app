@@ -15,6 +15,7 @@ import {
   senderFigures,
   songsRow,
   streamRow,
+  usageRow,
   timeline,
   timelineLine,
   worst,
@@ -200,5 +201,20 @@ describe('LIVE-STATUS timeline', () => {
     assert.deepEqual(timeline([ev(1, at(10, 0, 0), 'service_start'), ev(2, at(10, 0, 0), 'lang_start', { lang: 'en' })], ro, 30, UTC), ['10:00:00 EN: Pornește (cineva ascultă)', '10:00:00 Traducerea a pornit']);
     const text = copyText('Maranata Stavanger: evenimente live, 18.12.2026', lines.slice(0, 2));
     assert.equal(text, 'Maranata Stavanger: evenimente live, 18.12.2026\n10:00:39 EN: Sesiunea Google a pornit\n10:00:38 EN: Sesiunea Google a pornit');
+  });
+});
+
+describe('GEMINI-SAVE usage row', () => {
+  const usage = { today: { minutes: 42, cost: null }, month: { minutes: 900, cost: null }, languages: [{ language: 'en', today: 42, month: 900 }], pricePerMinute: null, warning: null };
+  it('says the minutes, the estimate when there is a price, and turns amber above the limit', () => {
+    assert.deepEqual(usageRow(usage, 'ro', ro), {
+      tone: 'ok',
+      summary: 'azi 42 min',
+      details: ['Luna aceasta: 900 min', 'EN: azi 42 min, luna aceasta 900 min', 'Nu e pus un preț pe minut (Setări → Consum), deci nu apare un cost estimat.'],
+    });
+    const warned = usageRow({ ...usage, today: { minutes: 42, cost: 1.55 }, pricePerMinute: 0.037, warning: { minutes: 1000, percent: 90, reached: true } }, 'ro', ro);
+    assert.equal(warned?.tone, 'warn');
+    assert.equal(warned.summary, 'azi 42 min · ≈ 1,55 USD · 90 % din cele 1000 minute pe lună');
+    assert.equal(usageRow(undefined, 'ro', ro), null, 'an older server');
   });
 });

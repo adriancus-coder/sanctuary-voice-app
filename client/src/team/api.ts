@@ -3,6 +3,7 @@
  * every request is same-origin with credentials.
  */
 import type { LiveStatusView } from './live-status.ts';
+import type { EngineUsageView } from './usage.ts';
 import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
 import type { HelpIssue, HelpStep } from '../../../src/lib/help.ts';
 
@@ -191,6 +192,10 @@ export interface ChurchSettings {
   readonly speakerLanguages: readonly string[];
   /** The speaker languages in use: the church's own, or the default. */
   readonly speakerLanguagesInUse: readonly string[];
+  /** USD per engine-minute the owner entered; null = no cost estimate. */
+  readonly engineMinutePrice?: number | null;
+  /** Engine-minutes a month to be warned about; null = no warning. */
+  readonly engineMinutesWarning?: number | null;
 }
 /** The connection to the worship app, as the team sees it. Tokens never reach the browser. */
 export interface BridgeView {
@@ -321,6 +326,8 @@ export const api = {
   setListenerLimit: (listenerLimit: number | null) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { listenerLimit }),
   setRequireHeadphones: (requireHeadphones: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { requireHeadphones }),
   setShowFlags: (showFlags: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { showFlags }),
+  engineUsage: () => call<EngineUsageView>('GET', '/api/live/usage'),
+  setEngineUsage: (patch: { engineMinutePrice?: number | null; engineMinutesWarning?: number | null }) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', patch),
   setSpeakerLanguages: (speakerLanguages: readonly string[]) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { speakerLanguages }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
 

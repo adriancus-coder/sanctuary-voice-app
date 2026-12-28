@@ -270,3 +270,26 @@ describe('GEMINI-SAVE long silence', () => {
     await service.stop();
   });
 });
+
+describe('GEMINI-SAVE what is counted', () => {
+  it('counts the audio really sent to an open session: not the silence, not a session that is reconnecting', async () => {
+    const sent = new Map<string, number>();
+    const { engine, service, speak } = make({
+      events: {
+        onAudioSent: (e) => {
+          sent.set(e.language, (sent.get(e.language) ?? 0) + e.ms);
+        },
+      },
+    });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    await service.addConsumer('ru', 'b', 'listener');
+    speak(VOICE, 10_000);
+    speak(1, 60_000); // 2.9 s of it are sent
+    assert.deepEqual([...sent], [['en', 12_900], ['ru', 12_900]]);
+    engine.opens[1]?.emit({ type: 'drop', reason: 'closed by server (1006 no reason)', code: 1006 });
+    speak(VOICE, 1000); // and the second kept before it
+    assert.deepEqual([...sent], [['en', 14_900], ['ru', 12_900]]);
+    await service.stop();
+  });
+});

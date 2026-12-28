@@ -63,6 +63,8 @@ export interface RegistryOptions {
   readonly voiceFor?: (churchId: string, language: string) => string | null;
   /** LIVE-STATUS: where live events go (the event log: a log line and a row). */
   readonly recordEvent?: (churchId: string, event: LiveEventInput) => void;
+  /** GEMINI-SAVE: audio sent to a language's engine session (engine-usage.ts counts it). */
+  readonly onAudioSent?: (churchId: string, language: string, ms: number) => void;
 }
 
 /** What a follower of the live services is told. Every callback is optional. */
@@ -107,6 +109,7 @@ export class LiveServiceRegistry {
   readonly #instructionsFor: ((churchId: string, language: string) => string | undefined) | undefined;
   readonly #voiceFor: (churchId: string, language: string) => string | null;
   readonly #recordEvent: (churchId: string, event: LiveEventInput) => void;
+  readonly #onAudioSent: ((churchId: string, language: string, ms: number) => void) | undefined;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
   /** Starts in flight, so concurrent start requests for one church share one. */
@@ -131,6 +134,7 @@ export class LiveServiceRegistry {
     this.#instructionsFor = options.instructionsFor;
     this.#voiceFor = options.voiceFor ?? (() => null);
     this.#recordEvent = options.recordEvent ?? ((): void => undefined);
+    this.#onAudioSent = options.onAudioSent;
   }
 
   /** LIVE-STATUS: writes one live event for a church (see event-log.ts). */
@@ -226,6 +230,9 @@ export class LiveServiceRegistry {
       voiceFor: (language) => this.#voiceFor(churchId, language),
       events: {
         onEvent: record,
+        onAudioSent: (e) => {
+          this.#onAudioSent?.(churchId, e.language, e.ms);
+        },
         onState: (snapshot) => {
           this.#hub.broadcastState(churchId, snapshot);
           for (const tap of this.#taps) tap.onState?.(churchId, snapshot);

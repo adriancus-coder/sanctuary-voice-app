@@ -9,6 +9,7 @@
  * app's `t` (tests pass the catalog itself).
  */
 import { voiceLabelKey } from '../../../src/lib/voices.ts';
+import { usageText, type EngineUsageView } from './usage.ts';
 import type { ListenerInfo } from '../listener/realtime.ts';
 
 export type Tr = (key: string, params?: Record<string, string | number>) => string;
@@ -51,6 +52,8 @@ export interface LiveStatusView {
     readonly quotaSpentUntil: string | null;
   };
   readonly demo: { readonly limitMinutes: number | null; readonly usedMinutes: number; readonly limitReached: boolean; readonly ended: boolean } | null;
+  /** Engine-minutes used (absent from an older server). */
+  readonly usage?: EngineUsageView;
 }
 
 // ── One row ───────────────────────────────────────────────────────────────
@@ -243,6 +246,16 @@ export function demoRow(demo: LiveStatusView['demo'], tr: Tr): Row | null {
   const left = demo.limitMinutes - demo.usedMinutes;
   const tone: Tone = demo.limitReached || left <= 0 ? 'bad' : left <= Math.max(5, demo.limitMinutes * 0.1) ? 'warn' : 'ok';
   return { tone, summary: tr('ls.demo.minutes', { used: demo.usedMinutes, limit: demo.limitMinutes }), details: [] };
+}
+
+// Engine-minutes: today in the row, the month and the languages behind "Detalii"
+export function usageRow(usage: EngineUsageView | undefined, lang: string, tr: Tr): Row | null {
+  if (usage === undefined) return null;
+  const details = [`${tr('consum.month')}: ${usageText(usage.month, lang)}`, ...usage.languages.map((l) => tr('ls.usage.language', { language: streamLabel(l.language), today: l.today, month: l.month }))];
+  if (usage.pricePerMinute === null) details.push(tr('ls.usage.noPrice'));
+  const parts = [tr('ls.usage.today', { used: usageText(usage.today, lang) })];
+  if (usage.warning?.reached === true) parts.push(tr('ls.usage.warning', { percent: usage.warning.percent, limit: usage.warning.minutes }));
+  return { tone: usage.warning?.reached === true ? 'warn' : 'ok', summary: parts.join(' · '), details };
 }
 
 // ── Timeline ──────────────────────────────────────────────────────────────

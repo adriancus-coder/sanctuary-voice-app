@@ -17,6 +17,7 @@ import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { LanguageSwitch, errorText } from './TeamApp.tsx';
+import { useEngineUsage } from './useEngineUsage.ts';
 import { useWide } from './useWide.ts';
 import { songsSpentUntil, useBridge } from './Worship.tsx';
 import { durationText, t } from './i18n.ts';
@@ -37,6 +38,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
   const running = service?.running === true;
   // The worship app and its songs: the Songs card shows them, and the status bar a spent daily limit.
   const bridge = useBridge(running).view;
+  const usage = useEngineUsage(running);
 
   const guard = (work: () => Promise<void>): void => {
     setBusy(true);
@@ -104,6 +106,7 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           mic={mic}
           linkLost={linkLost}
           songsSpentUntil={songsSpentUntil(bridge)}
+          usageWarning={usage?.warning ?? null}
           duration={durationText(service.startedAtMs, now)}
           churchName={churchName}
           actions={

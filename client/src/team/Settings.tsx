@@ -1,6 +1,7 @@
 /**
  * The team's settings page (light world): what is set once and then left
- * alone: the speaker's language, the listener limit and blocked phones, the
+ * alone: the speaker's language, the listener limit and blocked phones, what the
+ * live translation uses, the
  * line-out links for the mixer and the connection to the worship app, the
  * person's own sign-in, and the way to the team page.
  *
@@ -16,6 +17,7 @@ import { errorText } from './TeamApp.tsx';
 import { LanguageSwitch } from './TeamApp.tsx';
 import { WorshipSettings } from './Worship.tsx';
 import { LineOutLinks } from './LineOutLinks.tsx';
+import { UsageCard } from './UsageCard.tsx';
 import { YourSignIn } from './YourSignIn.tsx';
 import { ListenerRules } from './ListenerRules.tsx';
 import { SpeakerLanguages } from './SpeakerLanguages.tsx';
@@ -33,6 +35,7 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
     { id: 'speaker', label: t('speaker.title'), icon: 'voice' },
     { id: 'listening', label: t('settings.listening'), icon: 'headphones' },
     { id: 'listeners', label: t('limit.title'), icon: 'users' },
+    { id: 'usage', label: t('consum.title'), icon: 'signal' },
     { id: 'glossary', label: t('settings.glossary'), icon: 'book' },
     { id: 'line-out', label: t('lineout.links'), icon: 'volume' },
     { id: 'worship', label: t('worship.title'), icon: 'link' },
@@ -72,6 +75,9 @@ export function Settings({ account, onSignOut }: { account: Account; onSignOut: 
         </Item>
         <Item>
           <ListenerRules account={account} place="settings" />
+        </Item>
+        <Item>
+          <UsageCard account={account} />
         </Item>
         <Item>
           <Card title={t('settings.glossary')} icon="book" id="glossary">

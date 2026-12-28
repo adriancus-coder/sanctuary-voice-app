@@ -282,6 +282,10 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
         showFlags: z.boolean().optional(),
         /** The speaker's languages, the usual one first; [] goes back to the default. */
         speakerLanguages: z.array(z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i)).max(MAX_SPEAKER_LANGUAGES).optional(),
+        /** USD per engine-minute, for the cost estimate; null = none. */
+        engineMinutePrice: z.number().positive().max(100).nullable().optional(),
+        /** Engine-minutes a month to be warned about; null = no warning. */
+        engineMinutesWarning: z.number().int().positive().max(10_000_000).nullable().optional(),
       }),
       request.body,
     );

@@ -30,6 +30,7 @@ import { LiveStatusCard } from './LiveStatusCard.tsx';
 import { createLiveSession } from './session-browser.ts';
 import { errorText } from './TeamApp.tsx';
 import { durationText, has, loadTeamStrings, stringsReady, t, tCount, TEAM_LANGS, type TeamLang } from './i18n.ts';
+import { useEngineUsage } from './useEngineUsage.ts';
 import { codeOf, isReconnecting, listenersByLanguage, parseParentMessage, stateMessage, type PanelMessage } from './worship-panel-link.ts';
 
 type Opened = { readonly kind: 'opening' } | { readonly kind: 'closed'; readonly reason: string } | { readonly kind: 'open'; readonly account: Account; readonly parentOrigin: string };
@@ -99,6 +100,7 @@ function Panel({ account, parentOrigin }: { account: Account; parentOrigin: stri
 
   const service = session.service.value;
   const running = service?.running === true;
+  const usageWarning = useEngineUsage(running)?.warning ?? null;
   const { mic } = session;
   const sending = mic.sending.value;
   const linkLost = session.linkLost.value;
@@ -239,6 +241,8 @@ function Panel({ account, parentOrigin }: { account: Account; parentOrigin: stri
           }}
         />
       ) : null}
+
+      {running && usageWarning?.reached === true ? <p class="wp-line is-problem">{t('bar.usage', { percent: usageWarning.percent, limit: usageWarning.minutes })}</p> : null}
 
       <PanelMic mic={mic} live={running} />
 

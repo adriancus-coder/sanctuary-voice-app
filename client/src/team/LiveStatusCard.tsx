@@ -1,7 +1,7 @@
 /**
  * LIVE-STATUS: "Stare live", the operator's status card. Compact: one line per
  * part of the live path (microphone, connection to LiveKit, each language being
- * translated, listeners, songs, a demo's minutes), each green / amber / red with
+ * translated, listeners, songs, a demo's minutes, the engine-minutes used today), each green / amber / red with
  * words and a mark, never colour alone. "Detalii" opens the figures behind each
  * line and the timeline of the last 30 live events, which "Copiază" copies as
  * text.
@@ -21,8 +21,8 @@ import { Button, Icon, type IconName } from '../ui/index.ts';
 import { api } from './api.ts';
 import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
-import { demoRow, linkRow, listenersRow, micRow, songsRow, streamRow, timeline, copyText, worst, type LiveStatusView, type Row, type Tone } from './live-status.ts';
-import { t } from './i18n.ts';
+import { demoRow, linkRow, listenersRow, micRow, songsRow, streamRow, timeline, usageRow, copyText, worst, type LiveStatusView, type Row, type Tone } from './live-status.ts';
+import { t, teamLang } from './i18n.ts';
 
 /** How often the server's part is read while the card is on screen. */
 const POLL_MS = 3000;
@@ -121,11 +121,13 @@ export function LiveStatusCard({ session, churchName, framed = true }: LiveStatu
   const listeners = listenersRow(session.roster.value, t);
   const songs = view !== null ? songsRow(view.songs, service?.songOriginal === true, t) : null;
   const demo = view !== null ? demoRow(view.demo, t) : null;
+  const usage = usageRow(view?.usage, teamLang.value, t);
   const lines = view !== null ? timeline(view.events, t, 30) : [];
 
   const tones: Tone[] = [micLine.tone, linkLine.tone, ...streams.map((s) => s.tone), listeners.tone];
   if (songs) tones.push(songs.tone);
   if (demo) tones.push(demo.tone);
+  if (usage) tones.push(usage.tone);
   const overall = worst(tones);
 
   const copy = (): void => {
@@ -175,6 +177,7 @@ export function LiveStatusCard({ session, churchName, framed = true }: LiveStatu
           <RowLine name={t('ls.listeners')} row={listeners} open={open} />
           {songs ? <RowLine name={t('ls.songs')} row={songs} open={open} /> : null}
           {demo ? <RowLine name={t('ls.demo')} row={demo} open={open} /> : null}
+          {usage ? <RowLine name={t('ls.usage')} row={usage} open={open} /> : null}
         </ul>
         {open ? (
           <section class="ls-timeline" aria-label={t('ls.timeline')}>

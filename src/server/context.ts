@@ -36,6 +36,7 @@ import { SongTranslationStore } from './bridge/song-store.ts';
 import { MeteredTranslator, TextQuota, TextUsageStore } from './ai/quota.ts';
 import { BridgeHub } from './bridge/hub.ts';
 import { SongPause } from './live/song-pause.ts';
+import { EngineUsage } from './live/engine-usage.ts';
 import { DemoMinutes } from './live/demo-minutes.ts';
 import { LiveEventLog } from './live/event-log.ts';
 import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
@@ -92,6 +93,8 @@ export interface AppContext {
   readonly helpTriage: HelpTriage | null;
   /** DEMO-CHURCH: live minutes per day, the daily limit and the demo's end. */
   readonly demoMinutes: DemoMinutes;
+  /** GEMINI-SAVE: engine-minutes per church, day and language, and their estimated cost. */
+  readonly engineUsage: EngineUsage;
   /** LIVE-STATUS: every live event as a log line and, the last 500 per church for 7 days, in the database. */
   readonly liveEvents: LiveEventLog;
 }
@@ -112,7 +115,7 @@ export interface ContextOverrides {
   readonly songResumeAfterMs?: number;
   /** The AI that sorts a listener's description of a problem; pass null to run without it. */
   readonly helpTriage?: HelpTriage | null;
-  /** The clock of the demo minutes (tests move it by hand). */
+  /** The clock of the demo minutes and of the engine-minutes (tests move it by hand). */
   readonly demoNow?: () => number;
 }
 
@@ -149,6 +152,9 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     recordEvent: (churchId, event) => {
       liveEvents.record(churchId, event);
     },
+    onAudioSent: (churchId, language, ms) => {
+      engineUsage.add(churchId, language, ms);
+    },
   });
   const churches = new ChurchStore(db);
   const churchLanguages = new ChurchLanguageStore(db);
@@ -156,6 +162,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
   const signalCues = new SignalCueStore(db);
   const signalService = new SignalService({ signals, cues: signalCues, languages: churchLanguages, churches, hub, translator, voice, log, glossaryFor });
   const churchSettings = new ChurchSettingsStore(db);
+  const engineUsage = new EngineUsage({ db, log, settingsOf: (churchId) => churchSettings.get(churchId), ...(overrides.demoNow !== undefined ? { now: overrides.demoNow } : {}) });
   const languagesOf = (churchId: string): string[] => churchLanguages.list(churchId).map((l) => l.code);
   const bridgeStore = new BridgeStore(db);
   const interfaceStrings = new InterfaceStringStore(db);
@@ -227,6 +234,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     help,
     helpTriage,
     demoMinutes,
+    engineUsage,
     liveEvents,
   };
 }

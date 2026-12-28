@@ -179,6 +179,8 @@ export interface LiveServiceEvents {
   /** The speaker's own words, in the same paragraph form. */
   onSourceText?(e: { text: string; final: boolean; entry: number }): void;
   onState?(snapshot: ServiceSnapshot): void;
+  /** GEMINI-SAVE: this much audio was sent to a language's open engine session: what is paid for. */
+  onAudioSent?(e: { language: string; ms: number }): void;
   onNotice?(e: { language?: string; message: string; level: 'info' | 'warn' }): void;
   /** A timing mark: translated audio for this language was handed to the media path at `atMs`. */
   onMark?(e: { language: string; seq: number; atMs: number }): void;
@@ -458,7 +460,7 @@ export class LiveService {
       if (this.#flushLeftMs <= 0) return;
       this.#flushLeftMs -= frameMs;
       const silence = Buffer.alloc(pcm.length * 2);
-      for (const session of this.#sessions.values()) session.engine?.sendAudio(silence);
+      for (const session of this.#sessions.values()) if (session.engine) this.#send(session, session.engine, silence, frameMs);
       return;
     }
     // 16 kHz mono in: note when speech begins, for the translation-delay measurement,
@@ -477,10 +479,16 @@ export class LiveService {
       const buf = int16ToBuffer(frame);
       const ms = (frame.length / 16000) * 1000;
       for (const session of this.#sessions.values()) {
-        if (session.engine) session.engine.sendAudio(buf);
+        if (session.engine) this.#send(session, session.engine, buf, ms);
         else if (session.held) hold(session.held, buf, ms);
       }
     }
+  }
+
+  /** Sends audio to a language's engine and counts it. While the engine reconnects nothing reaches Google, so nothing is counted. */
+  #send(session: LanguageSession, engine: EngineSession, buf: Buffer, ms: number): void {
+    engine.sendAudio(buf);
+    if (session.connected) this.#o.events.onAudioSent?.({ language: session.language, ms });
   }
 
   /**
@@ -650,7 +658,7 @@ export class LiveService {
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
       if (session.held) {
-        for (const h of session.held) engineSession.sendAudio(h.buf);
+        for (const h of session.held) this.#send(session, engineSession, h.buf, h.ms);
         session.held = null;
         // Said before the engine was there: it would measure the opening, not the translation.
         session.latency.skipOnsetsUpTo(this.#onsets.onset?.seq ?? 0);

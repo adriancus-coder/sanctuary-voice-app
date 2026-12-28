@@ -158,6 +158,8 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   const stopRefresh = ctx.accountSignIn !== null ? new AccountRefresher(ctx, ctx.accountSignIn).start() : (): void => undefined;
   // DEMO-CHURCH: live minutes of demo churches are counted and their daily limit kept.
   const stopDemoMinutes = ctx.demoMinutes.start();
+  // GEMINI-SAVE: the engine-minutes used are written every few seconds.
+  const stopEngineUsage = ctx.engineUsage.start();
   // LIVE-STATUS: live events older than 7 days go, every hour.
   const stopEventSweep = ctx.liveEvents.start();
 
@@ -171,6 +173,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
     await ctx.bridge.close();
     ctx.songPause.close();
     await ctx.live.stopAll();
+    stopEngineUsage();
   });
 
   return app;

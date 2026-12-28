@@ -6,6 +6,8 @@
  *                             the last 30 live events, the song on screen and
  *                             the demo's minutes. Owner and Operator; a guest
  *                             gets 403 `guest`.
+ *   GET  /api/live/usage   — GEMINI-SAVE: engine-minutes today and this month,
+ *                             their estimated cost and the owner's warning.
  *   POST /api/live/events  — the operator's browser reports its LiveKit
  *                             reconnects and a poor connection, so they are in
  *                             the server log and the timeline too.
@@ -46,7 +48,13 @@ export function registerLiveStatusRoutes(app: FastifyInstance, ctx: AppContext):
         quotaSpentUntil: spent !== null ? new Date(spent).toISOString() : null,
       },
       demo: demo.demoUntil !== null ? demo : null,
+      usage: ctx.engineUsage.view(churchId),
     });
+  });
+
+  app.get('/api/live/usage', (request, reply) => {
+    const { account } = requireTeam(ctx, request);
+    return reply.send(ctx.engineUsage.view(account.churchId));
   });
 
   app.post('/api/live/events', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, (request, reply) => {

@@ -594,6 +594,27 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec('ALTER TABLE church_language ADD COLUMN voice TEXT');
     },
   },
+  {
+    // GEMINI-SAVE: what the live translation uses, and what the owner says it costs.
+    version: 24,
+    name: 'engine_usage',
+    up: (db) => {
+      db.exec(`
+        -- Audio sent to the engine per church, day (Europe/Oslo) and language, in ms.
+        CREATE TABLE engine_usage (
+          church_id TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          day       TEXT NOT NULL,
+          language  TEXT NOT NULL,
+          ms        INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (church_id, day, language)
+        ) STRICT;
+        -- USD per engine-minute, for the estimate; NULL = no estimate.
+        ALTER TABLE church_settings ADD COLUMN engine_minute_price REAL;
+        -- Engine-minutes a month the owner wants to be warned about; NULL = no warning.
+        ALTER TABLE church_settings ADD COLUMN engine_minutes_warning INTEGER;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

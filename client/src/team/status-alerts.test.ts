@@ -89,4 +89,10 @@ describe('operator status bar alerts', () => {
     const waiting = { ...service([lang('en', { active: false, connected: false })]), waitingForVoice: true };
     assert.deepEqual(statusAlerts(input({ service: waiting })), []);
   });
+
+  it('GEMINI-SAVE warns about the monthly minutes only once the server says so', () => {
+    assert.deepEqual(statusAlerts(input({ usageWarning: { percent: 80, minutes: 1000, reached: false } })), []);
+    const [alert] = statusAlerts(input({ usageWarning: { percent: 85, minutes: 1000, reached: true } }));
+    assert.deepEqual([alert?.kind, alert?.tone, alert?.usage], ['usage', 'warning', { percent: 85, minutes: 1000 }]);
+  });
 });
