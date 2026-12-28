@@ -15,7 +15,7 @@ import {
   senderFigures,
   songsRow,
   streamRow,
-  usageRow,
+  silenceRow, usageRow, eventText,
   timeline,
   timelineLine,
   worst,
@@ -201,6 +201,24 @@ describe('LIVE-STATUS timeline', () => {
     assert.deepEqual(timeline([ev(1, at(10, 0, 0), 'service_start'), ev(2, at(10, 0, 0), 'lang_start', { lang: 'en' })], ro, 30, UTC), ['10:00:00 EN: Pornește (cineva ascultă)', '10:00:00 Traducerea a pornit']);
     const text = copyText('Maranata Stavanger: evenimente live, 18.12.2026', lines.slice(0, 2));
     assert.equal(text, 'Maranata Stavanger: evenimente live, 18.12.2026\n10:00:39 EN: Sesiunea Google a pornit\n10:00:38 EN: Sesiunea Google a pornit');
+  });
+});
+
+describe('SILENCE-GENTLE row and timeline', () => {
+  it('says the mode and whether the gate is open right now', () => {
+    assert.equal(silenceRow({ mode: 'light', open: true }, ro)?.summary, 'Ușor · poarta deschisă, sunetul se trimite');
+    const closed = silenceRow({ mode: 'normal', open: false }, ro);
+    assert.equal(closed?.summary, 'Normal · poarta închisă, așteptăm vocea');
+    assert.equal(closed.tone, 'idle', 'saving is no fault');
+    assert.equal(silenceRow({ mode: 'off', open: true }, ro)?.summary, 'Oprit · sunetul se trimite mereu');
+    assert.equal(silenceRow({ mode: 'light', open: null }, ro)?.summary, 'Ușor', 'stopped: no gate');
+    assert.equal(silenceRow(undefined, ro), null, 'an older server');
+  });
+
+  it('tells each gate change in the timeline', () => {
+    const gate = { id: 1, atMs: 0, lang: null, kind: 'silence_gate' };
+    assert.equal(eventText({ ...gate, code: 'closed', ms: 10_000, detail: 'quiet=10s buffer=3000ms' }, ro), '10 s de liniște: sunetul nu se mai trimite, se păstrează ultimele 3 s');
+    assert.equal(eventText({ ...gate, code: 'open', ms: 42_400, detail: 'quiet=42s buffer=3000ms' }, ro), 'Sunetul se trimite din nou după 42 s de liniște, întâi cele 3 s păstrate, în ritm normal');
   });
 });
 

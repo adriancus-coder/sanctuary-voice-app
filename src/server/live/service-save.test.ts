@@ -9,7 +9,7 @@ import { FakeClock } from '../../engine-test/fake-clock.ts';
 import type { EngineSession, SessionListener, SessionOptions } from '../../engine-test/types.ts';
 import { LiveService, NO_SONG_PAUSE, type LiveServiceOptions, type ServiceSnapshot } from './service.ts';
 import { MockTransport } from './transport.ts';
-import { CLOSE_AFTER_SILENCE_MS, PREROLL_MS, STOP_SENDING_AFTER_MS } from './silence.ts';
+import { CLOSE_AFTER_SILENCE_MS } from './silence.ts';
 import type { LiveEventInput } from './event-log.ts';
 
 const FRAME_MS = 100;
@@ -20,16 +20,22 @@ const VOICE = 8000;
 /** An engine that keeps the first sample of every frame each session is sent. */
 class RecordingEngine extends MockEngine {
   readonly sent: number[][] = [];
+  /** When each of those frames was sent. */
+  readonly sentAt: number[][] = [];
+  now: () => number = () => 0;
   open = 0;
   override async openSession(options: SessionOptions, listener: SessionListener): Promise<EngineSession> {
     const session = await super.openSession(options, listener);
     const mine: number[] = [];
     this.sent.push(mine);
+    const times: number[] = [];
+    this.sentAt.push(times);
     this.open++;
     return {
       outputSampleRate: session.outputSampleRate,
       sendAudio: (pcm) => {
         mine.push(pcm.readInt16LE(0));
+        times.push(this.now());
       },
       finish: () => session.finish(),
       close: () => {
@@ -46,6 +52,7 @@ function make(options: Partial<LiveServiceOptions> = {}) {
   const events: LiveEventInput[] = [];
   const states: ServiceSnapshot[] = [];
   let now = 1_000_000;
+  engine.now = () => now;
   const retries: (() => void)[] = [];
   const service = new LiveService({
     churchId: 'ch_1',
@@ -83,45 +90,128 @@ function make(options: Partial<LiveServiceOptions> = {}) {
   };
 }
 
-describe('GEMINI-SAVE no silence to the engines', () => {
-  it('stops sending after 3 s of quiet, and sends the last second first when voice returns', async () => {
-    assert.equal(STOP_SENDING_AFTER_MS, 3_000);
-    assert.equal(PREROLL_MS, 1_000);
+/** Quiet room noise, numbered so that a frame can be told from the next (all far under the threshold). */
+const noise = (i: number): number => (i % 100) + 1;
+const gateEvents = (events: readonly LiveEventInput[]) => events.filter((e) => e.kind === 'silence_gate').map((e) => [e.code, e.detail]);
+
+describe('SILENCE-GENTLE modes', () => {
+  for (const [mode, stopS, bufferS] of [['light', 10, 3], ['normal', 5, 2]] as const) {
+    it(`${mode}: stops after ${String(stopS)} s of quiet, keeps ${String(bufferS)} s, and sends them at real-time pace before the live audio`, async () => {
+      const { engine, service, speak, events } = make({ silenceMode: mode });
+      await service.start();
+      await service.addConsumer('en', 'a', 'listener');
+      await service.addConsumer('ru', 'b', 'listener');
+      speak(VOICE, 1000);
+      assert.equal(service.silenceGateOpen, true);
+      speak(noise, 20_000);
+      const quietSent = stopS * 10 - 1;
+      for (const sent of engine.sent) assert.equal(sent.length, 10 + quietSent, 'the voice, then the quiet until the gate closed');
+      assert.equal(service.silenceGateOpen, false);
+
+      // Somebody speaks for 30 s: every frame of it is told from the next.
+      speak((i) => VOICE + i, 30_000);
+      assert.equal(service.silenceGateOpen, true);
+      const kept = bufferS * 10;
+      const expected = [...Array.from({ length: kept }, (_, i) => noise(200 - kept + i)), ...Array.from({ length: 300 }, (_, i) => VOICE + i)];
+      for (const [n, sent] of engine.sent.entries()) {
+        const before = 10 + quietSent;
+        assert.deepEqual(sent.slice(before), expected, 'what came just before, then live: nothing lost, nothing out of order');
+        const times = engine.sentAt[n]?.slice(before) ?? [];
+        const start = times[0] ?? 0;
+        // The kept audio: one 100 ms frame every 100 ms.
+        for (let k = 1; k <= kept; k++) assert.equal((times[k] ?? 0) - (times[k - 1] ?? 0), 100, `kept frame ${String(k)}`);
+        // Afterwards never more than two frames at a time, until it is live again.
+        const perTick = new Map<number, number>();
+        for (const at of times) perTick.set(at, (perTick.get(at) ?? 0) + 1);
+        assert.ok(Math.max(...perTick.values()) <= 2, 'no burst');
+        const caughtUp = [...perTick].filter(([, count]) => count === 2).at(-1)?.[0] ?? 0;
+        assert.ok(caughtUp - start <= bufferS * 5000 + 700, 'live again after about 5 times the kept audio');
+      }
+      assert.deepEqual(gateEvents(events), [
+        ['closed', `quiet=${String(stopS)}s buffer=${String(bufferS * 1000)}ms`],
+        ['open', `quiet=20s buffer=${String(bufferS * 1000)}ms`],
+      ]);
+      await service.stop();
+    });
+
+    it(`${mode}: a pause shorter than ${String(stopS)} s is sent whole, as it comes`, async () => {
+      const { engine, service, speak, events } = make({ silenceMode: mode });
+      await service.start();
+      await service.addConsumer('en', 'a', 'listener');
+      speak(VOICE, 500);
+      speak(1, stopS * 1000 - 500);
+      speak(VOICE, 500);
+      assert.equal(engine.sent[0]?.length, stopS * 10 + 5);
+      assert.deepEqual(gateEvents(events), []);
+      await service.stop();
+    });
+  }
+
+  it('light is the default', async () => {
     const { engine, service, speak } = make();
     await service.start();
     await service.addConsumer('en', 'a', 'listener');
-    await service.addConsumer('ru', 'b', 'listener');
+    speak(VOICE, 100);
+    speak(1, 60_000);
+    assert.equal(engine.sent[0]?.length, 1 + 99);
+    await service.stop();
+  });
+
+  it('off: everything is sent as it comes, and nothing is closed however long it is quiet', async () => {
+    const { engine, service, speak, events } = make({ silenceMode: 'off' });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
     speak(VOICE, 1000);
-    // Room noise under the threshold, numbered so the kept second can be told.
-    speak((i) => i + 1, 9_000);
-    for (const sent of engine.sent) {
-      assert.equal(sent.length, 10 + 29, 'the voice, then the quiet up to 3 s');
-    }
-    speak(VOICE, 200);
-    for (const sent of engine.sent) {
-      assert.deepEqual(sent.slice(39), [81, 82, 83, 84, 85, 86, 87, 88, 89, 90, VOICE, VOICE], 'one second of what came just before, in order, then live');
-    }
-    assert.equal(engine.open, 2, 'the sessions stayed open');
+    speak(1, 2 * CLOSE_AFTER_SILENCE_MS);
+    speak(VOICE, 1000);
+    assert.equal(engine.open, 1);
+    assert.equal(engine.sent[0]?.length, 20 + (2 * CLOSE_AFTER_SILENCE_MS) / 100);
+    assert.deepEqual(events.filter((e) => e.kind.startsWith('silence_')), []);
     await service.stop();
   });
 
-  it('a pause shorter than 3 s is sent whole', async () => {
-    const { engine, service, speak } = make();
+  it('a change is followed at once; switched off after the 5 minutes, the sessions open again', async () => {
+    const { engine, service, speak, events } = make();
     await service.start();
     await service.addConsumer('en', 'a', 'listener');
-    speak(VOICE, 500);
-    speak(1, 2500);
-    speak(VOICE, 500);
-    assert.equal(engine.sent[0]?.length, 35);
+    speak(VOICE, 100);
+    speak(1, 7000);
+    service.setSilenceMode('normal');
+    speak(1, 100);
+    assert.deepEqual(gateEvents(events), [['closed', 'quiet=7s buffer=2000ms']]);
+    speak(1, CLOSE_AFTER_SILENCE_MS);
+    assert.equal(engine.open, 0);
+    service.setSilenceMode('off');
+    await new Promise((resolve) => setImmediate(resolve));
+    speak(1, 5000);
+    assert.equal(engine.open, 1);
+    assert.equal(service.silenceGateOpen, true);
+    assert.ok((engine.sent[1]?.length ?? 0) >= 50, 'and the quiet is sent');
     await service.stop();
   });
 
+  it('quiet again while the kept audio is still being sent: it all goes out, in order', async () => {
+    const { engine, service, speak } = make({ silenceMode: 'normal' });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    speak(VOICE, 100);
+    speak(noise, 10_000);
+    const before = engine.sent[0]?.length ?? 0;
+    speak(VOICE, 200);
+    speak(noise, 10_000);
+    const kept = Array.from({ length: 20 }, (_, i) => noise(80 + i));
+    assert.deepEqual(engine.sent[0]?.slice(before), [...kept, VOICE, VOICE, ...Array.from({ length: 49 }, (_, i) => noise(i))]);
+    await service.stop();
+  });
+});
+
+describe('GEMINI-SAVE silence and songs', () => {
   it('a song keeps its own pause: one second of silence, nothing during it, live at once after it', async () => {
     const { engine, service, speak } = make();
     await service.start();
     await service.addConsumer('en', 'a', 'listener');
     speak(VOICE, 500);
-    speak(7, 10_000); // held back: must not come out after the song
+    speak(7, 15_000); // held back: must not come out after the song
     const before = engine.sent[0]?.length ?? 0;
     service.setSongPause({ song: true, paused: true });
     speak(VOICE, 60_000);
@@ -226,17 +316,20 @@ describe('GEMINI-SAVE long silence', () => {
 
     // Google takes a second to open; the first words are kept.
     engine.holdOpens = true;
-    speak((i) => i + 1, 2000);
+    speak((i) => i + 1, 4000);
     speak((i) => VOICE + i, 1000);
     assert.equal(engine.opens.length, 5, 'all three open, once');
     assert.equal(service.snapshot().waitingForVoice, false);
     engine.releaseOpens();
     await new Promise((resolve) => setImmediate(resolve));
-    speak(VOICE + 10, 100);
-    const expected = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, ...Array.from({ length: 11 }, (_, i) => VOICE + i)];
-    assert.deepEqual(engine.sent.slice(2), [expected, expected, expected], 'the second before, the words said while opening, then live');
+    assert.deepEqual(engine.sent.slice(2), [[], [], []], 'not in one burst');
+    speak((i) => VOICE + 10 + i, 1000);
+    assert.deepEqual(engine.sent.slice(2).map((s) => s.length), [10, 10, 10], 'one second of audio in one second');
+    speak((i) => VOICE + 20 + i, 29_000);
+    const expected = [...Array.from({ length: 30 }, (_, i) => 11 + i), ...Array.from({ length: 310 }, (_, i) => VOICE + i)];
+    assert.deepEqual(engine.sent.slice(2), [expected, expected, expected], 'the 3 seconds before, the words said while opening, then live');
     assert.equal(transport.opened.length, 3, 'the same tracks go on: phones did not have to reconnect');
-    assert.deepEqual(events.filter((e) => e.kind.startsWith('silence_')).map((e) => [e.kind, e.detail]), [['silence_close', 'sessions=2'], ['silence_reopen', 'sessions=3']]);
+    assert.deepEqual(events.filter((e) => e.kind === 'silence_close' || e.kind === 'silence_reopen').map((e) => [e.kind, e.detail]), [['silence_close', 'sessions=2'], ['silence_reopen', 'sessions=3']]);
     await service.stop();
   });
 
@@ -285,11 +378,11 @@ describe('GEMINI-SAVE what is counted', () => {
     await service.addConsumer('en', 'a', 'listener');
     await service.addConsumer('ru', 'b', 'listener');
     speak(VOICE, 10_000);
-    speak(1, 60_000); // 2.9 s of it are sent
-    assert.deepEqual([...sent], [['en', 12_900], ['ru', 12_900]]);
+    speak(1, 60_000); // 9.9 s of it are sent
+    assert.deepEqual([...sent], [['en', 19_900], ['ru', 19_900]]);
     engine.opens[1]?.emit({ type: 'drop', reason: 'closed by server (1006 no reason)', code: 1006 });
-    speak(VOICE, 1000); // and the second kept before it
-    assert.deepEqual([...sent], [['en', 14_900], ['ru', 12_900]]);
+    speak(VOICE, 20_000); // and the 3 s kept before it
+    assert.deepEqual([...sent], [['en', 42_900], ['ru', 19_900]]);
     await service.stop();
   });
 });

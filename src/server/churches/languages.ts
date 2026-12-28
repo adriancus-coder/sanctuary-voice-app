@@ -3,6 +3,7 @@
  * the buttons on the choose-language screen) and its live settings (voice preset,
  * listener limit). Both are church-scoped, like everything else.
  */
+import { DEFAULT_SILENCE_MODE, silenceMode, type SilenceMode } from '../../lib/silence-saving.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DB } from '../db/db.ts';
 import { nowIso } from '../ids.ts';
@@ -120,6 +121,8 @@ export interface ChurchSettings {
   readonly engineMinutePrice: number | null;
   /** GEMINI-SAVE: engine-minutes a month to be warned about (from 80 %); null = no warning. */
   readonly engineMinutesWarning: number | null;
+  /** SILENCE-GENTLE: "Economie la liniște". */
+  readonly silenceMode: SilenceMode;
 }
 
 /** A partial update; an explicit `undefined` leaves a field unchanged. */
@@ -134,6 +137,7 @@ export interface ChurchSettingsPatch {
   readonly speakerLanguages?: readonly string[] | undefined;
   readonly engineMinutePrice?: number | null | undefined;
   readonly engineMinutesWarning?: number | null | undefined;
+  readonly silenceMode?: SilenceMode | undefined;
 }
 
 interface SettingsRow {
@@ -147,6 +151,7 @@ interface SettingsRow {
   speaker_languages: string | null;
   engine_minute_price: number | null;
   engine_minutes_warning: number | null;
+  silence_mode: string;
 }
 
 /** At most this many speaker languages: the engine only needs the likely ones. */
@@ -167,7 +172,7 @@ function parseSpeakerLanguages(raw: string | null): string[] {
   return (raw ?? '').split(',').filter((c) => c.length > 0);
 }
 
-const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true, pauseAtSongs: true, songOriginal: false, showFlags: true, speakerLanguages: [], engineMinutePrice: null, engineMinutesWarning: null };
+const DEFAULT_SETTINGS: ChurchSettings = { voiceName: null, listenerLimit: null, bridgeText: true, requireHeadphones: true, pauseAtSongs: true, songOriginal: false, showFlags: true, speakerLanguages: [], engineMinutePrice: null, engineMinutesWarning: null, silenceMode: DEFAULT_SILENCE_MODE };
 
 export class ChurchSettingsStore {
   readonly #db: DB;
@@ -176,9 +181,9 @@ export class ChurchSettingsStore {
   }
 
   get(churchId: string): ChurchSettings {
-    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages, engine_minute_price, engine_minutes_warning FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
+    const row = this.#db.prepare('SELECT voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages, engine_minute_price, engine_minutes_warning, silence_mode FROM church_settings WHERE church_id = ?').get(churchId) as SettingsRow | undefined;
     if (!row) return DEFAULT_SETTINGS;
-    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1, pauseAtSongs: row.pause_at_songs === 1, songOriginal: row.song_original === 1, showFlags: row.show_flags === 1, speakerLanguages: parseSpeakerLanguages(row.speaker_languages), engineMinutePrice: row.engine_minute_price, engineMinutesWarning: row.engine_minutes_warning };
+    return { voiceName: row.voice_name, listenerLimit: row.listener_limit, bridgeText: row.bridge_text === 1, requireHeadphones: row.require_headphones === 1, pauseAtSongs: row.pause_at_songs === 1, songOriginal: row.song_original === 1, showFlags: row.show_flags === 1, speakerLanguages: parseSpeakerLanguages(row.speaker_languages), engineMinutePrice: row.engine_minute_price, engineMinutesWarning: row.engine_minutes_warning, silenceMode: silenceMode(row.silence_mode) };
   }
 
   update(churchId: string, patch: ChurchSettingsPatch): ChurchSettings {
@@ -194,14 +199,15 @@ export class ChurchSettingsStore {
       speakerLanguages: patch.speakerLanguages !== undefined ? cleanSpeakerLanguages(patch.speakerLanguages) : current.speakerLanguages,
       engineMinutePrice: patch.engineMinutePrice !== undefined ? patch.engineMinutePrice : current.engineMinutePrice,
       engineMinutesWarning: patch.engineMinutesWarning !== undefined ? patch.engineMinutesWarning : current.engineMinutesWarning,
+      silenceMode: patch.silenceMode ?? current.silenceMode,
     };
     this.#db
       .prepare(
-        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages, engine_minute_price, engine_minutes_warning, updated_at)
-         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @pauseAtSongs, @songOriginal, @showFlags, @speakerLanguages, @engineMinutePrice, @engineMinutesWarning, @now)
-         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, pause_at_songs = @pauseAtSongs, song_original = @songOriginal, show_flags = @showFlags, speaker_languages = @speakerLanguages, engine_minute_price = @engineMinutePrice, engine_minutes_warning = @engineMinutesWarning, updated_at = @now`,
+        `INSERT INTO church_settings (church_id, voice_name, listener_limit, bridge_text, require_headphones, pause_at_songs, song_original, show_flags, speaker_languages, engine_minute_price, engine_minutes_warning, silence_mode, updated_at)
+         VALUES (@churchId, @voiceName, @listenerLimit, @bridgeText, @requireHeadphones, @pauseAtSongs, @songOriginal, @showFlags, @speakerLanguages, @engineMinutePrice, @engineMinutesWarning, @silenceMode, @now)
+         ON CONFLICT(church_id) DO UPDATE SET voice_name = @voiceName, listener_limit = @listenerLimit, bridge_text = @bridgeText, require_headphones = @requireHeadphones, pause_at_songs = @pauseAtSongs, song_original = @songOriginal, show_flags = @showFlags, speaker_languages = @speakerLanguages, engine_minute_price = @engineMinutePrice, engine_minutes_warning = @engineMinutesWarning, silence_mode = @silenceMode, updated_at = @now`,
       )
-      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, pauseAtSongs: next.pauseAtSongs ? 1 : 0, songOriginal: next.songOriginal ? 1 : 0, showFlags: next.showFlags ? 1 : 0, speakerLanguages: next.speakerLanguages.length > 0 ? next.speakerLanguages.join(',') : null, engineMinutePrice: next.engineMinutePrice, engineMinutesWarning: next.engineMinutesWarning, now: nowIso() });
+      .run({ churchId, voiceName: next.voiceName, listenerLimit: next.listenerLimit, bridgeText: next.bridgeText ? 1 : 0, requireHeadphones: next.requireHeadphones ? 1 : 0, pauseAtSongs: next.pauseAtSongs ? 1 : 0, songOriginal: next.songOriginal ? 1 : 0, showFlags: next.showFlags ? 1 : 0, speakerLanguages: next.speakerLanguages.length > 0 ? next.speakerLanguages.join(',') : null, engineMinutePrice: next.engineMinutePrice, engineMinutesWarning: next.engineMinutesWarning, silenceMode: next.silenceMode, now: nowIso() });
     return next;
   }
 

@@ -2,6 +2,7 @@
  * The team app's server calls (operator + sign-in). Cookies carry the session, so
  * every request is same-origin with credentials.
  */
+import type { SilenceMode } from '../../../src/lib/silence-saving.ts';
 import type { LiveStatusView } from './live-status.ts';
 import type { EngineUsageView } from './usage.ts';
 import type { ServiceSnapshot, ListenerInfo } from '../listener/realtime.ts';
@@ -196,6 +197,8 @@ export interface ChurchSettings {
   readonly engineMinutePrice?: number | null;
   /** Engine-minutes a month to be warned about; null = no warning. */
   readonly engineMinutesWarning?: number | null;
+  /** "Economie la liniște" (absent from an older server). */
+  readonly silenceMode?: SilenceMode;
 }
 /** The connection to the worship app, as the team sees it. Tokens never reach the browser. */
 export interface BridgeView {
@@ -328,6 +331,7 @@ export const api = {
   setShowFlags: (showFlags: boolean) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { showFlags }),
   engineUsage: () => call<EngineUsageView>('GET', '/api/live/usage'),
   setEngineUsage: (patch: { engineMinutePrice?: number | null; engineMinutesWarning?: number | null }) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', patch),
+  setSilenceMode: (silenceMode: SilenceMode) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { silenceMode }),
   setSpeakerLanguages: (speakerLanguages: readonly string[]) => call<{ settings: ChurchSettings }>('PATCH', '/api/team/settings', { speakerLanguages }),
   qr: () => call<QrView>('GET', '/api/team/qr'),
 

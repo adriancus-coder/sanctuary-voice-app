@@ -7,6 +7,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, TextField } from '../ui/index.ts';
 import { api, type Account } from './api.ts';
+import { SilenceSaving } from './SilenceSaving.tsx';
 import { errorText } from './TeamApp.tsx';
 import { languageInTeamLang, t, teamLang } from './i18n.ts';
 import { parseAmount, usageText, type EngineUsageView } from './usage.ts';
@@ -78,6 +79,7 @@ export function UsageCard({ account }: { account: Account }): JSX.Element {
             </ul>
           ) : null}
           {view.warning?.reached === true ? <p class="tm-warning tm-gap-top">{t('bar.usage', { percent: view.warning.percent, limit: view.warning.minutes })}</p> : null}
+          <SilenceSaving owner={owner} />
           {owner ? (
             <form
               class="tm-gap-top"

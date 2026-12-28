@@ -615,6 +615,14 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    // SILENCE-GENTLE: how much the church saves on silence.
+    version: 25,
+    name: 'silence_mode',
+    up: (db) => {
+      db.exec("ALTER TABLE church_settings ADD COLUMN silence_mode TEXT NOT NULL DEFAULT 'light' CHECK (silence_mode IN ('off', 'light', 'normal'))");
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

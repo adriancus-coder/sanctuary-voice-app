@@ -152,6 +152,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     recordEvent: (churchId, event) => {
       liveEvents.record(churchId, event);
     },
+    silenceModeOf: (churchId) => churchSettings.get(churchId).silenceMode,
     onAudioSent: (churchId, language, ms) => {
       engineUsage.add(churchId, language, ms);
     },

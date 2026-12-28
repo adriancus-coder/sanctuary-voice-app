@@ -46,6 +46,8 @@ export const LIVE_EVENT_KINDS = [
   'engine_failing',
   'engine_start_failed',
   'engine_restart',
+  // SILENCE-GENTLE: the microphone is held back (closed) or sent again (open), by the church's silence mode
+  'silence_gate',
   // Nobody spoke for five minutes: every session closed; and opened again at the next word
   'silence_close',
   'silence_reopen',

@@ -20,11 +20,13 @@
  */
 import type { Engine, EngineSession, SessionEvent, SessionOptions } from '../../engine-test/types.ts';
 import { AudioPacer, type PacingEvent } from './pacing.ts';
+import { PacedOutbox } from './paced-outbox.ts';
 import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, OriginalRelay, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
 import { CLOSE_AFTER_SILENCE_MS, LevelStats, REOPEN_HOLD_MS, SendGate, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
+import { DEFAULT_SILENCE_MODE, type SilenceMode } from '../../lib/silence-saving.ts';
 import { cleanDetail, closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
@@ -205,6 +207,8 @@ export interface LiveServiceOptions {
   readonly schedule?: Scheduler;
   /** The silence filter (silence.ts): threshold and hold; `holdMs: 0` turns it off. */
   readonly silence?: SilenceOptions;
+  /** SILENCE-GENTLE: the church's "Economie la liniște"; changeable while running (`setSilenceMode`). */
+  readonly silenceMode?: SilenceMode;
   /**
    * The engine instructions for a target language (religious context and the
    * church's glossary). Read each time a language's engine session is opened,
@@ -268,11 +272,10 @@ interface LanguageSession {
   /** The silence filter's turns for this stream's translated audio and its text. */
   audioTurns: OutputTurns;
   textTurns: OutputTurns;
-  /**
-   * The speech of the last moments while the engine opens again after a long
-   * silence; sent first once it is open. Null when nothing is being kept.
-   */
-  held: { readonly buf: Buffer; readonly ms: number }[] | null;
+  /** Audio waiting for its turn: what was held back is sent at the pace it was spoken (SILENCE-GENTLE). */
+  readonly outbox: PacedOutbox;
+  /** The engine opens again after a long silence: the speech of the last moments is kept in the outbox for it. */
+  holding: boolean;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
@@ -290,14 +293,15 @@ interface LanguageSession {
 const ENTRIES_PER_FLOW = 1_000_000;
 
 export class LiveService {
-  readonly #o: Required<Omit<LiveServiceOptions, 'events' | 'silence' | 'sourceCandidates'>> & { events: LiveServiceEvents };
+  readonly #o: Required<Omit<LiveServiceOptions, 'events' | 'silence' | 'silenceMode' | 'sourceCandidates'>> & { events: LiveServiceEvents };
   /** The languages the speaker is expected to use (the church's setting); changeable while running. */
   #sourceCandidates: readonly string[];
   #silence: SilenceGate;
   readonly #silenceOptions: SilenceOptions;
   #sourceTurns: OutputTurns;
   /** Holds the microphone back during a long quiet (GEMINI-SAVE). */
-  readonly #gate = new SendGate();
+  readonly #gate: SendGate;
+  #silenceMode: SilenceMode;
   readonly #levels = new LevelStats();
   readonly #sessions = new Map<string, LanguageSession>();
   readonly #source: SourceLanguageState;
@@ -344,6 +348,8 @@ export class LiveService {
     this.#silenceOptions = options.silence ?? {};
     this.#silence = new SilenceGate(this.#silenceOptions, this.#o.now());
     this.#sourceTurns = this.#silence.turns();
+    this.#silenceMode = options.silenceMode ?? DEFAULT_SILENCE_MODE;
+    this.#gate = new SendGate(this.#silenceMode);
   }
 
   /**
@@ -460,7 +466,7 @@ export class LiveService {
       if (this.#flushLeftMs <= 0) return;
       this.#flushLeftMs -= frameMs;
       const silence = Buffer.alloc(pcm.length * 2);
-      for (const session of this.#sessions.values()) if (session.engine) this.#send(session, session.engine, silence, frameMs);
+      for (const session of this.#sessions.values()) this.#deliver(session, silence, frameMs, this.#o.now());
       return;
     }
     // 16 kHz mono in: note when speech begins, for the translation-delay measurement,
@@ -475,14 +481,56 @@ export class LiveService {
       this.#o.events.onNotice?.({ message: `microphone level over the last minute: quietest second ${String(minute.quietestDb)} dBFS, loudest ${String(minute.loudestDb)} dBFS`, level: 'info' });
     }
     if (this.#asleep && this.#silence.isVoice(level)) this.#wake();
-    for (const frame of this.#gate.pass(pcm, frameMs, this.#silence.quietForMs(now))) {
-      const buf = int16ToBuffer(frame);
-      const ms = (frame.length / 16000) * 1000;
-      for (const session of this.#sessions.values()) {
-        if (session.engine) this.#send(session, session.engine, buf, ms);
-        else if (session.held) hold(session.held, buf, ms);
-      }
+    const { frames, change } = this.#gate.pass(pcm, frameMs, this.#silence.quietForMs(now), now);
+    if (change) {
+      const { open, quietMs, bufferMs } = change;
+      this.#event({ kind: 'silence_gate', code: open ? 'open' : 'closed', ms: quietMs, detail: `quiet=${String(Math.round(quietMs / 1000))}s buffer=${String(Math.round(bufferMs))}ms` });
     }
+    // The gate opened: the kept audio goes out at the pace it was heard, and what follows waits behind it.
+    if (frames.length > 1) {
+      for (const session of this.#sessions.values()) {
+        if (session.engine === null && !session.holding) continue;
+        for (const frame of frames) session.outbox.push(int16ToBuffer(frame), (frame.length / 16000) * 1000);
+        if (session.engine) session.outbox.pace(now);
+      }
+      return;
+    }
+    for (const frame of frames) {
+      const buf = int16ToBuffer(frame);
+      for (const session of this.#sessions.values()) this.#deliver(session, buf, frameMs, now);
+    }
+  }
+
+  /** One live frame for a language: sent at once, or behind what still waits. */
+  #deliver(session: LanguageSession, buf: Buffer, ms: number, now: number): void {
+    if (session.engine === null) {
+      if (!session.holding) return;
+      session.outbox.push(buf, ms);
+      session.outbox.trim(REOPEN_HOLD_MS);
+    } else if (session.outbox.empty) {
+      this.#send(session, session.engine, buf, ms);
+    } else {
+      session.outbox.push(buf, ms);
+      this.#drain(session, now);
+    }
+  }
+
+  /** Sends what is due of the audio that waits. Called with every frame and on the pump's clock. */
+  #drain(session: LanguageSession, now: number): void {
+    if (session.engine === null || session.outbox.empty) return;
+    for (const { buf, ms } of session.outbox.due(now)) this.#send(session, session.engine, buf, ms);
+  }
+
+  /** The owner changed "Economie la liniște": followed at once. Without saving, nothing stays closed for silence. */
+  setSilenceMode(mode: SilenceMode): void {
+    this.#silenceMode = mode;
+    this.#gate.setMode(mode);
+    if (mode === 'off') this.#stayAwake();
+  }
+
+  /** Whether the microphone is being sent right now, as far as silence goes. */
+  get silenceGateOpen(): boolean {
+    return this.#gate.open && !this.#asleep;
   }
 
   /** Sends audio to a language's engine and counts it. While the engine reconnects nothing reaches Google, so nothing is counted. */
@@ -498,7 +546,7 @@ export class LiveService {
    */
   #closeIfSilent(now: number): void {
     if (this.#songPause.song || this.#songPause.paused) this.#songAt = now;
-    if (this.#asleep || !this.#running) return;
+    if (this.#asleep || !this.#running || this.#silenceMode === 'off') return;
     if (now - Math.max(this.#silence.lastVoiceAt, this.#songAt) < CLOSE_AFTER_SILENCE_MS) return;
     this.#asleep = true;
     let closed = 0;
@@ -506,7 +554,6 @@ export class LiveService {
       if (s.engine !== null) closed++;
       this.#closeEngine(s);
       s.pacer = null;
-      s.held = null;
       s.startFailures = 0;
       if (!s.capped && !this.#halted) s.problem = null;
     }
@@ -521,7 +568,7 @@ export class LiveService {
     for (const s of this.#sessions.values()) {
       this.#beginStart(s);
       if (s.starting === null) continue;
-      s.held = [];
+      s.holding = true;
       opened++;
     }
     this.#event({ kind: 'silence_reopen', detail: `sessions=${String(opened)}` });
@@ -542,7 +589,7 @@ export class LiveService {
       if (capped) {
         this.#o.events.onNotice?.({ language, message: `waiting: already ${String(this.#o.maxSessions)} translation streams running, the most allowed; starts when one stops`, level: 'warn' });
       }
-      session = { language, voice: this.#o.voiceFor(language), key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, held: null, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns(), lastOutputAtMs: null, problem: capped ? { code: 'capped', detail: null, atMs: this.#o.now() } : null, dropAtMs: null, dropCode: null, reconnects: 0 };
+      session = { language, voice: this.#o.voiceFor(language), key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, outbox: new PacedOutbox(), holding: false, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns(), lastOutputAtMs: null, problem: capped ? { code: 'capped', detail: null, atMs: this.#o.now() } : null, dropAtMs: null, dropCode: null, reconnects: 0 };
       this.#sessions.set(key, session);
       this.#event({ kind: 'lang_start', lang: key, detail: `consumers=1${capped ? ' capped' : ''}` });
       if (capped) this.#event({ kind: 'stream_capped', lang: key, code: 'capped', detail: `max ${String(this.#o.maxSessions)} streams` });
@@ -657,9 +704,9 @@ export class LiveService {
       }
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
-      if (session.held) {
-        for (const h of session.held) this.#send(session, engineSession, h.buf, h.ms);
-        session.held = null;
+      if (session.holding) {
+        session.holding = false;
+        session.outbox.pace(this.#o.now());
         // Said before the engine was there: it would measure the opening, not the translation.
         session.latency.skipOnsetsUpTo(this.#onsets.onset?.seq ?? 0);
       }
@@ -709,7 +756,9 @@ export class LiveService {
     for (const s of this.#sessions.values()) {
       s.cancelRetry?.();
       s.cancelRetry = null;
-      s.held = null; // stale by the time somebody restarts
+      // Stale by the time somebody restarts.
+      if (s.holding) s.outbox.clear();
+      s.holding = false;
     }
     this.#o.events.onNotice?.({ message: `Google refused over billing, not trying again until the team restarts: ${reason}`, level: 'warn' });
     this.#event({ kind: 'credits_out', lang: key, code: 'credits', detail: reason });
@@ -750,6 +799,8 @@ export class LiveService {
   /** Closes a session's engine without letting go of the language: its listeners, its track and its place stay. */
   #closeEngine(session: LanguageSession): void {
     session.generation += 1; // a start in flight closes what it opens; late events are ignored
+    session.outbox.clear();
+    session.holding = false;
     session.cancelRetry?.();
     session.cancelRetry = null;
     session.starting = null;
@@ -872,6 +923,7 @@ export class LiveService {
     session.engine = null;
     const generation = ++session.generation; // the old engine's late events (a reconnect in flight) are ignored from here
     session.pacer?.jumpToLive(); // the old queue is part of the delay being fixed
+    session.outbox.clear(); // and so is speech still waiting to be sent
     session.connected = false;
     this.#closeParagraphs(session, wasLead);
     this.#emitState();
@@ -1075,7 +1127,9 @@ export class LiveService {
 
   /** Drives one output frame per active, unmuted language. Called on a timer (or by tests). */
   pump(): void {
-    this.#closeIfSilent(this.#o.now());
+    const now = this.#o.now();
+    this.#closeIfSilent(now);
+    for (const session of this.#sessions.values()) this.#drain(session, now);
     for (const session of this.#sessions.values()) {
       if (session.muted || !session.pacer || !session.sink) continue;
       session.sink.writeFrame(session.pacer.pull(this.#o.frameMs));
@@ -1168,13 +1222,6 @@ async function closeQuietly(engine: EngineSession): Promise<void> {
   } catch {
     /* already closed or never fully opened */
   }
-}
-
-/** Keeps a piece of speech, the newest REOPEN_HOLD_MS at most. */
-function hold(held: { readonly buf: Buffer; readonly ms: number }[], buf: Buffer, ms: number): void {
-  held.push({ buf, ms });
-  let total = held.reduce((sum, h) => sum + h.ms, 0);
-  while (total > REOPEN_HOLD_MS && held.length > 1) total -= held.shift()?.ms ?? 0;
 }
 
 function errorText(err: unknown): string {

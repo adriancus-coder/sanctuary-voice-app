@@ -8,6 +8,7 @@
  * never the only way the state is told. Strings come through `tr`, the team
  * app's `t` (tests pass the catalog itself).
  */
+import type { SilenceMode } from '../../../src/lib/silence-saving.ts';
 import { voiceLabelKey } from '../../../src/lib/voices.ts';
 import { usageText, type EngineUsageView } from './usage.ts';
 import type { ListenerInfo } from '../listener/realtime.ts';
@@ -54,6 +55,8 @@ export interface LiveStatusView {
   readonly demo: { readonly limitMinutes: number | null; readonly usedMinutes: number; readonly limitReached: boolean; readonly ended: boolean } | null;
   /** Engine-minutes used (absent from an older server). */
   readonly usage?: EngineUsageView;
+  /** "Economie la liniște": the mode, and whether the microphone is being sent now; null while stopped (absent from an older server). */
+  readonly silence?: { readonly mode: SilenceMode; readonly open: boolean | null };
 }
 
 // ── One row ───────────────────────────────────────────────────────────────
@@ -258,6 +261,16 @@ export function usageRow(usage: EngineUsageView | undefined, lang: string, tr: T
   return { tone: usage.warning?.reached === true ? 'warn' : 'ok', summary: parts.join(' · '), details };
 }
 
+// Saving on silence: the mode, and the gate right now
+export function silenceRow(silence: LiveStatusView['silence'], tr: Tr): Row | null {
+  if (silence === undefined) return null;
+  const { mode, open } = silence;
+  const parts = [tr(`silence.${mode}`)];
+  if (mode === 'off') parts.push(tr('ls.silence.always'));
+  else if (open !== null) parts.push(tr(open ? 'ls.silence.open' : 'ls.silence.closed'));
+  return { tone: open === false ? 'idle' : 'ok', summary: parts.join(' · '), details: mode === 'off' ? [tr('silence.off.hint')] : [tr(`silence.${mode}.hint`), tr('silence.close')] };
+}
+
 // ── Timeline ──────────────────────────────────────────────────────────────
 /** "10:31:02" in the given time zone (the browser's own when absent). */
 export function clock(ms: number, timeZone?: string): string {
@@ -292,6 +305,10 @@ export function eventText(e: LiveEventView, tr: Tr): string {
       return tr(`ls.ev.${e.kind}`, { reason: reasonWithDetail(e.code, e.detail, tr) });
     case 'engine_restart':
       return e.code === 'ok' ? tr('ls.ev.engine_restart') : tr('ls.ev.engine_restart_failed', { reason: reasonWithDetail(e.code, e.detail, tr) });
+    case 'silence_gate': {
+      const buffer = /buffer=(\d+)ms/.exec(e.detail ?? '')?.[1];
+      return tr(e.code === 'open' ? 'ls.ev.silence_gate_open' : 'ls.ev.silence_gate', { s: s ?? '?', buffer: buffer !== undefined ? seconds(Number(buffer)) : '?' });
+    }
     case 'jump_live':
       return tr('ls.ev.jump_live', { s: s ?? '?' });
     case 'song_translated':

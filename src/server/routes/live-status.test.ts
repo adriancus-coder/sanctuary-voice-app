@@ -25,6 +25,7 @@ interface StatusBody {
   events: LiveEvent[];
   songs: { online: boolean; current: unknown; songOriginal: boolean; quotaSpentUntil: string | null };
   demo: unknown;
+  silence: { mode: string; open: boolean | null };
 }
 
 function mockLive(): LiveOverrides {
@@ -119,6 +120,29 @@ describe('LIVE-STATUS routes', () => {
     t.ctx.db.prepare('INSERT INTO church_demo (church_id, demo_until, live_minutes_per_day) VALUES (?, ?, ?)').run(churchId, '2099-12-31', 30);
     const body = (await get(t.app, owner)).json<StatusBody>();
     assert.deepEqual(body.demo && { limitMinutes: (body.demo as { limitMinutes: number }).limitMinutes, usedMinutes: (body.demo as { usedMinutes: number }).usedMinutes }, { limitMinutes: 30, usedMinutes: 0 });
+    await t.app.close();
+  });
+});
+
+describe('SILENCE-GENTLE setting', () => {
+  it('light by default; the owner changes it, the operator sees it, and a running service follows', async () => {
+    const { t, churchId, owner, operator, guest } = await setup();
+    const patch = (cookie: string, silenceMode: string) => t.app.inject({ method: 'PATCH', url: '/api/team/settings', headers: { cookie }, payload: { silenceMode } });
+    const silence = async (cookie: string) => (await get(t.app, cookie)).json<StatusBody>().silence;
+    assert.equal((await silence(operator)).mode, 'light');
+    await t.app.inject({ method: 'POST', url: '/api/live/start', headers: { cookie: owner } });
+    assert.deepEqual(await silence(operator), { mode: 'light', open: true });
+
+    assert.equal((await patch(operator, 'off')).statusCode, 403);
+    assert.equal((await patch(guest, 'off')).statusCode, 403);
+    assert.equal((await patch(owner, 'sometimes')).statusCode, 400);
+    assert.equal((await silence(owner)).mode, 'light');
+    for (const mode of ['off', 'normal']) {
+      const res = await patch(owner, mode);
+      assert.equal(res.json<{ settings: { silenceMode: string } }>().settings.silenceMode, mode);
+      assert.equal(t.ctx.churchSettings.get(churchId).silenceMode, mode);
+      assert.equal((await silence(operator)).mode, mode);
+    }
     await t.app.close();
   });
 });

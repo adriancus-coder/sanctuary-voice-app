@@ -21,7 +21,7 @@ import { Button, Icon, type IconName } from '../ui/index.ts';
 import { api } from './api.ts';
 import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
-import { demoRow, linkRow, listenersRow, micRow, songsRow, streamRow, timeline, usageRow, copyText, worst, type LiveStatusView, type Row, type Tone } from './live-status.ts';
+import { demoRow, linkRow, listenersRow, micRow, silenceRow, songsRow, streamRow, timeline, usageRow, copyText, worst, type LiveStatusView, type Row, type Tone } from './live-status.ts';
 import { t, teamLang } from './i18n.ts';
 
 /** How often the server's part is read while the card is on screen. */
@@ -122,6 +122,7 @@ export function LiveStatusCard({ session, churchName, framed = true }: LiveStatu
   const songs = view !== null ? songsRow(view.songs, service?.songOriginal === true, t) : null;
   const demo = view !== null ? demoRow(view.demo, t) : null;
   const usage = usageRow(view?.usage, teamLang.value, t);
+  const silence = silenceRow(view?.silence, t);
   const lines = view !== null ? timeline(view.events, t, 30) : [];
 
   const tones: Tone[] = [micLine.tone, linkLine.tone, ...streams.map((s) => s.tone), listeners.tone];
@@ -174,6 +175,7 @@ export function LiveStatusCard({ session, churchName, framed = true }: LiveStatu
           ) : (
             streams.map((s) => <RowLine key={s.label} name={`${t('ls.engine')} ${s.label}`} row={s} open={open} />)
           )}
+          {silence ? <RowLine name={t('ls.silence')} row={silence} open={open} /> : null}
           <RowLine name={t('ls.listeners')} row={listeners} open={open} />
           {songs ? <RowLine name={t('ls.songs')} row={songs} open={open} /> : null}
           {demo ? <RowLine name={t('ls.demo')} row={demo} open={open} /> : null}

@@ -49,6 +49,8 @@ export function registerLiveStatusRoutes(app: FastifyInstance, ctx: AppContext):
       },
       demo: demo.demoUntil !== null ? demo : null,
       usage: ctx.engineUsage.view(churchId),
+      // SILENCE-GENTLE: the mode, and whether the microphone is being sent right now.
+      silence: { mode: ctx.churchSettings.get(churchId).silenceMode, open: ctx.live.silenceGateOpen(churchId) },
     });
   });
 

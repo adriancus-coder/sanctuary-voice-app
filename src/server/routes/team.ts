@@ -5,6 +5,7 @@
  * owner cannot be removed, demoted or disabled, so a church is never left
  * without one.
  */
+import { SILENCE_MODES } from '../../lib/silence-saving.ts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
@@ -286,11 +287,14 @@ export function registerTeamRoutes(app: FastifyInstance, ctx: AppContext): void 
         engineMinutePrice: z.number().positive().max(100).nullable().optional(),
         /** Engine-minutes a month to be warned about; null = no warning. */
         engineMinutesWarning: z.number().int().positive().max(10_000_000).nullable().optional(),
+        /** "Economie la liniște". */
+        silenceMode: z.enum(SILENCE_MODES).optional(),
       }),
       request.body,
     );
     const settings = ctx.churchSettings.update(account.churchId, body);
     // A running service follows the new speaker languages at once.
+    if (body.silenceMode !== undefined) ctx.live.setSilenceMode(account.churchId, body.silenceMode);
     if (body.speakerLanguages !== undefined) ctx.live.refreshSpeakerLanguages(account.churchId);
     return reply.send({ settings: withSpeakerDefault(ctx, account.churchId, settings) });
   });

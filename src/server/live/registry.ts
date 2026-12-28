@@ -21,6 +21,7 @@ import { createLiveKitTransport } from './transport-livekit.ts';
 import { wallClockScheduler } from './pump-clock.ts';
 import { requireLiveKit } from './livekit.ts';
 import { AppError } from '../errors.ts';
+import type { SilenceMode } from '../../lib/silence-saving.ts';
 import { RealtimeHub } from './realtime.ts';
 import type { LiveEventInput } from './event-log.ts';
 import type { StreamDiagnostics } from './service.ts';
@@ -63,6 +64,8 @@ export interface RegistryOptions {
   readonly voiceFor?: (churchId: string, language: string) => string | null;
   /** LIVE-STATUS: where live events go (the event log: a log line and a row). */
   readonly recordEvent?: (churchId: string, event: LiveEventInput) => void;
+  /** SILENCE-GENTLE: the church's "Economie la liniște". */
+  readonly silenceModeOf?: (churchId: string) => SilenceMode;
   /** GEMINI-SAVE: audio sent to a language's engine session (engine-usage.ts counts it). */
   readonly onAudioSent?: (churchId: string, language: string, ms: number) => void;
 }
@@ -109,6 +112,7 @@ export class LiveServiceRegistry {
   readonly #instructionsFor: ((churchId: string, language: string) => string | undefined) | undefined;
   readonly #voiceFor: (churchId: string, language: string) => string | null;
   readonly #recordEvent: (churchId: string, event: LiveEventInput) => void;
+  readonly #silenceModeOf: ((churchId: string) => SilenceMode) | undefined;
   readonly #onAudioSent: ((churchId: string, language: string, ms: number) => void) | undefined;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
@@ -135,6 +139,7 @@ export class LiveServiceRegistry {
     this.#voiceFor = options.voiceFor ?? (() => null);
     this.#recordEvent = options.recordEvent ?? ((): void => undefined);
     this.#onAudioSent = options.onAudioSent;
+    this.#silenceModeOf = options.silenceModeOf;
   }
 
   /** LIVE-STATUS: writes one live event for a church (see event-log.ts). */
@@ -169,6 +174,16 @@ export class LiveServiceRegistry {
   /** The church changed its speaker languages: a running service follows at once. */
   refreshSpeakerLanguages(churchId: string): void {
     this.#entries.get(churchId)?.service.setSourceLanguages(this.speakerLanguages(churchId));
+  }
+
+  /** The owner changed "Economie la liniște": a running service follows at once. */
+  setSilenceMode(churchId: string, mode: SilenceMode): void {
+    this.#entries.get(churchId)?.service.setSilenceMode(mode);
+  }
+
+  /** Whether the microphone is being sent right now, as far as silence goes; null while stopped. */
+  silenceGateOpen(churchId: string): boolean | null {
+    return this.#entries.get(churchId)?.service.silenceGateOpen ?? null;
   }
 
   /** Pauses or resumes the translation of the speech during a song (see `SongPause`). */
@@ -223,6 +238,7 @@ export class LiveServiceRegistry {
       transport,
       sourceCandidates: this.speakerLanguages(churchId),
       silence: this.#config.liveSilence,
+      ...(this.#silenceModeOf ? { silenceMode: this.#silenceModeOf(churchId) } : {}),
       frameMs: this.#frameMs,
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
       maxSessions: this.#config.liveMaxSessions,

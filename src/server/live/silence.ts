@@ -24,6 +24,8 @@
  * voice. Songs from the worship app are handled separately (song-pause.ts).
  */
 
+import { SILENCE_RULES, type SilenceMode, type SilenceRule } from '../../lib/silence-saving.ts';
+
 /** Default level under which a microphone frame counts as quiet (dBFS, RMS). */
 export const DEFAULT_SILENCE_THRESHOLD_DB = -50;
 /** Default quiet time after which a new output turn is dropped (ms). 0 turns the filter off. */
@@ -99,46 +101,67 @@ export class SilenceGate {
   }
 }
 
-/**
- * GEMINI-SAVE: after this much quiet the microphone is no longer sent to the
- * engine (input audio is billed whether anybody speaks or not). Long enough for
- * the engine to hear that a sentence ended.
- */
-export const STOP_SENDING_AFTER_MS = 3_000;
-/** The last quiet audio kept meanwhile, and sent first when voice returns, so a soft first word is not cut. */
-export const PREROLL_MS = 1_000;
-
 /** GEMINI-SAVE: after this long without any voice (songs do not count as silence) the engine sessions are closed. */
 export const CLOSE_AFTER_SILENCE_MS = 5 * 60_000;
-/** Speech kept while the sessions open again after such a silence, so its first sentence is translated too. */
-export const REOPEN_HOLD_MS = 10_000;
+/** Speech kept while the sessions open again after such a silence, so its first sentence is translated too. Longer than the engine's 15 s to open. */
+export const REOPEN_HOLD_MS = 20_000;
 
-/** Decides, frame by frame, what of the microphone goes to the engines. One per service. */
+/** The gate closed (the microphone is no longer sent) or opened again. */
+export interface GateChange {
+  readonly open: boolean;
+  /** How long it had been quiet (ms). */
+  readonly quietMs: number;
+  /** Closing: how much of the newest quiet it will keep. Opening: how much is sent first. */
+  readonly bufferMs: number;
+}
+
+/**
+ * Decides, frame by frame, what of the microphone goes to the engines, by the
+ * church's silence mode (src/lib/silence-saving.ts). One per service.
+ */
 export class SendGate {
+  #rule: SilenceRule;
   #held: { readonly pcm: Int16Array; readonly ms: number }[] = [];
   #heldMs = 0;
+  /** Since when it has been quiet, while the gate is closed; null while it is open. */
+  #quietSince: number | null = null;
 
-  /** The frames to send now, in order: none during a long quiet, the kept second and this frame when voice returns. */
-  pass(pcm: Int16Array, frameMs: number, quietForMs: number): Int16Array[] {
-    if (quietForMs >= STOP_SENDING_AFTER_MS) {
-      this.hold(pcm, frameMs);
-      return [];
+  constructor(mode: SilenceMode) {
+    this.#rule = SILENCE_RULES[mode];
+  }
+
+  /** Followed from the next frame on. */
+  setMode(mode: SilenceMode): void {
+    this.#rule = SILENCE_RULES[mode];
+  }
+
+  get open(): boolean {
+    return this.#quietSince === null;
+  }
+
+  /** The frames to send now, in order: none while closed; the kept buffer and this frame when it opens. */
+  pass(pcm: Int16Array, frameMs: number, quietForMs: number, now: number): { readonly frames: readonly Int16Array[]; readonly change: GateChange | null } {
+    const { stopAfterMs, bufferMs } = this.#rule;
+    if (stopAfterMs !== null && quietForMs >= stopAfterMs) {
+      const change = this.#quietSince === null ? { open: false, quietMs: quietForMs, bufferMs } : null;
+      this.#quietSince ??= now - quietForMs;
+      this.#held.push({ pcm, ms: frameMs });
+      this.#heldMs += frameMs;
+      for (let first = this.#held[0]; first !== undefined && this.#heldMs - first.ms >= bufferMs; first = this.#held[0]) {
+        this.#held.shift();
+        this.#heldMs -= first.ms;
+      }
+      return { frames: [], change };
     }
-    const out = [...this.#held.map((h) => h.pcm), pcm];
+    if (this.#quietSince === null) return { frames: [pcm], change: null };
+    const change = { open: true, quietMs: now - this.#quietSince, bufferMs: this.#heldMs };
+    const frames = [...this.#held.map((h) => h.pcm), pcm];
+    this.#quietSince = null;
     this.clear();
-    return out;
+    return { frames, change };
   }
 
-  /** Keeps a frame without sending it; only the newest PREROLL_MS stay. */
-  hold(pcm: Int16Array, frameMs: number): void {
-    this.#held.push({ pcm, ms: frameMs });
-    this.#heldMs += frameMs;
-    for (let first = this.#held[0]; first !== undefined && this.#heldMs - first.ms >= PREROLL_MS; first = this.#held[0]) {
-      this.#held.shift();
-      this.#heldMs -= first.ms;
-    }
-  }
-
+  /** Forgets what is kept. */
   clear(): void {
     this.#held = [];
     this.#heldMs = 0;
