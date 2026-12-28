@@ -868,3 +868,15 @@ the worship app's translation panel; and the same events as lines in the server 
   Operator at 390 and 1280 px, Guest); the worship panel pass checks the card in the frame.
 - **Not verified**: real Gemini errors (codes and wording come from the SDK's close reasons as
   seen in tests), LiveKit Cloud quality figures, Safari's `getSenderStats`, real phones.
+
+## LIVE-ERROR-REASON (2026-12-28)
+
+- A refusal while a Gemini session was still opening ("Live connection closed before setup
+  completed (code N): …", the SDK's wording) lost its close code, and most reasons were shown as
+  "eroare necunoscută". The close code is now read from that text too.
+- New codes in `engineErrorCode`: `credits` (prepaid Gemini credit spent), `model` (model not
+  found), `unavailable`, `livekit` (the translated track could not be published).
+- When the code alone does not explain the failure (`unknown` or a bare close code), the card and
+  the timeline show the original message after it.
+- **Checked for real**: only the refusal of an invalid key (1007). The other wordings come from
+  Google's documentation and public reports.

@@ -123,6 +123,22 @@ describe('LIVE-STATUS engine error codes', () => {
     assert.equal(engineErrorCode('websocket error'), 'network');
     assert.equal(engineErrorCode('something odd'), 'unknown');
     assert.equal(closeCodeOf('closed by server (1007 invalid frame)'), 1007);
+    assert.equal(closeCodeOf('Live connection closed before setup completed (code 1008): x'), 1008);
     assert.equal(closeCodeOf('no code here'), null);
+  });
+
+  it('LIVE-ERROR-REASON names the refusals Google sends while a session is opening', () => {
+    const refused = (code: number, reason: string) => {
+      const message = `Live connection closed before setup completed (code ${String(code)}): ${reason}`;
+      return engineErrorCode(message, closeCodeOf(message));
+    };
+    // Cut at 123 bytes, before the word "billing".
+    assert.equal(refused(1011, 'Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and bi'), 'credits');
+    assert.equal(refused(1007, 'API key not valid. Please pass a valid API key.'), 'invalid_key');
+    assert.equal(refused(1008, 'models/gemini-4-live-translate is not found for API version v1beta, or is not supported for bidiGenerateContent.'), 'model');
+    assert.equal(refused(1008, 'Your project has been denied access. Please contact support.'), 'permission');
+    assert.equal(refused(1011, 'The service is currently unavailable.'), 'unavailable');
+    assert.equal(refused(1007, 'Request contains an invalid argument.'), '1007');
+    assert.equal(engineErrorCode('LiveKit: engine: connection timeout'), 'livekit');
   });
 });

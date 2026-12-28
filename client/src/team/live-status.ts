@@ -83,8 +83,28 @@ function seconds(ms: number): string {
 export function reasonText(code: string | null, tr: Tr): string {
   if (code === null || code === '') return tr('ls.reason.unknown');
   if (/^\d{4}$/.test(code)) return tr('ls.reason.closed', { code });
-  const known = ['invalid_key', 'quota', 'permission', 'timeout', 'network', 'capped', 'unknown'];
+  const known = ['invalid_key', 'quota', 'permission', 'timeout', 'network', 'capped', 'unknown', 'credits', 'model', 'unavailable', 'livekit'];
   return known.includes(code) ? tr(`ls.reason.${code}`) : tr('ls.reason.other', { code });
+}
+
+/** Google's own words, without the wrapping our server and the SDK put around them; at most 120 characters. */
+export function plainDetail(detail: string | null): string | null {
+  if (detail === null) return null;
+  const text = detail
+    .replace(/^(restart failed|attempt \d+): /, '')
+    .replace(/^live connection (closed|failed) before setup completed( \(code \d+\))?: /i, '')
+    .replace(/^closed by server \(\d+ (.*)\)$/, '$1')
+    .trim();
+  if (text === '' || text === 'no reason') return null;
+  return text.length > 120 ? `${text.slice(0, 119)}…` : text;
+}
+
+/** The reason in plain words; when the code alone does not explain it, the original message follows. */
+export function reasonWithDetail(code: string | null, detail: string | null, tr: Tr): string {
+  const reason = reasonText(code, tr);
+  const explained = code !== null && code !== '' && code !== 'unknown' && !/^\d{4}$/.test(code);
+  const text = explained ? null : plainDetail(detail);
+  return text !== null ? `${reason}: ${text}` : reason;
 }
 
 // Microphone
@@ -171,7 +191,7 @@ export const QUIET_OUTPUT_MS = 60_000;
 export function streamRow(s: StreamDiagnostics, tr: Tr): Row & { readonly label: string } {
   let tone = STATE_TONE[s.state];
   const parts = [tr(`ls.state.${s.state}`)];
-  if (s.state !== 'running' && s.problem !== null) parts.push(reasonText(s.problem.code, tr));
+  if (s.state !== 'running' && s.problem !== null) parts.push(reasonWithDetail(s.problem.code, s.problem.detail, tr));
   if (s.muted) parts.push(tr('ls.engine.muted'));
   const details: string[] = [];
   details.push(s.latencyMs !== null ? tr('ls.engine.delay', { s: seconds(s.latencyMs) }) : tr('ls.engine.noDelay'));
@@ -246,7 +266,7 @@ export function eventText(e: LiveEventView, tr: Tr): string {
       return tr('ls.ev.op_quality', { quality: tr(`ls.q.${q}`) });
     }
     case 'engine_drop':
-      return reasonText(e.code, tr);
+      return reasonWithDetail(e.code, e.detail, tr);
     case 'engine_reconnect':
       if (s === null) return tr('ls.ev.engine_reconnect_now');
       return e.code !== null ? tr('ls.ev.engine_reconnect', { reason: reasonText(e.code, tr), s }) : tr('ls.ev.engine_reconnect_plain', { s });
@@ -254,9 +274,9 @@ export function eventText(e: LiveEventView, tr: Tr): string {
     case 'engine_failing':
     case 'engine_start_failed':
     case 'song_failed':
-      return tr(`ls.ev.${e.kind}`, { reason: reasonText(e.code, tr) });
+      return tr(`ls.ev.${e.kind}`, { reason: reasonWithDetail(e.code, e.detail, tr) });
     case 'engine_restart':
-      return e.code === 'ok' ? tr('ls.ev.engine_restart') : tr('ls.ev.engine_restart_failed', { reason: reasonText(e.code, tr) });
+      return e.code === 'ok' ? tr('ls.ev.engine_restart') : tr('ls.ev.engine_restart_failed', { reason: reasonWithDetail(e.code, e.detail, tr) });
     case 'jump_live':
       return tr('ls.ev.jump_live', { s: s ?? '?' });
     case 'song_translated':

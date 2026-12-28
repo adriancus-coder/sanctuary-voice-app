@@ -46,6 +46,7 @@ function make(options: { maxSessions?: number } = {}) {
   });
   return {
     engine,
+    transport,
     service,
     events,
     advance: (ms: number) => {
@@ -101,6 +102,7 @@ describe('LIVE-STATUS stream states', () => {
     emit(0, { type: 'error', message: 'still not reconnected after 5 attempts; trying again', reconnectFailures: 5 });
     assert.equal(stream('en')?.state, 'error');
     assert.equal(stream('en')?.problem?.code, 'quota');
+    assert.match(stream('en')?.problem?.detail ?? '', /RESOURCE_EXHAUSTED/, 'the reason stays, not "still not reconnected"');
     await service.stop();
   });
 
@@ -119,6 +121,26 @@ describe('LIVE-STATUS stream states', () => {
     assert.equal(stream('de')?.state, 'error');
     assert.equal(stream('de')?.problem?.code, 'invalid_key');
     assert.ok(events.some((e) => e.kind === 'engine_start_failed' && e.code === 'invalid_key' && e.lang === 'de'));
+    await service.stop();
+  });
+
+  it('LIVE-ERROR-REASON a refusal while opening keeps the close code and the reason', async () => {
+    const { service, stream, engine } = make();
+    await service.start();
+    engine.fail = 'Live connection closed before setup completed (code 1007): Request contains an invalid argument.';
+    await service.addConsumer('en', 'dev-1', 'listener');
+    assert.equal(stream('en')?.problem?.code, '1007');
+    assert.match(stream('en')?.problem?.detail ?? '', /invalid argument/);
+    await service.stop();
+  });
+
+  it('LIVE-ERROR-REASON a track LiveKit does not take is not blamed on Google', async () => {
+    const { service, stream, transport } = make();
+    await service.start();
+    transport.openTrack = () => Promise.reject(new Error('publish refused'));
+    await service.addConsumer('en', 'dev-1', 'listener');
+    assert.equal(stream('en')?.problem?.code, 'livekit');
+    assert.equal(stream('en')?.problem?.detail, 'LiveKit: publish refused');
     await service.stop();
   });
 

@@ -27,7 +27,7 @@ import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
 import { LevelStats, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
 import { channelKey } from '../../lib/voices.ts';
-import { closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
+import { cleanDetail, closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
 const DEFAULT_FRAME_MS = 20;
@@ -566,7 +566,7 @@ export class LiveService {
       // new one is opened and the old one closed, so no publication is left behind.
       const keep = session.sink !== null && session.pacerRate === engineSession.outputSampleRate;
       if (!keep) {
-        sink = await this.#o.transport.openTrack(session.key, engineSession.outputSampleRate);
+        sink = await this.#openTrack(session.key, engineSession.outputSampleRate);
         if (!this.#isCurrent(session, generation)) return;
         session.sink?.close();
         session.sink = sink;
@@ -583,7 +583,7 @@ export class LiveService {
       if (this.#isCurrent(session, generation)) {
         session.startFailures += 1;
         const message = errorText(err);
-        const code = engineErrorCode(message);
+        const code = engineErrorCode(message, closeCodeOf(message));
         session.problem = { code, detail: message, atMs: this.#o.now() };
         this.#event({ kind: 'engine_start_failed', lang: session.key, code, detail: `attempt ${String(session.startFailures)}: ${message}` });
         this.#o.events.onNotice?.({ language: session.language, message: `could not start (attempt ${String(session.startFailures)}): ${errorText(err)}`, level: 'warn' });
@@ -594,6 +594,15 @@ export class LiveService {
       sink?.close();
       if (engineSession) await closeQuietly(engineSession);
       if (this.#isCurrent(session, generation)) this.#emitState();
+    }
+  }
+
+  /** Opens the translated track; a failure says it was LiveKit's, so the card does not blame Google. */
+  async #openTrack(key: string, sampleRate: number): Promise<TrackSink> {
+    try {
+      return await this.#o.transport.openTrack(key, sampleRate);
+    } catch (err) {
+      throw new Error(`LiveKit: ${errorText(err)}`, { cause: err });
     }
   }
 
@@ -701,7 +710,7 @@ export class LiveService {
       if (!session.sink || engineSession.outputSampleRate !== (session.pacerRate ?? engineSession.outputSampleRate)) {
         let track;
         try {
-          track = await this.#o.transport.openTrack(session.key, engineSession.outputSampleRate);
+          track = await this.#openTrack(session.key, engineSession.outputSampleRate);
         } catch (err) {
           await engineSession.close().catch(() => undefined);
           throw err;
@@ -730,8 +739,9 @@ export class LiveService {
       this.#event({ kind: 'engine_restart', lang: session.key, code: 'ok', detail: 'restarted by the team' });
       return true;
     } catch (err) {
-      session.problem = { code: engineErrorCode(errorText(err)), detail: errorText(err), atMs: this.#o.now() };
-      this.#event({ kind: 'engine_restart', lang: session.key, code: session.problem.code, detail: `restart failed: ${errorText(err)}` });
+      const message = errorText(err);
+      session.problem = { code: engineErrorCode(message, closeCodeOf(message)), detail: message, atMs: this.#o.now() };
+      this.#event({ kind: 'engine_restart', lang: session.key, code: session.problem.code, detail: `restart failed: ${message}` });
       // No engine now; the team can press again (restart also starts a missing engine).
       this.#o.events.onNotice?.({ language: session.language, message: `translation restart failed: ${String(err)}`, level: 'warn' });
       return false;
@@ -842,7 +852,7 @@ export class LiveService {
           // Not a short blip any more: the team must see that this language is down.
           session.reconnectFailing = true;
           // The reason is the drop that started it, when there was one.
-          session.problem = { code: session.dropCode ?? code, detail: event.message, atMs: this.#o.now() };
+          session.problem = { code: session.dropCode ?? code, detail: (session.dropCode !== null ? session.problem?.detail : null) ?? event.message, atMs: this.#o.now() };
           this.#o.events.onNotice?.({ language: session.language, message: event.message, level: 'warn' });
           this.#event({ kind: 'engine_failing', lang: session.key, code: session.dropCode ?? code, detail: event.message });
           this.#emitState();
@@ -937,7 +947,7 @@ export class LiveService {
       voice: s.voice,
       consumers: s.consumers.size,
       state: streamState(s),
-      problem: s.problem,
+      problem: s.problem !== null ? { ...s.problem, detail: cleanDetail(s.problem.detail) } : null,
       latencyMs: s.latency.valueMs,
       lastOutputAgoMs: s.lastOutputAtMs !== null ? Math.max(0, now - s.lastOutputAtMs) : null,
       lagMs: Math.round(s.pacer?.backlogMs ?? 0),

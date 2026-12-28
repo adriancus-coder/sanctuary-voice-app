@@ -85,7 +85,7 @@ describe('LIVE-STATUS translation rows', () => {
     assert.deepEqual(running.details, ['Întârziere: 2.4 s de la vorbire la traducere', 'Ultima traducere: acum 1.2 s', 'Ascultă: 3']);
     assert.deepEqual([streamRow(stream({ state: 'starting' }), ro).tone, streamRow(stream({ state: 'starting' }), ro).summary], ['warn', 'pornește']);
     const reconnecting = streamRow(stream({ state: 'reconnecting', problem: { code: '1011', detail: 'closed by server (1011 Internal error)', atMs: 0 } }), ro);
-    assert.deepEqual([reconnecting.tone, reconnecting.summary], ['warn', 'se reconectează · Google a închis sesiunea (1011)']);
+    assert.deepEqual([reconnecting.tone, reconnecting.summary], ['warn', 'se reconectează · Google a închis sesiunea (1011): Internal error']);
     const key = streamRow(stream({ state: 'error', problem: { code: 'invalid_key', detail: null, atMs: 0 } }), ro);
     assert.deepEqual([key.tone, key.summary], ['bad', 'eroare · cheia API Google nu este validă']);
     assert.equal(streamRow(stream({ state: 'error', problem: { code: 'quota', detail: null, atMs: 0 } }), ro).summary, 'eroare · cota Google s-a terminat');
@@ -108,6 +108,16 @@ describe('LIVE-STATUS translation rows', () => {
     assert.equal(reasonText('permission', ro), 'Google refuză accesul (permisiune sau plată)');
     assert.equal(reasonText('weird', ro), 'eroare (weird)');
     assert.equal(reasonText(null, ro), 'eroare necunoscută');
+    assert.equal(reasonText('credits', ro), 'creditul Google (Gemini) s-a terminat: încarcă-l în AI Studio');
+  });
+
+  it('LIVE-ERROR-REASON a code that explains nothing is followed by the original message', () => {
+    const failed = (code: string, detail: string | null) => streamRow(stream({ state: 'error', problem: { code, detail, atMs: 0 } }), ro).summary;
+    assert.equal(failed('1007', 'Live connection closed before setup completed (code 1007): Request contains an invalid argument.'), 'eroare · Google a închis sesiunea (1007): Request contains an invalid argument.');
+    assert.equal(failed('unknown', 'something odd'), 'eroare · eroare necunoscută: something odd');
+    assert.equal(failed('1011', 'closed by server (1011 no reason)'), 'eroare · Google a închis sesiunea (1011)');
+    assert.equal(failed('credits', 'Your prepayment credits are depleted.'), 'eroare · creditul Google (Gemini) s-a terminat: încarcă-l în AI Studio');
+    assert.equal(failed('unknown', null), 'eroare · eroare necunoscută');
   });
 });
 
