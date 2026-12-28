@@ -11,6 +11,7 @@ export const bg: Strings = {
   'listen.speakingNow': 'Говорещият сега говори на {language}',
   'listen.yourLanguage': 'Говорещият говори на твоя език',
   'listen.waitingPlace': 'Твоят език започва след малко: църквата превежда в момента на много езици.',
+  'listen.paused': 'Преводът е спрян за момента. Остани на тази страница, той ще се върне сам.',
   'listen.showText': 'Покажи и текста',
   'listen.voiceAtSongs': 'Глас при песните',
   'listen.screenStaysOn': 'Екранът остава включен и сам потъмнява, за да не спре звукът.',

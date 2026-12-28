@@ -357,6 +357,8 @@ function Output({ place, language, showFlags, songOriginal, onProblem, onChangeL
       ? t('out.connecting')
       : service?.running !== true
         ? t('out.notStarted')
+        : service.halted === true && mine?.active !== true
+          ? t('out.paused')
         : mine?.muted === true
           ? t('out.sameLanguage')
           : service.songOriginal === true

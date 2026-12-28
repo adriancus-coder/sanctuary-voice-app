@@ -141,4 +141,17 @@ describe('LIVE-STATUS engine error codes', () => {
     assert.equal(refused(1007, 'Request contains an invalid argument.'), '1007');
     assert.equal(engineErrorCode('LiveKit: engine: connection timeout'), 'livekit');
   });
+
+  it('GEMINI-SAVE tells a refusal over billing from the ordinary rate limit', () => {
+    for (const reason of [
+      'Your prepayment credits are depleted. Please go to AI Studio',
+      'Your project has exceeded its monthly spending cap.',
+      'This API method requires billing to be enabled.',
+      'Billing account is disabled.',
+      'Insufficient credits.',
+    ]) {
+      assert.equal(engineErrorCode(reason), 'credits', reason);
+    }
+    assert.equal(engineErrorCode('You exceeded your current quota, please check your plan and billing details.'), 'quota', 'passes by itself: retried');
+  });
 });

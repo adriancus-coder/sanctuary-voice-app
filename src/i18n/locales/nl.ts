@@ -11,6 +11,7 @@ export const nl: Strings = {
   'listen.speakingNow': 'De spreker spreekt nu {language}',
   'listen.yourLanguage': 'De spreker spreekt jouw taal',
   'listen.waitingPlace': 'Jouw taal begint zo: de kerk vertaalt nu in veel talen.',
+  'listen.paused': 'De vertaling is even gepauzeerd. Blijf op deze pagina, ze komt vanzelf terug.',
   'listen.showText': 'Toon ook de tekst',
   'listen.voiceAtSongs': 'Stem bij liederen',
   'listen.screenStaysOn': 'Het scherm blijft aan en wordt vanzelf donkerder, zodat het geluid niet stopt.',

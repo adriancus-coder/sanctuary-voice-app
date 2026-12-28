@@ -18,6 +18,7 @@
  * already in the target language. Billing: 25 tokens per second of audio,
  * $3.50 per 1M input audio tokens, $21.00 per 1M output audio tokens.
  */
+import { isBillingRefusal } from '../billing.ts';
 import { GoogleGenAI, Modality, type LiveConnectParameters, type LiveServerMessage, type Session, type UsageMetadata } from '@google/genai';
 import { firstEnv } from '../../lib/env.ts';
 import { routeGlobalAgentThroughProxy } from '../proxy.ts';
@@ -313,7 +314,8 @@ export class GeminiLiveTranslateEngine implements Engine {
             listener({ type: 'drop', reason: `closed by server (${String(e.code)} ${e.reason || 'no reason'})`, code: e.code });
             // Reconnect only once the first connection has succeeded; a close
             // during the initial handshake is surfaced to the connect timeout.
-            if (state.connected && !state.ended) void reconnect('close');
+            // A refusal over billing is not retried: only a person can put it right.
+            if (state.connected && !state.ended && !isBillingRefusal(e.reason)) void reconnect('close');
           },
         },
       });
@@ -385,6 +387,11 @@ export class GeminiLiveTranslateEngine implements Engine {
             listener({ type: 'note', text: `reconnect attempt ${String(attempt)} failed: ${err instanceof Error ? err.message : String(err)}` });
             if (attempt === RECONNECT_WARN_AFTER || (attempt > RECONNECT_WARN_AFTER && (attempt - RECONNECT_WARN_AFTER) % 10 === 0)) {
               listener({ type: 'error', message: `still not reconnected after ${String(attempt)} attempts; trying again`, reconnectFailures: attempt });
+            }
+            const refusal = err instanceof Error ? err.message : String(err);
+            if (isBillingRefusal(refusal)) {
+              listener({ type: 'drop', reason: refusal });
+              return;
             }
             // finish() was called and nothing came back: there is nothing left to send.
             if (ended()) return;

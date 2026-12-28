@@ -156,6 +156,19 @@ export interface ChatLine {
 }
 export const chat = signal<readonly ChatLine[]>([]);
 
+/**
+ * Why nothing is translated for this phone right now although the service
+ * runs, as the string that says it; null when it is being translated.
+ */
+export function pausedNote(): 'listen.paused' | 'listen.waitingPlace' | null {
+  const s = service.value;
+  if (s?.running !== true) return null;
+  const mine = streamOf(s, language.value);
+  if (s.halted === true && mine?.active !== true) return 'listen.paused';
+  if (mine?.capped === true) return 'listen.waitingPlace';
+  return null;
+}
+
 /** The per-language state for the language this phone is listening to. */
 export function currentLanguageState(): { active: boolean; muted: boolean; capped: boolean } | null {
   const found = streamOf(service.value, language.value);

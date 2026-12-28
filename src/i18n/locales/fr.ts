@@ -11,6 +11,7 @@ export const fr: Strings = {
   'listen.speakingNow': 'L’orateur parle maintenant en {language}',
   'listen.yourLanguage': 'L’orateur parle votre langue',
   'listen.waitingPlace': 'Votre langue commence dans un instant : l’église traduit en ce moment dans de nombreuses langues.',
+  'listen.paused': 'La traduction est en pause pour le moment. Restez sur cette page, elle reprendra toute seule.',
   'listen.showText': 'Afficher aussi le texte',
   'listen.voiceAtSongs': 'Voix pendant les chants',
   'listen.screenStaysOn': 'L’écran reste allumé et s’assombrit tout seul, pour que le son ne s’arrête pas.',

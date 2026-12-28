@@ -362,7 +362,7 @@ export function Listen(props: ListenProps): JSX.Element {
             {control !== null ? <div class="lv-player">{control}</div> : null}
           </>
         ) : (
-          <SpeakingArea muted={muted} source={source} playing={playing && !awaiting} capped={langState?.capped === true} awaiting={awaiting} control={control} />
+          <SpeakingArea muted={muted} source={source} playing={playing && !awaiting} pausedNote={S.pausedNote()} awaiting={awaiting} control={control} />
         )}
         {held ? <HeadphonesNotice /> : null}
 
@@ -582,18 +582,19 @@ function SpeakingArea({
   muted,
   source,
   playing,
-  capped,
+  pausedNote,
   awaiting,
   control,
 }: {
   muted: boolean;
   source: string | null;
   playing: boolean;
-  capped: boolean;
+  /** Why nothing is being translated for this phone, when it is not. */
+  pausedNote: string | null;
   awaiting: boolean;
   control: JSX.Element | null;
 }): JSX.Element {
-  const moving = playing && !muted;
+  const moving = playing && !muted && pausedNote !== 'listen.paused';
   return (
     <section class="lv-speaking">
       {/* The play control in the middle of the voice: bars on both sides move only while the translation plays. */}
@@ -604,9 +605,13 @@ function SpeakingArea({
           <VoiceBars active={moving} count={9} />
         </span>
       </div>
-      <h2 class="lv-heading">{moving ? t('listen.heading.on') : t('listen.heading.off')}</h2>
+      <h2 class="lv-heading">{playing && !muted ? t('listen.heading.on') : t('listen.heading.off')}</h2>
       {awaiting ? <p class="lv-taphint">{t('audio.tapToHear')}</p> : null}
-      {capped ? <p class="lv-speakingline">{t('listen.waitingPlace')}</p> : null}
+      {pausedNote !== null ? (
+        <p class="lv-speakingline" role="status">
+          {t(pausedNote)}
+        </p>
+      ) : null}
       {muted ? (
         <>
           <p class="lv-speakingline">{t('listen.yourLanguage')}</p>
@@ -614,7 +619,8 @@ function SpeakingArea({
         </>
       ) : (
         // Until the engine has recognised the speaker's language there is nothing true to say.
-        source !== null && (
+        source !== null &&
+        pausedNote !== 'listen.paused' && (
           <p class="lv-speakerpill">
             <Icon name="mic" size={16} />
             <span>{t('listen.speakingNow', { language: sourceName(source) })}</span>
@@ -660,6 +666,7 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
   const { muted } = props;
   const size = S.textSize.value;
   const state = playState(muted);
+  const pausedNote = S.pausedNote();
   const [options, setOptions] = useState(false);
   return (
     <main class={readingHyphenates(size) ? 'lv lv--read is-hyphenated' : 'lv lv--read'} style={{ '--lv-read-size': `${String(readingSizeRem(size))}rem` }}>
@@ -712,6 +719,11 @@ function Read(props: ListenProps & { running: boolean; muted: boolean }): JSX.El
 
       <footer class="lv-readbar">
         {/* What the person has to do before there is sound, said in words above the button. */}
+        {pausedNote !== null ? (
+          <p class="lv-readbar__notice" role="status">
+            {t(pausedNote)}
+          </p>
+        ) : null}
         {state.awaiting ? <p class="lv-readbar__notice">{t('audio.tapToHear')}</p> : null}
         {state.held ? (
           <p class="lv-readbar__notice" role="status">

@@ -11,6 +11,7 @@ export const hu: Strings = {
   'listen.speakingNow': 'A szónok most ezen a nyelven beszél: {language}',
   'listen.yourLanguage': 'A szónok a te nyelveden beszél',
   'listen.waitingPlace': 'A nyelved hamarosan indul: a gyülekezet most sok nyelvre fordít.',
+  'listen.paused': 'A fordítás most szünetel. Maradj ezen az oldalon, magától folytatódik.',
   'listen.showText': 'A szöveg is látszódjon',
   'listen.voiceAtSongs': 'Hang az énekeknél',
   'listen.screenStaysOn': 'A képernyő bekapcsolva marad és magától elsötétül, hogy a hang ne álljon le.',

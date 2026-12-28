@@ -24,6 +24,7 @@ import { Button, Icon, LevelMeter } from '../ui/index.ts';
 import { api, type Account, type DemoStatus } from './api.ts';
 import type { LiveSession } from './live-session.ts';
 import type { OperatorMic } from './mic.ts';
+import { CreditsNotice } from './CreditsNotice.tsx';
 import { ParticipantLinkCard } from './ParticipantLink.tsx';
 import { LiveStatusCard } from './LiveStatusCard.tsx';
 import { createLiveSession } from './session-browser.ts';
@@ -229,6 +230,15 @@ function Panel({ account, parentOrigin }: { account: Account; parentOrigin: stri
         </p>
       ) : null}
       {limitReached && demo.limitMinutes !== null ? <p class="wp-line is-problem">{t('demo.limitReached', { n: demo.limitMinutes })}</p> : null}
+
+      {running ? (
+        <CreditsNotice
+          service={service}
+          onState={(s) => {
+            session.setService(s);
+          }}
+        />
+      ) : null}
 
       <PanelMic mic={mic} live={running} />
 

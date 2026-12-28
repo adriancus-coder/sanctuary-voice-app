@@ -639,6 +639,7 @@ export function ListenerApp(): JSX.Element {
       songPaused: S.service.value?.songPause?.paused === true && S.song.value !== null,
       muted: langState?.muted ?? false,
       capped: langState?.capped ?? false,
+      paused: S.pausedNote() === 'listen.paused',
       languageActive: langState?.active ?? null,
       heldForHeadphones: S.heldForHeadphones.value,
       playing: S.playing.value && !S.awaitingTap.value,

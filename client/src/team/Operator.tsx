@@ -9,6 +9,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Banner, BrandMark, Button } from '../ui/index.ts';
 import { api, type Account, type Newcomer, type RoleKept } from './api.ts';
+import { CreditsNotice } from './CreditsNotice.tsx';
 import { Before } from './Before.tsx';
 import { Live } from './Live.tsx';
 import { LiveStatusCard } from './LiveStatusCard.tsx';
@@ -173,6 +174,15 @@ export function Operator({ account, session, onSignOut }: { account: Account; se
           ) : null}
         </>
       )}
+
+      {running ? (
+        <CreditsNotice
+          service={service}
+          onState={(s) => {
+            session.setService(s);
+          }}
+        />
+      ) : null}
 
       {error !== null ? (
         <p class="tm-error" role="alert">

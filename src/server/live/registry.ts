@@ -80,7 +80,7 @@ interface Entry {
 }
 
 function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PAUSE): ServiceSnapshot {
-  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause, songOriginal: false };
+  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause, songOriginal: false, halted: false };
 }
 
 /**
@@ -304,6 +304,11 @@ export class LiveServiceRegistry {
     const entry = this.#entries.get(churchId);
     if (!entry) return false;
     return entry.service.restartLanguage(language);
+  }
+
+  /** GEMINI-SAVE: "Repornește" after Google's credit ran out: see `LiveService.resume`. */
+  async resume(churchId: string): Promise<boolean> {
+    return (await this.#entries.get(churchId)?.service.resume()) ?? false;
   }
 
   /** The team chose another voice for a language: a running session follows at once. */

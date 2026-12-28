@@ -113,6 +113,26 @@ describe('Gemini engine: reconnecting (C5)', () => {
     assert.equal(first?.type === 'error' ? first.reconnectFailures : undefined, RECONNECT_WARN_AFTER, 'the warning carries the count, so the team can be alerted');
   });
 
+  it('GEMINI-SAVE does not try again once the prepaid credit is spent', async () => {
+    const spent = 'Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and bi';
+    const dropped = await open();
+    dropped.live.sockets[0]?.serverClose(1011, spent);
+    await settle();
+    assert.equal(dropped.live.sockets.length, 1, 'no reconnect after the drop');
+    assert.deepEqual(dropped.waits, []);
+
+    // It runs out while a reconnect is under way: that attempt is the last one.
+    const during = await open({ autoOpenReconnects: false });
+    during.live.sockets[0]?.serverClose(1011, 'internal error');
+    await settle();
+    during.live.sockets[1]?.fail(`Live connection closed before setup completed (code 1011): ${spent}`);
+    await settle();
+    assert.equal(during.live.sockets.length, 2);
+    assert.deepEqual(during.waits, []);
+    const last = during.events.filter((e) => e.type === 'drop').at(-1);
+    assert.match(last?.type === 'drop' ? last.reason : '', /prepayment credits are depleted/, 'the service hears why');
+  });
+
   it('acts on a close only from the current socket, so a goAway is followed by one reconnect, not two', async () => {
     const { live, events } = await open();
     live.sockets[0]?.message({ goAway: { timeLeft: '5s' } });

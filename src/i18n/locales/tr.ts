@@ -11,6 +11,7 @@ export const tr: Strings = {
   'listen.speakingNow': 'Konuşmacının şu anki dili: {language}',
   'listen.yourLanguage': 'Konuşmacı senin dilinde konuşuyor',
   'listen.waitingPlace': 'Dilin birazdan başlıyor: kilise şu anda birçok dile çeviri yapıyor.',
+  'listen.paused': 'Çeviri şu an için duraklatıldı. Bu sayfada kal, kendiliğinden devam edecek.',
   'listen.showText': 'Metni de göster',
   'listen.voiceAtSongs': 'İlahilerde ses',
   'listen.screenStaysOn': 'Ekran açık kalır ve kendiliğinden kararır, böylece ses durmaz.',

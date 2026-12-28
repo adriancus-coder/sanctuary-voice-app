@@ -16,6 +16,7 @@ export const en: Strings = {
   'listen.speakingNow': 'The speaker is now speaking {language}',
   'listen.yourLanguage': 'The speaker is speaking your language',
   'listen.waitingPlace': 'Your language starts in a moment: the church is translating into many languages right now.',
+  'listen.paused': 'The translation is paused for the moment. Stay on this page, it comes back by itself.',
   'listen.showText': 'Show the text too',
   'listen.voiceAtSongs': 'Voice for songs',
   'listen.screenStaysOn': 'The screen stays on and dims by itself, so the sound does not stop.',

@@ -307,6 +307,8 @@ export const api = {
   /** Adds one language; any team member, also while the service runs. */
   addLanguage: (code: string) => call<{ languages: EventLanguage[] }>('POST', '/api/team/languages', { code }),
   /** The voice of one language's translation (null = the speaker's own); a running one follows at once. */
+  /** After Google's credit was topped up: the only thing that makes the server try Google again. */
+  restartEngine: () => call<{ ok: boolean; state: ServiceSnapshot }>('POST', '/api/live/restart-engine'),
   setVoice: (language: string, voice: string | null) => call<{ ok: boolean; language: string; voice: string | null }>('PUT', '/api/live/voice', { language, voice }),
   setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
   settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),

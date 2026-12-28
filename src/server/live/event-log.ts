@@ -15,6 +15,7 @@
  * short technical detail, cut to 160 characters, with anything that looks like
  * a key or a token taken out before it is written anywhere.
  */
+import { isBillingRefusal } from '../../engine-test/billing.ts';
 import type { DB } from '../db/db.ts';
 import type { Logger } from '../logger.ts';
 
@@ -45,6 +46,8 @@ export const LIVE_EVENT_KINDS = [
   'engine_failing',
   'engine_start_failed',
   'engine_restart',
+  // Google's credit is spent: nothing is tried again until the team presses Restart
+  'credits_out',
   'jump_live',
   'stream_capped',
   // Text translation and songs
@@ -125,7 +128,7 @@ export function formatLiveEventLine(fields: { church: string; lang?: string | nu
 /**
  * Sorts an engine failure into a code the operator's card can word:
  * `livekit` (the translated track could not be published), `credits` (the
- * prepaid Gemini credit is spent), `invalid_key`, `quota`, `model`,
+ * prepaid Gemini credit is spent, or billing stopped it another way), `invalid_key`, `quota`, `model`,
  * `permission`, `timeout`, `unavailable`, `network`, or the WebSocket close code
  * when Google closed the session for another reason, or `unknown`.
  *
@@ -135,7 +138,7 @@ export function formatLiveEventLine(fields: { church: string; lang?: string | nu
 export function engineErrorCode(message: string, closeCode?: number | null): string {
   const m = message.toLowerCase();
   if (m.startsWith('livekit')) return 'livekit';
-  if (/prepay\w* credit|credits? (balance )?(is|are) depleted/.test(m)) return 'credits';
+  if (isBillingRefusal(message)) return 'credits';
   if (/api.?key.*(not valid|invalid|expired)|invalid.*api.?key|api_key_invalid|unauthenticated|\b401\b/.test(m)) return 'invalid_key';
   if (/quota|resource.?exhausted|rate.?limit|\b429\b|too many requests/.test(m)) return 'quota';
   if (/\bmodels?\b.*(not found|not supported)|model_not_found/.test(m)) return 'model';

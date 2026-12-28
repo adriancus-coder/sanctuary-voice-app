@@ -127,6 +127,12 @@ export interface ServiceSnapshot {
    * its own track right now: only while a song is on and the church allows it.
    */
   readonly songOriginal: boolean;
+  /**
+   * GEMINI-SAVE: Google refused over billing (the credit is spent). Nothing is
+   * tried again until the team presses Restart; listeners are told that the
+   * translation is paused.
+   */
+  readonly halted: boolean;
 }
 
 /**
@@ -296,6 +302,8 @@ export class LiveService {
   /** The original sound being relayed, once its track is in the room. */
   #original: OriginalRelay | null = null;
   #originalOpening: Promise<void> | null = null;
+  /** Google refused over billing: no engine is opened until the team restarts (see `#halt`). */
+  #halted = false;
   /** Silence still to send to the engines after a pause began (ms). */
   #flushLeftMs = 0;
 
@@ -541,6 +549,10 @@ export class LiveService {
 
   /** Starts the language's engine session and track, unless one is running, starting or waiting to retry. */
   #beginStart(session: LanguageSession): void {
+    if (this.#halted) {
+      if (session.engine === null) session.problem ??= { code: 'credits', detail: null, atMs: this.#o.now() };
+      return;
+    }
     if (!this.#running || session.capped || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
     const run = this.#startSession(session);
     session.starting = run;
@@ -594,7 +606,8 @@ export class LiveService {
         session.problem = { code, detail: message, atMs: this.#o.now() };
         this.#event({ kind: 'engine_start_failed', lang: session.key, code, detail: `attempt ${String(session.startFailures)}: ${message}` });
         this.#o.events.onNotice?.({ language: session.language, message: `could not start (attempt ${String(session.startFailures)}): ${errorText(err)}`, level: 'warn' });
-        this.#scheduleRetry(session, generation);
+        if (code === 'credits') this.#halt(session.key, message);
+        else this.#scheduleRetry(session, generation);
       }
     } finally {
       // Anything opened but not attached (cancelled or failed half-way) is closed here.
@@ -611,6 +624,68 @@ export class LiveService {
     } catch (err) {
       throw new Error(`LiveKit: ${errorText(err)}`, { cause: err });
     }
+  }
+
+  /**
+   * GEMINI-SAVE: Google refused over billing. Every further attempt would be
+   * refused too, so all waiting retries are dropped and none is made until the
+   * team presses Restart (`resume`). A language whose session is still open
+   * goes on for as long as Google lets it.
+   */
+  #halt(key: string, reason: string): void {
+    if (this.#halted) return;
+    this.#halted = true;
+    for (const s of this.#sessions.values()) {
+      s.cancelRetry?.();
+      s.cancelRetry = null;
+    }
+    this.#o.events.onNotice?.({ message: `Google refused over billing, not trying again until the team restarts: ${reason}`, level: 'warn' });
+    this.#event({ kind: 'credits_out', lang: key, code: 'credits', detail: reason });
+  }
+
+  /** Whether the engines are stopped because Google's credit is spent. */
+  get halted(): boolean {
+    return this.#halted;
+  }
+
+  /**
+   * The team pressed Restart (after topping up Google's credit): every language
+   * people wait for is opened again, once. False when Google still refuses.
+   */
+  async resume(): Promise<boolean> {
+    if (!this.#running) return false;
+    this.#halted = false;
+    for (const s of this.#sessions.values()) {
+      s.cancelRetry?.();
+      s.cancelRetry = null;
+      if (s.engine === null && !s.capped) s.startFailures = 0;
+      this.#beginStart(s);
+    }
+    this.#emitState();
+    await Promise.all([...this.#sessions.values()].map((s) => s.starting).filter((p): p is Promise<void> => p !== null));
+    this.#emitState();
+    return !this.halted;
+  }
+
+  /** Closes a session's engine without letting go of the language: its listeners, its track and its place stay. */
+  #closeEngine(session: LanguageSession): void {
+    session.generation += 1; // a start in flight closes what it opens; late events are ignored
+    session.cancelRetry?.();
+    session.cancelRetry = null;
+    session.starting = null;
+    const wasLead = this.#leadSession() === session;
+    const engine = session.engine;
+    session.engine = null;
+    session.connected = false;
+    session.reconnectFailing = false;
+    this.#closeParagraphs(session, wasLead);
+    if (engine) void closeQuietly(engine);
+  }
+
+  /** Words an engine had not closed stay as their own paragraph once it is replaced or closed. */
+  #closeParagraphs(session: LanguageSession, wasLead: boolean): void {
+    for (const p of session.flow.flush()) this.#o.events.onText?.({ language: session.language, ...p });
+    if (wasLead) for (const p of this.#sourceFlow.flush()) this.#o.events.onSourceText?.(p);
   }
 
   #scheduleRetry(session: LanguageSession, generation: number): void {
@@ -697,6 +772,11 @@ export class LiveService {
   async restartLanguage(language: string): Promise<boolean> {
     const session = this.#sessions.get(language);
     if (!session || !this.#running || session.starting || session.capped) return false;
+    // Stopped over Google's credit: this is the team's Restart, for every language.
+    if (this.#halted) {
+      await this.resume();
+      return session.engine !== null;
+    }
     const work = this.#restart(session);
     session.starting = work.then(
       () => undefined,
@@ -710,12 +790,10 @@ export class LiveService {
     const wasLead = this.#leadSession() === session;
     const old = session.engine;
     session.engine = null;
-    session.generation += 1; // the old engine's late events (a reconnect in flight) are ignored from here
+    const generation = ++session.generation; // the old engine's late events (a reconnect in flight) are ignored from here
     session.pacer?.jumpToLive(); // the old queue is part of the delay being fixed
     session.connected = false;
-    // Words the old engine had not closed stay as their own paragraph.
-    for (const p of session.flow.flush()) this.#o.events.onText?.({ language: session.language, ...p });
-    if (wasLead) for (const p of this.#sourceFlow.flush()) this.#o.events.onSourceText?.(p);
+    this.#closeParagraphs(session, wasLead);
     this.#emitState();
     try {
       await old?.close();
@@ -724,8 +802,8 @@ export class LiveService {
     }
     try {
       const engineSession = await this.#o.engine.openSession(this.#sessionOptions(session), this.#engineListener(session));
-      // The last consumer may have left while the new session was opening.
-      if (this.#sessions.get(session.key) !== session) {
+      // The last consumer may have left, or the engine been closed again, while the new session was opening.
+      if (!this.#isCurrent(session, generation)) {
         await engineSession.close().catch(() => undefined);
         return false;
       }
@@ -738,8 +816,8 @@ export class LiveService {
           await engineSession.close().catch(() => undefined);
           throw err;
         }
-        // The last consumer may have left while the track was opening.
-        if (this.#sessions.get(session.key) !== session) {
+        // The same while the track was opening.
+        if (!this.#isCurrent(session, generation)) {
           track.close();
           await engineSession.close().catch(() => undefined);
           return false;
@@ -762,15 +840,18 @@ export class LiveService {
       this.#event({ kind: 'engine_restart', lang: session.key, code: 'ok', detail: 'restarted by the team' });
       return true;
     } catch (err) {
+      // Closed meanwhile (the credit ran out while it opened): already told and logged.
+      if (!this.#isCurrent(session, generation)) return false;
       const message = errorText(err);
       session.problem = { code: engineErrorCode(message, closeCodeOf(message)), detail: message, atMs: this.#o.now() };
       this.#event({ kind: 'engine_restart', lang: session.key, code: session.problem.code, detail: `restart failed: ${message}` });
+      if (session.problem.code === 'credits') this.#halt(session.key, message);
       // No engine now; the team can press again (restart also starts a missing engine).
       this.#o.events.onNotice?.({ language: session.language, message: `translation restart failed: ${String(err)}`, level: 'warn' });
       return false;
     } finally {
       session.restarting = false;
-      session.starting = null;
+      if (session.generation === generation) session.starting = null;
       this.#emitState();
     }
   }
@@ -837,6 +918,10 @@ export class LiveService {
         session.problem = { code, detail: event.reason, atMs: now };
         this.#o.events.onNotice?.({ language: session.language, message: `connection dropped: ${event.reason}`, level: 'warn' });
         this.#event({ kind: 'engine_drop', lang: session.key, code, detail: event.reason });
+        if (code === 'credits') {
+          this.#halt(session.key, event.reason);
+          this.#closeEngine(session);
+        }
         this.#emitState();
         break;
       }
@@ -939,7 +1024,7 @@ export class LiveService {
       reconnectFailing: s.reconnectFailing,
       capped: s.capped,
     }));
-    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null };
+    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null, halted: this.#halted };
   }
 
   /**
@@ -953,7 +1038,7 @@ export class LiveService {
       language: s.language,
       voice: s.voice,
       consumers: s.consumers.size,
-      state: streamState(s),
+      state: streamState(s, this.#halted),
       problem: s.problem !== null ? { ...s.problem, detail: cleanDetail(s.problem.detail) } : null,
       latencyMs: s.latency.valueMs,
       lastOutputAgoMs: s.lastOutputAtMs !== null ? Math.max(0, now - s.lastOutputAtMs) : null,
@@ -986,8 +1071,9 @@ export class LiveService {
 }
 
 /** The stream's state for the status card. */
-function streamState(s: LanguageSession): StreamState {
+function streamState(s: LanguageSession, halted: boolean): StreamState {
   if (s.capped) return 'stopped';
+  if (halted && s.engine === null) return 'error';
   if (s.restarting) return 'starting';
   if (s.engine === null) return s.startFailures > 0 ? 'error' : 'starting';
   if (s.reconnectFailing) return 'error';

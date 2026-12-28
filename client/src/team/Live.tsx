@@ -286,8 +286,10 @@ function LanguagesCard({
           // Reconnecting for a while without success is a problem, not the usual short blip.
           const reconnectFailing = state?.active === true && !state.connected && state.reconnectFailing === true;
           const capped = state?.capped === true;
-          const failing = notStarting || reconnectFailing || capped;
-          if (capped) note = t('langs.capped');
+          const halted = service.halted === true && state !== undefined && !state.active;
+          const failing = notStarting || reconnectFailing || capped || halted;
+          if (halted) note = t('langs.halted');
+          else if (capped) note = t('langs.capped');
           else if (notStarting) note = t('langs.notStarting');
           else if (reconnectFailing) note = t('langs.reconnectFailing');
           else if (state?.muted === true) note = t('langs.sameLanguage');

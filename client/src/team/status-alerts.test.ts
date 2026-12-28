@@ -75,4 +75,13 @@ describe('operator status bar alerts', () => {
     );
     assert.deepEqual(statusAlerts(input({ songsSpentUntil: null })), []);
   });
+
+  it('GEMINI-SAVE says once that Google\'s credit ran out, not once per language it stopped', () => {
+    const halted = { ...service([lang('en', { active: false, connected: false, startFailures: 1 }), lang('ru', { active: false, connected: false })]), halted: true };
+    const alerts = statusAlerts(input({ service: halted }));
+    assert.deepEqual(
+      alerts.map((a) => [a.kind, a.tone, a.target]),
+      [['credits', 'problem', CARD_IDS.credits]],
+    );
+  });
 });

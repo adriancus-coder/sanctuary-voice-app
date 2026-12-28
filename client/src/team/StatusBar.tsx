@@ -39,6 +39,8 @@ function textOf(alert: StatusAlert, languages: readonly EventLanguage[]): string
   switch (alert.kind) {
     case 'link':
       return t('bar.linkLost');
+    case 'credits':
+      return t('bar.credits');
     case 'micNotSending':
       return t('bar.micNotSending');
     case 'micSilent':

@@ -133,3 +133,72 @@ describe('GEMINI-SAVE no silence to the engines', () => {
     await service.stop();
   });
 });
+
+describe('GEMINI-SAVE Google credit spent', () => {
+  const SPENT = 'Live connection closed before setup completed (code 1011): Your prepayment credits are depleted. Please go to AI Studio';
+
+  it('stops after the first refusal and opens again only when the team presses Restart', async () => {
+    const { engine, service, retries, kinds, states } = make();
+    await service.start();
+    engine.failOpens = SPENT;
+    await service.addConsumer('en', 'a', 'listener');
+    assert.equal(engine.opens.length, 1);
+    assert.equal(retries.length, 0, 'no retry is waiting');
+    assert.equal(service.halted, true);
+    assert.equal(states.at(-1)?.halted, true, 'every page is told');
+    // Another phone, another language: Google is not asked again.
+    await service.addConsumer('en', 'b', 'listener');
+    await service.addConsumer('ru', 'c', 'listener');
+    assert.equal(engine.opens.length, 1);
+    assert.deepEqual(
+      service.diagnostics().map((d) => [d.language, d.state, d.problem?.code]),
+      [
+        ['en', 'error', 'credits'],
+        ['ru', 'error', 'credits'],
+      ],
+    );
+    assert.equal(kinds().filter((k) => k === 'credits_out').length, 1);
+
+    // Restart before the top-up: refused, and quiet again.
+    assert.equal(await service.resume(), false);
+    assert.equal(service.halted, true);
+    assert.equal(retries.length, 0);
+    const asked = engine.opens.length;
+    // Topped up.
+    engine.failOpens = null;
+    assert.equal(engine.opens.length, asked);
+    assert.equal(await service.resume(), true);
+    assert.equal(service.halted, false);
+    assert.deepEqual(service.diagnostics().map((d) => d.state), ['running', 'running']);
+    await service.stop();
+  });
+
+  it('credit that runs out in the middle closes the refused session; one still open goes on', async () => {
+    const { engine, service, retries } = make();
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    await service.addConsumer('ru', 'b', 'listener');
+    engine.opens[0]?.emit({ type: 'drop', reason: 'closed by server (1011 Your prepayment credits are depleted.)', code: 1011 });
+    assert.equal(engine.opens[0]?.closed, true);
+    assert.equal(service.halted, true);
+    assert.deepEqual(service.diagnostics().map((d) => d.state), ['error', 'running']);
+    assert.equal(retries.length, 0);
+    // The operator's "fix the delay" on that language is a Restart too.
+    assert.equal(await service.restartLanguage('en'), true);
+    assert.equal(service.halted, false);
+    assert.equal(engine.opens.length, 3, 'only the closed one is opened again');
+    await service.stop();
+  });
+
+  it('a retry already waiting for another reason is dropped too', async () => {
+    const { engine, service, retries } = make();
+    await service.start();
+    engine.failOpens = 'timeout';
+    await service.addConsumer('en', 'a', 'listener');
+    assert.equal(retries.length, 1);
+    engine.failOpens = SPENT;
+    await service.addConsumer('ru', 'b', 'listener');
+    assert.equal(retries.length, 0);
+    await service.stop();
+  });
+});

@@ -11,6 +11,7 @@ export const da: Strings = {
   'listen.speakingNow': 'Taleren taler nu {language}',
   'listen.yourLanguage': 'Taleren taler dit sprog',
   'listen.waitingPlace': 'Dit sprog starter om lidt: kirken oversætter til mange sprog lige nu.',
+  'listen.paused': 'Oversættelsen er sat på pause lige nu. Bliv på siden, den kommer tilbage af sig selv.',
   'listen.showText': 'Vis også teksten',
   'listen.voiceAtSongs': 'Stemme ved sange',
   'listen.screenStaysOn': 'Skærmen forbliver tændt og dæmpes af sig selv, så lyden ikke stopper.',

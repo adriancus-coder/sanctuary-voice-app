@@ -11,6 +11,7 @@ export const sk: Strings = {
   'listen.speakingNow': 'Rečník teraz hovorí jazykom: {language}',
   'listen.yourLanguage': 'Rečník hovorí vaším jazykom',
   'listen.waitingPlace': 'Váš jazyk o chvíľu začne: cirkev teraz prekladá do mnohých jazykov.',
+  'listen.paused': 'Preklad je na chvíľu pozastavený. Zostaňte na tejto stránke, obnoví sa sám.',
   'listen.showText': 'Zobraziť aj text',
   'listen.voiceAtSongs': 'Hlas pri piesňach',
   'listen.screenStaysOn': 'Obrazovka zostane zapnutá a sama sa stlmí, aby sa zvuk nezastavil.',

@@ -11,6 +11,7 @@ export const sv: Strings = {
   'listen.speakingNow': 'Talaren talar nu {language}',
   'listen.yourLanguage': 'Talaren talar ditt språk',
   'listen.waitingPlace': 'Ditt språk börjar strax: kyrkan översätter till många språk just nu.',
+  'listen.paused': 'Översättningen är pausad just nu. Stanna på sidan, den kommer tillbaka av sig själv.',
   'listen.showText': 'Visa texten också',
   'listen.voiceAtSongs': 'Röst vid sånger',
   'listen.screenStaysOn': 'Skärmen förblir på och dämpas av sig själv, så att ljudet inte stannar.',

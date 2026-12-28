@@ -238,6 +238,16 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     return reply.send({ ok: true, language: body.language.toLowerCase(), voice: body.voice });
   });
 
+  // GEMINI-SAVE: "Repornește" after Google's credit was topped up. The only thing that
+  // makes the server try Google again; `ok: false` when Google still refuses.
+  app.post('/api/live/restart-engine', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const { account } = requireTeam(ctx, request);
+    if (!ctx.live.isRunning(account.churchId)) throw badRequest('The translation is not running.');
+    const ok = await ctx.live.resume(account.churchId);
+    request.log.info({ churchId: account.churchId, ok }, 'restart-engine');
+    return reply.send({ ok, state: ctx.live.snapshot(account.churchId) });
+  });
+
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {
     const { account } = requireTeam(ctx, request);
     const device = parseDevice(request.params);

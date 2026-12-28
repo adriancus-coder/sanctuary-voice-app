@@ -11,6 +11,7 @@ export const fi: Strings = {
   'listen.speakingNow': 'Puhujan kieli nyt: {language}',
   'listen.yourLanguage': 'Puhuja puhuu sinun kieltäsi',
   'listen.waitingPlace': 'Kielesi alkaa hetken kuluttua: seurakunta kääntää juuri nyt monelle kielelle.',
+  'listen.paused': 'Käännös on hetken tauolla. Pysy tällä sivulla, se jatkuu itsestään.',
   'listen.showText': 'Näytä myös teksti',
   'listen.voiceAtSongs': 'Ääni laulujen aikana',
   'listen.screenStaysOn': 'Näyttö pysyy päällä ja himmenee itsestään, jotta ääni ei katkea.',

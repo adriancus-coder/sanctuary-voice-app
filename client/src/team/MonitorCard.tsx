@@ -48,6 +48,7 @@ const STATUS_KEY: Record<Exclude<MonitorStatus, 'off' | 'playing'>, string> = {
   reconnecting: 'monitor.status.reconnecting',
   'not-running': 'monitor.status.notRunning',
   capped: 'monitor.status.capped',
+  halted: 'monitor.status.halted',
   'same-language': 'monitor.status.sameLanguage',
   'engine-reconnecting': 'monitor.status.engineReconnecting',
   'waiting-track': 'monitor.status.waitingTrack',
@@ -178,7 +179,7 @@ export function MonitorCard({ service }: { service: ServiceSnapshot }): JSX.Elem
         <>
           <LevelMeter level={muted ? 0 : reading.level} label={t('monitor.level')} tone={status === 'playing' ? 'ok' : 'accent'} />
           {statusText !== null ? (
-            <p class={['tm-status', status === 'playing' ? 'is-ok' : '', status === 'reconnecting' || status === 'capped' ? 'is-bad' : ''].filter(Boolean).join(' ')} aria-live="polite">
+            <p class={['tm-status', status === 'playing' ? 'is-ok' : '', status === 'reconnecting' || status === 'capped' || status === 'halted' ? 'is-bad' : ''].filter(Boolean).join(' ')} aria-live="polite">
               {statusText}
             </p>
           ) : null}

@@ -9,10 +9,10 @@ import type { ServiceSnapshot } from '../listener/realtime.ts';
 export const MIC_SILENT_MS = 20_000;
 
 /** Where each alert leads: the card that deals with it. */
-export const CARD_IDS = { mic: 'tm-card-mic', languages: 'tm-card-languages', listeners: 'tm-card-listeners', songs: 'tm-card-songs' } as const;
+export const CARD_IDS = { mic: 'tm-card-mic', languages: 'tm-card-languages', listeners: 'tm-card-listeners', songs: 'tm-card-songs', credits: 'tm-credits' } as const;
 
 export type AlertTone = 'problem' | 'warning';
-export type AlertKind = 'link' | 'micNotSending' | 'micSilent' | 'langDown' | 'langWaiting' | 'songsQuota' | 'phones';
+export type AlertKind = 'link' | 'credits' | 'micNotSending' | 'micSilent' | 'langDown' | 'langWaiting' | 'songsQuota' | 'phones';
 export interface StatusAlert {
   readonly kind: AlertKind;
   readonly tone: AlertTone;
@@ -53,9 +53,13 @@ export function statusAlerts(input: AlertInput): StatusAlert[] {
     alerts.push({ ...base, kind: 'micSilent', tone: 'problem', target: CARD_IDS.mic });
   }
 
+  // Google's credit ran out: one alert for it, not one more for every language it stopped.
+  const halted = input.service.halted === true;
+  if (halted) alerts.push({ ...base, kind: 'credits', tone: 'problem', target: CARD_IDS.credits });
+
   // The same rules as the languages card: not starting, or reconnecting for a while without success.
   const states = input.service.languages;
-  const down = [...new Set(states.filter((s) => (!s.active && (s.startFailures ?? 0) > 0) || (s.active && !s.connected && s.reconnectFailing === true)).map((s) => s.language))];
+  const down = [...new Set(states.filter((s) => (!s.active && !halted && (s.startFailures ?? 0) > 0) || (s.active && !s.connected && s.reconnectFailing === true)).map((s) => s.language))];
   if (down.length > 0) alerts.push({ ...base, kind: 'langDown', tone: 'problem', languages: down, target: CARD_IDS.languages });
   const waiting = [...new Set(states.filter((s) => s.capped === true && !down.includes(s.language)).map((s) => s.language))];
   if (waiting.length > 0) alerts.push({ ...base, kind: 'langWaiting', tone: 'warning', languages: waiting, target: CARD_IDS.languages });
