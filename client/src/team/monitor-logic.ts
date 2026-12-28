@@ -8,7 +8,7 @@
  * one, because each stream is paid engine time under the church's cap; a
  * language nobody listens to says so instead.
  */
-import { DEFAULT_VOICE, streamTrackName } from '../../../src/lib/voices.ts';
+import { streamTrackName } from '../../../src/lib/voices.ts';
 import type { LanguageState, ServiceSnapshot } from '../listener/realtime.ts';
 
 /** Volume steps the − and + buttons move through, in percent. Above 100 is boost. */
@@ -72,24 +72,19 @@ export function meterLevel(samples: readonly number[] | Float32Array): number {
   return Math.max(0, Math.min(1, 1 + (20 * Math.log10(rms)) / 60));
 }
 
-/** One stream the operator can pick: a language in one voice. */
+/** One stream the operator can pick: a language, in the voice chosen for it. */
 export interface MonitorStream {
   readonly language: string;
-  /** null = the default voice (woman); otherwise the voice id ("Charon" = man). */
+  /** For its label only: a language has one stream, whatever its voice. */
   readonly voice: string | null;
 }
 
 export function streamKeyOf(stream: MonitorStream): string {
-  return streamTrackName(stream.language, stream.voice);
+  return streamTrackName(stream.language);
 }
 
 export function sameStream(a: MonitorStream | null, b: MonitorStream | null): boolean {
-  return a !== null && b !== null && a.language === b.language && a.voice === b.voice;
-}
-
-/** Which voice a stream speaks in, as a label key: the default stream is the woman's voice. */
-export function voiceLabelKey(voice: string | null): 'monitor.voice.woman' | 'monitor.voice.man' {
-  return voice === null || voice === DEFAULT_VOICE ? 'monitor.voice.woman' : 'monitor.voice.man';
+  return a !== null && b !== null && a.language === b.language;
 }
 
 /** The streams running now, so the monitor costs nothing extra. Empty while the service is stopped. */
@@ -99,7 +94,7 @@ export function runningStreams(service: ServiceSnapshot | null): MonitorStream[]
 }
 
 function stateOf(service: ServiceSnapshot | null, stream: MonitorStream): LanguageState | undefined {
-  return service?.languages.find((l) => l.language === stream.language && l.voice === stream.voice);
+  return service?.languages.find((l) => l.language === stream.language);
 }
 
 /**

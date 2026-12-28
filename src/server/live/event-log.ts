@@ -35,7 +35,7 @@ export const LIVE_EVENT_KINDS = [
   'op_reconnected',
   'op_lost',
   'op_quality',
-  // One language's translation (one Gemini session per language and voice)
+  // One language's translation (one Gemini session per language)
   'lang_start',
   'lang_stop',
   'engine_open',
@@ -64,7 +64,7 @@ export const OPERATOR_EVENT_KINDS = ['op_reconnecting', 'op_reconnected', 'op_lo
 
 export interface LiveEventInput {
   readonly kind: LiveEventKind;
-  /** The language (or language_voice stream) it is about; absent for the whole service. */
+  /** The language it is about; absent for the whole service. */
   readonly lang?: string | null;
   /** A short machine code: a WebSocket close code, `quota`, `invalid_key`, `limit` … */
   readonly code?: string | number | null;

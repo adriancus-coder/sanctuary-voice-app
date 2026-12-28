@@ -9,9 +9,11 @@ import type { AppContext } from '../context.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { parseBody } from '../validate.ts';
 import { requireOwner, requireTeam } from '../auth/guard.ts';
+import { listenerLanguages } from './listener.ts';
 import type { ServerMessage } from '../live/realtime.ts';
 import { planDelayFix, type DelayFix } from '../live/delay.ts';
 import { ROOM_COMMANDS, planRoomCommand } from '../live/room-command.ts';
+import { PRESET_VOICES } from '../../lib/voices.ts';
 import { TEAM_LOCALES } from '../../i18n/team-catalog.ts';
 
 const DEVICE_CODE = z.string().regex(/^[0-9A-Za-z]{4,12}$/);
@@ -202,41 +204,38 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     if (body.deviceCode !== undefined && listener === null) throw notFound('That device is not connected.');
     const language = body.language ?? listener?.language ?? null;
     if (language === null) throw badRequest('That listener has not chosen a language yet.');
-    // A listener's own stream (the language in the voice they hear); a language
-    // named alone means every voice of it that is running (at most two).
-    const running = ctx.live.snapshot(account.churchId).languages.filter((l) => l.language === language);
-    const streams = listener !== null ? [listener.language === language ? listener.voice : null] : running.map((l) => l.voice);
-    if (streams.length === 0) throw badRequest('That language is not being translated right now.');
+    const timing = ctx.live.snapshot(account.churchId).languages.find((l) => l.language === language);
+    if (timing === undefined && listener === null) throw badRequest('That language is not being translated right now.');
     const done: DelayFix[] = [];
     const failed: DelayFix[] = [];
-    const planned: DelayFix[] = [];
-    for (const voice of streams) {
-      const timing = running.find((l) => l.voice === voice);
-      const plan = planDelayFix({
-        engineDown: timing !== undefined && !timing.active,
-        queuedMs: timing?.lagMs ?? null,
-        engineMs: timing?.latencyMs ?? null,
-        deliveryMs: listener?.delivery?.totalMs ?? null,
-        hasDevice: listener !== null,
-      });
-      for (const fix of plan) {
-        if (!planned.includes(fix)) planned.push(fix);
-        if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language, voice) !== null && !done.includes('jump')) done.push('jump');
-        if (fix === 'restart') {
-          // A failed restart is reported, not hidden: the language may now be without translation.
-          if (await ctx.live.restartLanguage(account.churchId, language, voice)) {
-            if (!done.includes('restart')) done.push('restart');
-          } else if (!failed.includes('restart')) failed.push('restart');
-        }
-        if (fix === 'reconnect' && listener !== null) {
-          // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
-          if (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' })) done.push('reconnect');
-          else failed.push('reconnect');
-        }
-      }
+    const planned = planDelayFix({
+      engineDown: timing !== undefined && !timing.active,
+      queuedMs: timing?.lagMs ?? null,
+      engineMs: timing?.latencyMs ?? null,
+      deliveryMs: listener?.delivery?.totalMs ?? null,
+      hasDevice: listener !== null,
+    });
+    for (const fix of planned) {
+      if (fix === 'jump' && ctx.live.jumpToLive(account.churchId, language) !== null) done.push('jump');
+      // A failed restart is reported, not hidden: the language may now be without translation.
+      if (fix === 'restart') (await ctx.live.restartLanguage(account.churchId, language) ? done : failed).push('restart');
+      // The phone may have left during a restart: then nothing was sent, and it is not reported as done.
+      if (fix === 'reconnect' && listener !== null) (ctx.hub.toConn(account.churchId, listener.connId, { t: 'command', command: 'reconnect' }) ? done : failed).push('reconnect');
     }
     request.log.info({ churchId: account.churchId, language, device: listener?.deviceCode ?? null, planned, done, failed }, 'fix-delay');
     return reply.send({ ok: failed.length === 0, language, done, failed });
+  });
+
+  // The voice a language's translation is spoken in (null = the speaker's own), kept
+  // for the church. A running session is replaced by one in the new voice at once.
+  app.put('/api/live/voice', async (request, reply) => {
+    const { account } = requireTeam(ctx, request);
+    const body = parseBody(z.object({ language: LANGUAGE, voice: z.enum(PRESET_VOICES as [string, ...string[]]).nullable() }), request.body);
+    if (!ctx.churchLanguages.setVoice(account.churchId, body.language.toLowerCase(), body.voice)) throw badRequest('Choose one of the event languages.');
+    // Every open team page shows the new choice.
+    ctx.hub.toChurch(account.churchId, { t: 'languages', languages: listenerLanguages(ctx, account.churchId) });
+    await ctx.live.applyVoice(account.churchId, body.language.toLowerCase());
+    return reply.send({ ok: true, language: body.language.toLowerCase(), voice: body.voice });
   });
 
   app.post('/api/live/listeners/:device/resolve', (request, reply) => {

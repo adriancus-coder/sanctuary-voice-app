@@ -82,7 +82,7 @@ describe('LIVE-STATUS translation rows', () => {
   it('every state, in words and colour, with the plain reason on error', () => {
     const running = streamRow(stream(), ro);
     assert.deepEqual([running.label, running.tone, running.summary], ['EN', 'ok', 'merge']);
-    assert.deepEqual(running.details, ['Întârziere: 2.4 s de la vorbire la traducere', 'Ultima traducere: acum 1.2 s', 'Ascultă: 3']);
+    assert.deepEqual(running.details, ['Întârziere: 2.4 s de la vorbire la traducere', 'Ultima traducere: acum 1.2 s', 'Voce: vocea vorbitorului', 'Ascultă: 3']);
     assert.deepEqual([streamRow(stream({ state: 'starting' }), ro).tone, streamRow(stream({ state: 'starting' }), ro).summary], ['warn', 'pornește']);
     const reconnecting = streamRow(stream({ state: 'reconnecting', problem: { code: '1011', detail: 'closed by server (1011 Internal error)', atMs: 0 } }), ro);
     assert.deepEqual([reconnecting.tone, reconnecting.summary], ['warn', 'se reconectează · Google a închis sesiunea (1011): Internal error']);
@@ -97,7 +97,8 @@ describe('LIVE-STATUS translation rows', () => {
     const quiet = streamRow(stream({ lastOutputAgoMs: 95_000 }), ro);
     assert.deepEqual([quiet.tone, quiet.summary], ['warn', 'merge · nimic tradus de 95 s']);
     assert.equal(streamRow(stream({ lastOutputAgoMs: 95_000, muted: true }), ro).tone, 'ok');
-    assert.equal(streamRow(stream({ key: 'en_Charon', voice: 'Charon' }), ro).label, 'EN/Charon');
+    assert.equal(streamRow(stream({ voice: 'Charon' }), ro).label, 'EN');
+    assert.ok(streamRow(stream({ voice: 'Charon' }), ro).details.includes('Voce: voce de bărbat'));
     assert.equal(streamRow(stream({ latencyMs: null, lastOutputAgoMs: null }), ro).details[1], 'Nimic tradus încă');
   });
 
@@ -123,7 +124,7 @@ describe('LIVE-STATUS translation rows', () => {
 
 describe('LIVE-STATUS listeners, songs, demo', () => {
   const person = (language: string, weak = false, role: ListenerInfo['role'] = 'listener'): ListenerInfo =>
-    ({ connId: Math.random().toString(36), deviceCode: 'X', role, language, voice: null, name: null, connectedAtMs: 0, problem: false, diag: null, delivery: null, tone: null, health: { status: 'listening', weak, audioOk: true, lowBandwidth: false, device: null, app: null, headphones: null, heldForHeadphones: false } });
+    ({ connId: Math.random().toString(36), deviceCode: 'X', role, language, name: null, connectedAtMs: 0, problem: false, diag: null, delivery: null, tone: null, health: { status: 'listening', weak, audioOk: true, lowBandwidth: false, device: null, app: null, headphones: null, heldForHeadphones: false } });
   it('listeners: total, per language, poor connections (line-outs not counted)', () => {
     const row = listenersRow([person('en'), person('en', true), person('de'), person('en', false, 'line-out')], ro);
     assert.deepEqual([row.tone, row.summary], ['warn', '3 în total · 1 cu conexiune slabă']);

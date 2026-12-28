@@ -7,7 +7,6 @@
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { LISTENER_VOICES, normaliseVoice } from '../../../src/lib/voices.ts';
 import { READING_STEP_MIN, READING_STEP_MAX, readingSizeRem, readingHyphenates } from '../../../src/lib/reading-size.ts';
 import { Balance, Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark, Flag, type IconName } from '../ui/index.ts';
 import { t, bundle } from './i18n.ts';
@@ -261,8 +260,6 @@ export interface ListenProps {
   readonly onSongBalance: (value: number) => void;
   /** "Citește din nou" on the lyrics card. */
   readonly onReadSongAgain: () => void;
-  /** null = the speaker's own voice (the default). */
-  readonly onChangeVoice: (voice: string | null) => void;
   readonly onTextSize: (step: number) => void;
   readonly onProblem: () => void;
   readonly onDismissMessage: () => void;
@@ -399,7 +396,7 @@ export function Listen(props: ListenProps): JSX.Element {
 }
 
 /**
- * The choices under the player: text, the voice at songs, which voice. The
+ * The choices under the player: text and the voice at songs. The
  * reading screen shows the same rows behind "Opțiuni", with the way to
  * another language added, since that screen has no language pill.
  */
@@ -419,9 +416,6 @@ function OptionRows(props: ListenProps & { songRow: boolean; languageRow?: boole
           <SongOriginal {...props} />
         </OptionRow>
       ) : null}
-      <OptionRow icon="voice">
-        <VoicePicker onChange={props.onChangeVoice} />
-      </OptionRow>
       {props.languageRow === true ? (
         <OptionRow icon="language">
           <div class="lv-voice">
@@ -562,40 +556,6 @@ function LiveText({ onOpen }: { onOpen: () => void }): JSX.Element | null {
         </span>
       </span>
     </button>
-  );
-}
-
-/**
- * Which voice says the translation: a woman's (the default) or a man's,
- * remembered on this phone. Two options, so both are on screen as a pair of
- * pills rather than hidden in a list.
- */
-function VoicePicker({ onChange }: { onChange: (voice: string | null) => void }): JSX.Element {
-  const current = S.voice.value;
-  return (
-    <div class="lv-voice" role="group" aria-labelledby="lv-voice-label">
-      <span class="lv-voice__label" id="lv-voice-label">
-        {t('voice.label')}
-      </span>
-      <div class="lv-voice__options">
-        {LISTENER_VOICES.map((v) => {
-          const value = normaliseVoice(v.id);
-          const chosen = current === value;
-          return (
-            <Pill
-              key={v.id}
-              active={chosen}
-              aria-pressed={chosen}
-              onClick={() => {
-                if (!chosen) onChange(value);
-              }}
-            >
-              {t(v.labelKey)}
-            </Pill>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 

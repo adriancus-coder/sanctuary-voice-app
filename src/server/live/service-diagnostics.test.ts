@@ -161,17 +161,6 @@ describe('LIVE-STATUS stream states', () => {
     await service.stop();
   });
 
-  it('a stream with a chosen voice is its own row (language_voice)', async () => {
-    const { service } = make();
-    await service.start();
-    await service.addConsumer('en', 'dev-1', 'listener', 'Charon');
-    assert.deepEqual(
-      service.diagnostics().map((s) => [s.key, s.voice]),
-      [['en_Charon', 'Charon']],
-    );
-    await service.stop();
-  });
-
   it('writes lang_start, engine_open and lang_stop as people come and go', async () => {
     const { service, events } = make();
     await service.start();

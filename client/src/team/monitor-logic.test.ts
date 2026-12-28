@@ -12,7 +12,6 @@ import {
   stepVolume,
   streamKeyOf,
   TrackFollower,
-  voiceLabelKey,
   type MonitorStatusInput,
 } from './monitor-logic.ts';
 import type { LanguageState, ServiceSnapshot } from '../listener/realtime.ts';
@@ -71,11 +70,11 @@ describe('monitor volume and boost', () => {
 });
 
 describe('which streams the monitor offers (cost rule)', () => {
-  it('offers only streams already running, in both voices', () => {
-    const s = service([lang('en'), lang('nb', { active: false, consumers: 0 }), lang('en', { voice: 'Charon' })]);
+  it('offers only streams already running, each in its own voice', () => {
+    const s = service([lang('en'), lang('nb', { active: false, consumers: 0 }), lang('ru', { voice: 'Charon' })]);
     assert.deepEqual(runningStreams(s), [
       { language: 'en', voice: null },
-      { language: 'en', voice: 'Charon' },
+      { language: 'ru', voice: 'Charon' },
     ]);
   });
 
@@ -84,12 +83,9 @@ describe('which streams the monitor offers (cost rule)', () => {
     assert.deepEqual(runningStreams(null), []);
   });
 
-  it('names the track and the voice of a stream', () => {
+  it('names one track per language', () => {
     assert.equal(streamKeyOf({ language: 'en', voice: null }), 'tr_en');
-    assert.equal(streamKeyOf({ language: 'en', voice: 'Charon' }), 'tr_en_Charon');
-    assert.equal(voiceLabelKey(null), 'monitor.voice.woman');
-    assert.equal(voiceLabelKey('Kore'), 'monitor.voice.woman');
-    assert.equal(voiceLabelKey('Charon'), 'monitor.voice.man');
+    assert.equal(streamKeyOf({ language: 'en', voice: 'Charon' }), 'tr_en');
   });
 });
 
@@ -131,10 +127,9 @@ describe('monitor status', () => {
     assert.equal(monitorStatus({ ...base, service: service([lang('en', { muted: true })]) }), 'same-language');
   });
 
-  it('tells the two voices of a language apart', () => {
-    const s = service([lang('en'), lang('en', { voice: 'Charon', active: false, consumers: 0 })]);
+  it('follows a language whose voice was changed', () => {
+    const s = service([lang('en', { voice: 'Charon' })]);
     assert.equal(monitorStatus({ ...base, service: s, chosen: { language: 'en', voice: null } }), 'playing');
-    assert.equal(monitorStatus({ ...base, service: s, chosen: { language: 'en', voice: 'Charon' } }), 'not-running');
   });
 });
 
@@ -173,12 +168,12 @@ describe('TrackFollower: re-attach without a tap', () => {
     const f = new TrackFollower();
     f.want('tr_en');
     f.offer('tr_en', 'a');
-    f.want('tr_en_Charon');
+    f.want('tr_ru');
     assert.equal(f.attached, false);
     assert.equal(f.offer('tr_en', 'a'), 'ignore');
-    assert.equal(f.offer('tr_en_Charon', 'b'), 'attach');
+    assert.equal(f.offer('tr_ru', 'b'), 'attach');
     f.reset();
     assert.equal(f.attached, false);
-    assert.equal(f.offer('tr_en_Charon', 'b'), 'attach', 'the same track id after a room rejoin is attached again');
+    assert.equal(f.offer('tr_ru', 'b'), 'attach', 'the same track id after a room rejoin is attached again');
   });
 });

@@ -33,9 +33,9 @@ export function roomName(churchId: string): string {
   return `church_${churchId}`;
 }
 
-/** The track name a stream's translated audio is published under (its key: see channelKey in src/lib/voices.ts). */
-export function trackName(language: string, voice: string | null = null): string {
-  return streamTrackName(language, voice);
+/** The track name a stream's translated audio is published under (one per language). */
+export function trackName(language: string): string {
+  return streamTrackName(language);
 }
 
 const TTL_SECONDS: Record<LiveRole, number> = {

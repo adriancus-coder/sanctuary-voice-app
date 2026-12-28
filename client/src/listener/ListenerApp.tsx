@@ -18,7 +18,6 @@ import { bundle as bundleSignal, t } from './i18n.ts';
 import { BundleLoader } from './bundle-loader.ts';
 import { changeNotice, isNativeApp, keepSoundAlive, letSoundRest, watchHeadphones } from '../native.ts';
 import { headphoneReport } from '../../../src/lib/headphones.ts';
-import { streamTrackName } from '../../../src/lib/voices.ts';
 import { clampReadingStep } from '../../../src/lib/reading-size.ts';
 import { clampBalance } from '../../../src/lib/song-mix.ts';
 import { SongReadings } from '../../../src/lib/song-reading.ts';
@@ -214,7 +213,6 @@ export function ListenerApp(): JSX.Element {
       rememberChurch(s);
       const prefs = loadPrefs(s);
       S.deviceCode.value = prefs.code;
-      S.voice.value = prefs.voice;
       S.showText.value = prefs.text;
       S.songVoice.value = prefs.songVoice;
       S.songOriginal.value = prefs.songOriginal;
@@ -284,7 +282,7 @@ export function ListenerApp(): JSX.Element {
     const next: DevicePrefs = { ...current, language: code, code: S.deviceCode.value };
     savePrefs(s, next);
     try {
-      const [grant] = await Promise.all([requestListen(s, code, S.deviceCode.value, S.voice.value), loading]);
+      const [grant] = await Promise.all([requestListen(s, code, S.deviceCode.value), loading]);
       S.deviceCode.value = grant.deviceCode;
       savePrefs(s, { ...next, code: grant.deviceCode });
       S.phase.value = 'live';
@@ -598,17 +596,6 @@ export function ListenerApp(): JSX.Element {
     S.phase.value = 'choose';
   }
 
-  /** Hear the translation in another voice: the same connection, another track; the sound keeps playing. */
-  function changeVoice(voice: string | null): void {
-    if (voice === S.voice.value) return;
-    S.voice.value = voice;
-    savePrefs(slug.current, { ...loadPrefs(slug.current), voice });
-    const code = S.language.value;
-    if (code === null) return;
-    realtime.current?.setVoice(code, voice);
-    audio.current?.switchTrack(streamTrackName(code, voice));
-  }
-
   function toggleText(on: boolean): void {
     S.showText.value = on;
     savePrefs(slug.current, { ...loadPrefs(slug.current), text: on });
@@ -878,7 +865,6 @@ export function ListenerApp(): JSX.Element {
         onToggleSongOriginal={toggleSongOriginal}
         onSongBalance={changeSongBalance}
         onReadSongAgain={readSongAgain}
-        onChangeVoice={changeVoice}
         onTextSize={changeTextSize}
         onProblem={openHelp}
         onDismissMessage={dismissMessage}

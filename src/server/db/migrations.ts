@@ -586,6 +586,14 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    // GEMINI-SAVE: one stream per language, in the voice the team chose (null = the speaker's own).
+    version: 23,
+    name: 'language_voice',
+    up: (db) => {
+      db.exec('ALTER TABLE church_language ADD COLUMN voice TEXT');
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

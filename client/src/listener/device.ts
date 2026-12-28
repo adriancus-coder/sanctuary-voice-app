@@ -1,10 +1,9 @@
 /**
  * Everything a listener's phone remembers between visits: its short device code,
- * an optional name, the chosen language, the chosen voice and whether it listens with text and with
+ * an optional name, the chosen language and whether it listens with text and with
  * song voice. Listeners never have an account, so this is the only identity — it
  * lives in localStorage, scoped per church slug so one phone can visit several.
  */
-import { normaliseVoice } from '../../../src/lib/voices.ts';
 import { clampReadingStep } from '../../../src/lib/reading-size.ts';
 import { DEFAULT_BALANCE, clampBalance } from '../../../src/lib/song-mix.ts';
 
@@ -12,8 +11,6 @@ export interface DevicePrefs {
   code: string | null;
   name: string | null;
   language: string | null;
-  /** The preset voice for the translation; null = the speaker's own voice (the default). */
-  voice: string | null;
   text: boolean;
   songVoice: boolean;
   /** "Sunetul original la cântări": hear the mixer's music under the song voice, where the church sends it. */
@@ -24,7 +21,7 @@ export interface DevicePrefs {
   textSize: number;
 }
 
-const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, voice: null, text: false, songVoice: true, songOriginal: true, songBalance: DEFAULT_BALANCE, textSize: 0 };
+const DEFAULTS: DevicePrefs = { code: null, name: null, language: null, text: false, songVoice: true, songOriginal: true, songBalance: DEFAULT_BALANCE, textSize: 0 };
 
 function key(slug: string): string {
   return `sv.listener.${slug}`;
@@ -39,7 +36,6 @@ export function loadPrefs(slug: string): DevicePrefs {
       code: typeof parsed.code === 'string' ? parsed.code : null,
       name: typeof parsed.name === 'string' ? parsed.name : null,
       language: typeof parsed.language === 'string' ? parsed.language : null,
-      voice: normaliseVoice(parsed.voice),
       text: parsed.text === true,
       songVoice: parsed.songVoice !== false,
       songOriginal: parsed.songOriginal !== false,

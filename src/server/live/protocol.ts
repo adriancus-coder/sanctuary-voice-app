@@ -6,17 +6,15 @@
 import type { RawData } from 'ws';
 import { z } from 'zod';
 import type { ClientMessage } from './realtime.ts';
-import { LISTENER_VOICES } from '../../lib/voices.ts';
 import { HELP_ISSUES, HELP_STEPS, HELP_MESSAGE_ID, HELP_MESSAGE_MAX, HELP_TRIAGE_MAX } from '../../lib/help.ts';
 
 const LANGUAGE = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,4})?$/i);
-const VOICE = z.enum(LISTENER_VOICES.map((v) => v.id) as [string, ...string[]]);
 /** Diagnostics are a small flat record; cap it so a phone cannot park data here. */
 const STATE = z.record(z.string().max(40), z.union([z.string().max(400), z.number(), z.boolean(), z.null()])).refine((r) => Object.keys(r).length <= 24);
 
 const clientMessage = z.discriminatedUnion('t', [
-  // voice: absent keeps the current one, null is the default (the speaker's own voice).
-  z.object({ t: z.literal('subscribe'), language: LANGUAGE, voice: VOICE.nullable().optional() }),
+  // voice: only an older page still sends it; it never chooses a stream (GEMINI-SAVE).
+  z.object({ t: z.literal('subscribe'), language: LANGUAGE, voice: z.string().max(60).nullable().optional() }),
   z.object({ t: z.literal('diag'), state: STATE }),
   z.object({ t: z.literal('problem'), state: STATE }),
   z.object({ t: z.literal('played'), seq: z.number().int().nonnegative(), transitMs: z.number(), bufferMs: z.number().nullable() }),

@@ -11,7 +11,6 @@
  * pump; in production the defaults build the Gemini engine and the LiveKit worker
  * transport from config.
  */
-import { DEFAULT_VOICE } from '../../lib/voices.ts';
 import type { Engine } from '../../engine-test/types.ts';
 import { GeminiLiveTranslateEngine } from '../../engine-test/engines/gemini.ts';
 import type { Config } from '../config.ts';
@@ -60,6 +59,8 @@ export interface RegistryOptions {
   readonly lingerMs?: number;
   /** The engine instructions (religious context + glossary) for a church's target language. */
   readonly instructionsFor?: (churchId: string, language: string) => string | undefined;
+  /** The voice the team chose for a church's language; null = the speaker's own. */
+  readonly voiceFor?: (churchId: string, language: string) => string | null;
   /** LIVE-STATUS: where live events go (the event log: a log line and a row). */
   readonly recordEvent?: (churchId: string, event: LiveEventInput) => void;
 }
@@ -88,8 +89,8 @@ function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PA
  */
 function geminiEngine(config: Config): Engine {
   if (!config.features.engine) throw new AppError(503, 'engine_unavailable', 'The translation engine has no API key on this server.');
-  // A fixed voice, never a copy of the speaker's: listeners may pick the other one (src/lib/voices.ts).
-  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false, voiceName: DEFAULT_VOICE });
+  // Without a preset the engine follows the speaker's own voice; the team may choose one per language (src/lib/voices.ts).
+  return new GeminiLiveTranslateEngine({ echoTargetLanguage: false });
 }
 
 export class LiveServiceRegistry {
@@ -104,6 +105,7 @@ export class LiveServiceRegistry {
   readonly #frameMs: number;
   readonly #lingerMs: number | undefined;
   readonly #instructionsFor: ((churchId: string, language: string) => string | undefined) | undefined;
+  readonly #voiceFor: (churchId: string, language: string) => string | null;
   readonly #recordEvent: (churchId: string, event: LiveEventInput) => void;
   readonly #entries = new Map<string, Entry>();
   readonly #taps: LiveTap[] = [];
@@ -127,6 +129,7 @@ export class LiveServiceRegistry {
     this.#frameMs = options.frameMs ?? DEFAULT_FRAME_MS;
     this.#lingerMs = options.lingerMs;
     this.#instructionsFor = options.instructionsFor;
+    this.#voiceFor = options.voiceFor ?? (() => null);
     this.#recordEvent = options.recordEvent ?? ((): void => undefined);
   }
 
@@ -220,6 +223,7 @@ export class LiveServiceRegistry {
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
       maxSessions: this.#config.liveMaxSessions,
       ...(this.#instructionsFor !== undefined ? { instructionsFor: (language: string) => this.#instructionsFor?.(churchId, language) } : {}),
+      voiceFor: (language) => this.#voiceFor(churchId, language),
       events: {
         onEvent: record,
         onState: (snapshot) => {
@@ -235,7 +239,7 @@ export class LiveServiceRegistry {
           for (const tap of this.#taps) tap.onSourceText?.(churchId, e);
         },
         onMark: (e) => {
-          this.#hub.toStream(churchId, e.language, e.voice, { t: 'mark', seq: e.seq, atMs: e.atMs });
+          this.#hub.toLanguage(churchId, e.language, { t: 'mark', seq: e.seq, atMs: e.atMs });
         },
         onNotice: (e) => {
           this.#log.info('live notice', { churchId, language: e.language ?? null, level: e.level, message: e.message });
@@ -255,7 +259,7 @@ export class LiveServiceRegistry {
     // People open the page before the service starts: whoever is already
     // connected becomes a consumer now, so their language starts translating.
     for (const c of this.#hub.consumers(churchId)) {
-      void service.addConsumer(c.language, c.id, c.role, c.voice).catch((err: unknown) => {
+      void service.addConsumer(c.language, c.id, c.role).catch((err: unknown) => {
         this.#log.warn('live addConsumer failed', { churchId, language: c.language, error: String(err) });
       });
     }
@@ -280,26 +284,31 @@ export class LiveServiceRegistry {
    * nothing: whoever is connected then is registered by `#create` when Start is
    * pressed, so the caller may connect before or after Start.
    */
-  async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind, voice: string | null = null): Promise<void> {
+  async addConsumer(churchId: string, language: string, consumerId: string, kind: ConsumerKind): Promise<void> {
     const entry = this.#entries.get(churchId);
     if (!entry) return;
-    await entry.service.addConsumer(language, consumerId, kind, voice);
+    await entry.service.addConsumer(language, consumerId, kind);
   }
 
-  removeConsumer(churchId: string, language: string, consumerId: string, voice: string | null = null): void {
-    this.#entries.get(churchId)?.service.removeConsumer(language, consumerId, voice);
+  removeConsumer(churchId: string, language: string, consumerId: string): void {
+    this.#entries.get(churchId)?.service.removeConsumer(language, consumerId);
   }
 
   /** The team's "fix the delay": see `LiveService.jumpToLive`. Null when the service or language is not running. */
-  jumpToLive(churchId: string, language: string, voice: string | null = null): number | null {
-    return this.#entries.get(churchId)?.service.jumpToLive(language, voice) ?? null;
+  jumpToLive(churchId: string, language: string): number | null {
+    return this.#entries.get(churchId)?.service.jumpToLive(language) ?? null;
   }
 
   /** The team's "fix the delay": see `LiveService.restartLanguage`. */
-  async restartLanguage(churchId: string, language: string, voice: string | null = null): Promise<boolean> {
+  async restartLanguage(churchId: string, language: string): Promise<boolean> {
     const entry = this.#entries.get(churchId);
     if (!entry) return false;
-    return entry.service.restartLanguage(language, voice);
+    return entry.service.restartLanguage(language);
+  }
+
+  /** The team chose another voice for a language: a running session follows at once. */
+  async applyVoice(churchId: string, language: string): Promise<void> {
+    await this.#entries.get(churchId)?.service.applyVoice(language);
   }
 
   async stopAll(): Promise<void> {

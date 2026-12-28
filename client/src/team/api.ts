@@ -113,6 +113,8 @@ export interface EventLanguage {
   /** The church's own name for the language, or the language's name in itself. */
   readonly displayName: string;
   readonly position: number;
+  /** The voice its translation is spoken in; null or absent = the speaker's own. */
+  readonly voice?: string | null;
 }
 export interface SignalLanguageStatus {
   readonly code: string;
@@ -304,6 +306,8 @@ export const api = {
   languages: () => call<{ languages: EventLanguage[] }>('GET', '/api/team/languages'),
   /** Adds one language; any team member, also while the service runs. */
   addLanguage: (code: string) => call<{ languages: EventLanguage[] }>('POST', '/api/team/languages', { code }),
+  /** The voice of one language's translation (null = the speaker's own); a running one follows at once. */
+  setVoice: (language: string, voice: string | null) => call<{ ok: boolean; language: string; voice: string | null }>('PUT', '/api/live/voice', { language, voice }),
   setLanguages: (codes: readonly string[]) => call<{ languages: EventLanguage[] }>('PUT', '/api/team/languages', { languages: codes.map((code) => ({ code })) }),
   settings: () => call<{ settings: ChurchSettings }>('GET', '/api/team/settings'),
   glossary: () => call<GlossaryView>('GET', '/api/team/glossary'),

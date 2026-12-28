@@ -23,15 +23,15 @@ export function levelOf(totalMs: number): DelayLevel {
   return 'bad';
 }
 
-export function translationMsFor(service: ServiceSnapshot | null, language: string | null, voice: string | null = null): number | null {
-  const lang = streamOf(service, language, voice);
+export function translationMsFor(service: ServiceSnapshot | null, language: string | null): number | null {
+  const lang = streamOf(service, language);
   const latencyMs = lang?.latencyMs ?? null;
   if (latencyMs === null) return null;
   return latencyMs + (lang?.lagMs ?? 0);
 }
 
 export function delayOf(listener: ListenerInfo, service: ServiceSnapshot | null): DelayView {
-  const translationMs = translationMsFor(service, listener.language, listener.voice);
+  const translationMs = translationMsFor(service, listener.language);
   const deliveryMs = listener.delivery?.totalMs ?? null;
   const totalMs = translationMs !== null && deliveryMs !== null ? translationMs + deliveryMs : null;
   return { translationMs, deliveryMs, totalMs, level: totalMs !== null ? levelOf(totalMs) : null };

@@ -144,6 +144,7 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.pumpScheduler ? { scheduler: overrides.pumpScheduler } : {}),
     ...(overrides.lingerMs !== undefined ? { lingerMs: overrides.lingerMs } : {}),
     instructionsFor: (churchId, language) => liveInstruction(glossary.list(churchId), language),
+    voiceFor: (churchId, language) => churchLanguages.voiceOf(churchId, language),
     speakerLanguagesOf: (churchId) => churchSettings.get(churchId).speakerLanguages,
     recordEvent: (churchId, event) => {
       liveEvents.record(churchId, event);

@@ -41,8 +41,8 @@ export interface MediaTransport {
    */
   openOriginal(): Promise<OriginalRelay>;
   /**
-   * Begin publishing one translated audio track. `language` is the stream's key:
-   * the language code, or language and voice ("ro_Charon") for a chosen voice.
+   * Begin publishing one translated audio track. One track per
+   * language, named by its code, whatever voice it speaks in.
    */
   openTrack(language: string, sampleRate: number): Promise<TrackSink>;
   close(): Promise<void>;

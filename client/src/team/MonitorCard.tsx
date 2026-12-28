@@ -18,11 +18,11 @@ import {
   sameStream,
   stepVolume,
   streamKeyOf,
-  voiceLabelKey,
   MAX_VOLUME,
   type MonitorStatus,
   type MonitorStream,
 } from './monitor-logic.ts';
+import { voiceLabelKey } from '../../../src/lib/voices.ts';
 import { languageInTeamLang, t } from './i18n.ts';
 
 const VOLUME_KEY = 'sv.monitor.volume';
@@ -70,7 +70,7 @@ export function MonitorCard({ service }: { service: ServiceSnapshot }): JSX.Elem
   const monitor = useRef<OperatorMonitor | null>(null);
 
   // Until the operator picks, follow the first running stream; a picked one is kept even while it is stopped.
-  const current = chosen ?? running[0] ?? null;
+  const current = running.find((s) => sameStream(s, chosen)) ?? chosen ?? running[0] ?? null;
   const options = current !== null && !running.some((s) => sameStream(s, current)) ? [...running, current] : running;
 
   useEffect(() => () => {

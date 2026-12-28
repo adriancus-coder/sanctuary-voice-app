@@ -279,20 +279,6 @@ export class ListenerAudio {
     original.element.pause();
   }
 
-  /** Subscribe to a different language's track; call after the server grant for the new language. */
-  switchTrack(trackName: string): void {
-    const previous = this.#trackName;
-    this.#trackName = trackName;
-    const room = this.#room;
-    if (!room) return;
-    for (const participant of room.remoteParticipants.values()) {
-      for (const pub of participant.trackPublications.values()) {
-        if (pub.trackName === previous && previous !== trackName) pub.setSubscribed(false);
-        if (pub.trackName === trackName) pub.setSubscribed(true);
-      }
-    }
-  }
-
   async play(): Promise<void> {
     this.#wantPlaying = true;
     this.#unlockCues();

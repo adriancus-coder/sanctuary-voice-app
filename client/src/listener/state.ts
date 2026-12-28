@@ -69,8 +69,6 @@ export const errorKind = signal<ErrorKind>('other');
 export const church = signal<ChurchInfo | null>(null);
 export const language = signal<string | null>(null);
 export const deviceCode = signal<string | null>(null);
-/** The preset voice this phone hears the translation in; null = the speaker's own voice. */
-export const voice = signal<string | null>(null);
 
 export const service = signal<ServiceSnapshot | null>(null);
 /** DEMO-CHURCH: the demo's daily translation time is spent; the waiting screen says it ended for today. */
@@ -160,6 +158,6 @@ export const chat = signal<readonly ChatLine[]>([]);
 
 /** The per-language state for the language this phone is listening to. */
 export function currentLanguageState(): { active: boolean; muted: boolean; capped: boolean } | null {
-  const found = streamOf(service.value, language.value, voice.value);
+  const found = streamOf(service.value, language.value);
   return found ? { active: found.active, muted: found.muted, capped: found.capped === true } : null;
 }

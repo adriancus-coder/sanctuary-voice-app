@@ -6,18 +6,22 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DB } from '../db/db.ts';
 import { nowIso } from '../ids.ts';
+import { normaliseVoice } from '../../lib/voices.ts';
 import { assertValidLanguage } from './language-code.ts';
 
 export interface ChurchLanguage {
   readonly code: string;
   readonly nativeName: string | null;
   readonly position: number;
+  /** The voice its translation is spoken in (src/lib/voices.ts); null = the speaker's own. */
+  readonly voice: string | null;
 }
 
 interface LanguageRow {
   code: string;
   native_name: string | null;
   position: number;
+  voice: string | null;
 }
 
 export class ChurchLanguageStore {
@@ -28,12 +32,12 @@ export class ChurchLanguageStore {
 
   list(churchId: string): ChurchLanguage[] {
     const rows = this.#db
-      .prepare('SELECT code, native_name, position FROM church_language WHERE church_id = ? ORDER BY position, code')
+      .prepare('SELECT code, native_name, position, voice FROM church_language WHERE church_id = ? ORDER BY position, code')
       .all(churchId) as LanguageRow[];
-    return rows.map((r) => ({ code: r.code, nativeName: r.native_name, position: r.position }));
+    return rows.map((r) => ({ code: r.code, nativeName: r.native_name, position: r.position, voice: normaliseVoice(r.voice) }));
   }
 
-  /** Replaces the whole ordered list in one transaction; positions follow the array order. */
+  /** Replaces the whole ordered list in one transaction; positions follow the array order. A language that stays keeps its voice. */
   set(churchId: string, languages: readonly { code: string; nativeName?: string | null }[]): ChurchLanguage[] {
     const now = nowIso();
     const seen = new Set<string>();
@@ -44,14 +48,25 @@ export class ChurchLanguageStore {
       return { code, nativeName: l.nativeName ?? null };
     });
     const tx = this.#db.transaction(() => {
+      const voices = new Map(this.list(churchId).map((l) => [l.code, l.voice]));
       this.#db.prepare('DELETE FROM church_language WHERE church_id = ?').run(churchId);
-      const insert = this.#db.prepare('INSERT INTO church_language (church_id, code, native_name, position, created_at) VALUES (?, ?, ?, ?, ?)');
+      const insert = this.#db.prepare('INSERT INTO church_language (church_id, code, native_name, position, voice, created_at) VALUES (?, ?, ?, ?, ?, ?)');
       clean.forEach((l, i) => {
-        insert.run(churchId, l.code, l.nativeName, i, now);
+        insert.run(churchId, l.code, l.nativeName, i, voices.get(l.code) ?? null, now);
       });
     });
     tx();
     return this.list(churchId);
+  }
+
+  voiceOf(churchId: string, code: string): string | null {
+    const row = this.#db.prepare('SELECT voice FROM church_language WHERE church_id = ? AND code = ?').get(churchId, code) as { voice: string | null } | undefined;
+    return normaliseVoice(row?.voice);
+  }
+
+  /** Sets the voice of one event language; false when the church does not have that language. */
+  setVoice(churchId: string, code: string, voice: string | null): boolean {
+    return this.#db.prepare('UPDATE church_language SET voice = ? WHERE church_id = ? AND code = ?').run(normaliseVoice(voice), churchId, code).changes > 0;
   }
 
   /**

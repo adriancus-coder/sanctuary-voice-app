@@ -8,6 +8,7 @@
  * never the only way the state is told. Strings come through `tr`, the team
  * app's `t` (tests pass the catalog itself).
  */
+import { voiceLabelKey } from '../../../src/lib/voices.ts';
 import type { ListenerInfo } from '../listener/realtime.ts';
 
 export type Tr = (key: string, params?: Record<string, string | number>) => string;
@@ -67,7 +68,7 @@ export function worst(tones: readonly Tone[]): Tone {
   return 'idle';
 }
 
-/** "EN", "EN/Charon": how a stream is named in rows and the timeline. */
+/** "EN": how a stream is named in rows and the timeline ("EN/Charon" in events from when a language could have two). */
 export function streamLabel(key: string): string {
   const [lang, voice] = key.split('_');
   const code = (lang ?? key).toUpperCase();
@@ -196,6 +197,7 @@ export function streamRow(s: StreamDiagnostics, tr: Tr): Row & { readonly label:
   const details: string[] = [];
   details.push(s.latencyMs !== null ? tr('ls.engine.delay', { s: seconds(s.latencyMs) }) : tr('ls.engine.noDelay'));
   details.push(s.lastOutputAgoMs !== null ? tr('ls.engine.last', { s: seconds(s.lastOutputAgoMs) }) : tr('ls.engine.noOutput'));
+  details.push(tr('ls.engine.voice', { voice: tr(voiceLabelKey(s.voice)) }));
   details.push(tr('ls.engine.listeners', { n: s.consumers }));
   if (s.reconnects > 0) details.push(tr('ls.engine.reconnects', { n: s.reconnects }));
   if (s.problem?.detail != null && s.state !== 'running') details.push(s.problem.detail);

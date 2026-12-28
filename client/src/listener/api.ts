@@ -39,7 +39,6 @@ export interface ListenGrant {
   readonly church: { readonly slug: string; readonly name: string };
   readonly deviceCode: string;
   readonly language: string;
-  readonly voice?: string | null;
   readonly livekit: { readonly url: string; readonly token: string; readonly room: string; readonly track: string };
   readonly realtimePath: string;
 }
@@ -67,11 +66,11 @@ export function fetchBundle(lang: string, slug: string): Promise<Bundle> {
   return getJson<Bundle>(`/api/i18n/${encodeURIComponent(lang)}?church=${encodeURIComponent(slug)}`);
 }
 
-export async function requestListen(slug: string, language: string, deviceCode: string | null, voice: string | null = null): Promise<ListenGrant> {
+export async function requestListen(slug: string, language: string, deviceCode: string | null): Promise<ListenGrant> {
   const res = await fetch(`/api/churches/${encodeURIComponent(slug)}/listen`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ language, ...(deviceCode !== null ? { deviceCode } : {}), ...(voice !== null ? { voice } : {}) }),
+    body: JSON.stringify({ language, ...(deviceCode !== null ? { deviceCode } : {}) }),
   });
   if (!res.ok) throw new HttpError('listen', res.status);
   return (await res.json()) as ListenGrant;

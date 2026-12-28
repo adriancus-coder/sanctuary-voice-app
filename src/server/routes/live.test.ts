@@ -23,7 +23,7 @@ function makeJar() {
     header: () => [...store].map(([k, v]) => `${k}=${v}`).join('; '),
   };
 }
-const inj = (app: FastifyInstance, jar: ReturnType<typeof makeJar>, method: 'GET' | 'POST', url: string, payload?: object) =>
+const inj = (app: FastifyInstance, jar: ReturnType<typeof makeJar>, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) =>
   app.inject({ method, url, headers: { cookie: jar.header() }, ...(payload !== undefined ? { payload } : {}) }).then((res) => {
     jar.capture(res);
     return res;
@@ -161,29 +161,20 @@ describe('live routes: listener token', () => {
     await t.app.close();
   });
 
-  it('gives the track and realtime path of a chosen voice, and refuses a voice it does not offer', async () => {
-    const t = await freshApp({}, mockLive());
+  it('GEMINI-SAVE: a phone that still asks for a voice gets the language\'s one track', async () => {
+    const t = await freshApp({ LIVEKIT_URL: 'wss://demo.livekit.cloud', LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: 's' }, mockLive());
     await owner(t);
     const slug = churchSlug(t);
-
-    const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Charon' } });
-    assert.equal(res.statusCode, 200);
-    const body = res.json<{ voice: string | null; livekit: { track: string }; realtimePath: string }>();
-    assert.equal(body.voice, 'Charon');
-    assert.equal(body.livekit.track, 'tr_en_Charon');
-    assert.match(body.realtimePath, /voice=Charon/);
-
-    // Asking for the default voice by name is the default stream.
-    const woman = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Kore' } });
-    const wb = woman.json<{ voice: string | null; livekit: { track: string }; realtimePath: string }>();
-    assert.equal(wb.voice, null);
-    assert.equal(wb.livekit.track, 'tr_en');
-    assert.doesNotMatch(wb.realtimePath, /voice=/);
-
-    const bad = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice: 'Somebody' } });
-    assert.equal(bad.statusCode, 400);
+    for (const voice of ['Charon', 'Kore', 'Somebody', null, undefined]) {
+      const res = await t.app.inject({ method: 'POST', url: `/api/churches/${slug}/listen`, payload: { language: 'en', voice } });
+      assert.equal(res.statusCode, 200);
+      const body = res.json<{ livekit: { track: string }; realtimePath: string }>();
+      assert.equal(body.livekit.track, 'tr_en');
+      assert.doesNotMatch(body.realtimePath, /voice=/);
+    }
     await t.app.close();
   });
+
 
   it('returns 404 for an unknown church address', async () => {
     const t = await freshApp({}, mockLive());
@@ -289,33 +280,53 @@ describe('live realtime channel: what may connect', () => {
   });
 });
 
-describe('live realtime channel: a chosen voice', () => {
-  it('opens the voice a listener connects with, and moves them when they pick another', async () => {
+describe('GEMINI-SAVE one session per language', () => {
+  it('whatever voice phones ask for; the team\'s choice is stored and applied', async () => {
     const live = mockLive();
     const t = await freshApp({}, live);
     const jar = await owner(t);
     const slug = churchSlug(t);
     const churchId = t.ctx.churches.list()[0]?.id ?? '';
     await inj(t.app, jar, 'POST', '/api/live/start');
-
     await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=VOIC&voice=Charon${listenerTicketParam(t.ctx, slug, 'VOIC')}`);
-    await once(ws, 'open');
-    await waitFor(() => t.ctx.live.snapshot(churchId).languages.some((l) => l.language === 'en' && l.voice === 'Charon'));
-    assert.ok(live.transport.tracks.has('en_Charon'));
+    const phones: WebSocket[] = [];
+    const got: string[] = [];
+    for (const [device, voice] of [['VOIA', '&voice=Charon'], ['VOIB', '&voice=Kore'], ['VOIC', '']] as const) {
+      const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/live/ws?church=${slug}&role=listener&language=en&device=${device}${voice}${listenerTicketParam(t.ctx, slug, device)}`);
+      ws.on('message', (raw: Buffer) => {
+        const m = JSON.parse(raw.toString()) as { t: string; command?: string };
+        if (m.t === 'command' && m.command !== undefined) got.push(`${device}:${m.command}`);
+      });
+      await once(ws, 'open');
+      phones.push(ws);
+    }
+    await waitFor(() => t.ctx.live.snapshot(churchId).languages[0]?.consumers === 3);
+    assert.deepEqual([...live.transport.tracks.keys()], ['en']);
 
-    // Back to the default voice: the Charon session closes, the default one opens.
-    ws.send(JSON.stringify({ t: 'subscribe', language: 'en', voice: null }));
-    await waitFor(() => {
-      const langs = t.ctx.live.snapshot(churchId).languages;
-      return langs.length === 1 && langs[0]?.voice === null;
-    });
-    assert.equal(live.transport.tracks.get('en_Charon')?.closed, true);
+    // An older page picks a voice mid-service: no second session, and it is told to reconnect to the language's track.
+    phones[2]?.send(JSON.stringify({ t: 'subscribe', language: 'en', voice: 'Charon' }));
+    await waitFor(() => got.length === 1);
+    assert.deepEqual(got, ['VOIC:reconnect']);
+    assert.deepEqual([...live.transport.tracks.keys()], ['en']);
+    assert.equal(t.ctx.live.snapshot(churchId).languages.length, 1);
 
-    ws.close();
-    await once(ws, 'close');
-    await waitFor(() => t.ctx.live.snapshot(churchId).languages.length === 0);
+    // The team's choice: stored with the language, and the running session follows on the same track.
+    const put = await inj(t.app, jar, 'PUT', '/api/live/voice', { language: 'en', voice: 'Charon' });
+    assert.equal(put.statusCode, 200);
+    assert.equal(t.ctx.live.snapshot(churchId).languages[0]?.voice, 'Charon');
+    assert.equal(live.transport.opened.length, 1);
+    // Saving the language list again keeps the voice.
+    t.ctx.churchLanguages.set(churchId, [{ code: 'de' }, { code: 'en' }]);
+    assert.deepEqual(t.ctx.churchLanguages.list(churchId).map((l) => [l.code, l.voice]), [['de', null], ['en', 'Charon']]);
+    assert.equal((await inj(t.app, jar, 'PUT', '/api/live/voice', { language: 'en', voice: 'Somebody' })).statusCode, 400);
+    assert.equal((await inj(t.app, jar, 'PUT', '/api/live/voice', { language: 'sw', voice: null })).statusCode, 400);
+    assert.equal((await t.app.inject({ method: 'PUT', url: '/api/live/voice', payload: { language: 'en', voice: null } })).statusCode, 401);
+
+    for (const ws of phones) {
+      ws.close();
+      await once(ws, 'close');
+    }
     await t.app.close();
   });
 });

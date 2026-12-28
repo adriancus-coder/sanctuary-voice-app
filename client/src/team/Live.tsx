@@ -7,6 +7,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, Flag, Icon, Pill, TextField, type IconName } from '../ui/index.ts';
 import { api, type Account, type BridgeView, type EventLanguage, type ListenerInfo, type ServiceSnapshot, type SignalsView, type SignalStatus } from './api.ts';
+import { STREAM_VOICES } from '../../../src/lib/voices.ts';
 import { streamOf } from '../listener/realtime.ts';
 import { MicCard, MoreHelp } from './Before.tsx';
 import { AddLanguage } from './AddLanguage.tsx';
@@ -216,6 +217,49 @@ function Signals(): JSX.Element {
   );
 }
 
+/**
+ * The voice one language's translation is spoken in. Everybody on the language
+ * hears the same one: a second voice would be a second paid session. Changing
+ * it while people listen costs them a moment of silence.
+ */
+function VoiceSelect({ language }: { language: EventLanguage }): JSX.Element {
+  const saved = language.voice ?? '';
+  // What was just picked, until the page's language list has it too.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setPicked(null);
+  }, [saved]);
+  return (
+    <label class="tm-select tm-langrow__voice">
+      <span class="tm-select__label">{t('langs.voice')}</span>
+      <select
+        value={picked ?? saved}
+        onChange={(e) => {
+          const voice = e.currentTarget.value;
+          setPicked(voice);
+          setError(null);
+          void api.setVoice(language.code, voice === '' ? null : voice).catch((err: unknown) => {
+            setPicked(null);
+            setError(errorText(err));
+          });
+        }}
+      >
+        {STREAM_VOICES.map((v) => (
+          <option key={v.id ?? ''} value={v.id ?? ''}>
+            {t(v.labelKey)}
+          </option>
+        ))}
+      </select>
+      {error !== null ? (
+        <span class="tm-error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </label>
+  );
+}
+
 function LanguagesCard({
   service,
   languages,
@@ -262,6 +306,7 @@ function LanguagesCard({
                 {count > 0 ? tCount('listeners', count) : t('langs.waiting')}
               </span>
               {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
+              <VoiceSelect language={l} />
               {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0)} variant="outline" /> : null}
             </li>
           );
