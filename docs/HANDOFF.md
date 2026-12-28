@@ -880,3 +880,22 @@ the worship app's translation panel; and the same events as lines in the server 
   the timeline show the original message after it.
 - **Checked for real**: only the refusal of an invalid key (1007). The other wordings come from
   Google's documentation and public reports.
+
+## PWA-INSTALL (2026-12-28)
+
+The listener page goes on the phone's home screen, so nobody scans the code twice.
+
+- **The church's address carries its own manifest from the first byte** (`src/server/routes/church-shell.ts`):
+  `/<slug>` is the app's shell with that church's manifest, title and `apple-mobile-web-app-title`.
+  An iPhone home-screen app has its own storage, apart from Safari's, so `start_url` (`/<slug>`) is
+  what brings it to the right church. The language is chosen once more inside it, then kept.
+- **The card** (`InstallCard.tsx`, rules in `src/lib/install.ts`) on the choose, waiting and listening
+  screens (not on the reading screen): Android opens the browser's own question
+  (`beforeinstallprompt`, kept from the first script); iPhone / iPad shows three steps. Not shown in the
+  installed app, on computers, or inside other apps' browsers on iPhone. "Nu acum" holds 30 days.
+- **Screen on**: home-screen apps before iOS 18.4 ignore the wake lock, so the silent video runs too.
+- Strings `install.*` in the 26 built-in languages. A language generated earlier for a church shows
+  them in English until its strings are generated again.
+- **Browser pass**: `npm run build:client && node scripts/browser-install.ts [out]`.
+- **Not verified**: a real install on a real iPhone or Android; sound in the installed iPhone app; the
+  exact menu words of iOS in every language (they are from memory; the steps also show the signs).

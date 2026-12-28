@@ -13,6 +13,7 @@ import { Balance, Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark,
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
+import { InstallCard } from './InstallCard.tsx';
 import type { EventLanguage } from './api.ts';
 
 /** Only when the church's languages are not known (yet): the four the app started with. */
@@ -129,6 +130,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
         </span>
         <p class="lv-note">{t('choose.headsetNote')}</p>
       </div>
+      <InstallCard />
       <DeviceChip />
       <AndroidAppLink />
     </main>
@@ -152,6 +154,7 @@ export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): J
         <h2 class="lv-heading">{t('waiting.heading')}</h2>
         <p class="lv-note">{t(S.dayLimit.value ? 'waiting.dayLimit' : 'waiting.note')}</p>
       </div>
+      <InstallCard />
       <div class="lv-foot">
         <Pill icon="language" onClick={onChangeLanguage}>
           {languageName()}
@@ -383,6 +386,8 @@ export function Listen(props: ListenProps): JSX.Element {
 
       {/* During a song the "voice for songs" choice sits right under the lyrics. */}
       <OptionRows {...props} songRow={S.song.value === null} />
+
+      <InstallCard />
 
       <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
 

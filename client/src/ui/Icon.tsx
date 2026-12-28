@@ -42,7 +42,9 @@ export type IconName =
   | 'key'
   | 'voice'
   | 'mail'
-  | 'info';
+  | 'info'
+  | 'share'
+  | 'add-box';
 
 const PATHS: Record<IconName, JSX.Element> = {
   play: <path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none" />,
@@ -181,6 +183,14 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
       <path d="M4.5 8l7.5 5.5L19.5 8" />
+    </>
+  ),
+  // The phone's own signs for Share and "Add to Home Screen".
+  share: <path d="M12 15V3.5M8 7l4-3.5L16 7M8.5 10.5H6.5v10h11v-10h-2" />,
+  'add-box': (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M12 8.5v7M8.5 12h7" />
     </>
   ),
   info: (
