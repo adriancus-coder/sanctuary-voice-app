@@ -70,7 +70,12 @@ export class SilenceGate {
 
   /** Feed one microphone frame's RMS level (0..1). */
   onLevel(level: number, nowMs: number): void {
-    if (level >= this.#thresholdRms) this.#lastVoiceAt = nowMs;
+    if (this.isVoice(level)) this.#lastVoiceAt = nowMs;
+  }
+
+  /** Whether this level counts as voice. */
+  isVoice(level: number): boolean {
+    return level >= this.#thresholdRms;
   }
 
   /** Counts as voice: used when the translation resumes after a pause, so the restart is not judged as silence. */
@@ -91,6 +96,47 @@ export class SilenceGate {
   /** A turn tracker for one output stream (a language's audio, its text, the source text). */
   turns(): OutputTurns {
     return new OutputTurns(this, this.#turnGapMs);
+  }
+}
+
+/**
+ * GEMINI-SAVE: after this much quiet the microphone is no longer sent to the
+ * engine (input audio is billed whether anybody speaks or not). Long enough for
+ * the engine to hear that a sentence ended.
+ */
+export const STOP_SENDING_AFTER_MS = 3_000;
+/** The last quiet audio kept meanwhile, and sent first when voice returns, so a soft first word is not cut. */
+export const PREROLL_MS = 1_000;
+
+/** Decides, frame by frame, what of the microphone goes to the engines. One per service. */
+export class SendGate {
+  #held: { readonly pcm: Int16Array; readonly ms: number }[] = [];
+  #heldMs = 0;
+
+  /** The frames to send now, in order: none during a long quiet, the kept second and this frame when voice returns. */
+  pass(pcm: Int16Array, frameMs: number, quietForMs: number): Int16Array[] {
+    if (quietForMs >= STOP_SENDING_AFTER_MS) {
+      this.hold(pcm, frameMs);
+      return [];
+    }
+    const out = [...this.#held.map((h) => h.pcm), pcm];
+    this.clear();
+    return out;
+  }
+
+  /** Keeps a frame without sending it; only the newest PREROLL_MS stay. */
+  hold(pcm: Int16Array, frameMs: number): void {
+    this.#held.push({ pcm, ms: frameMs });
+    this.#heldMs += frameMs;
+    for (let first = this.#held[0]; first !== undefined && this.#heldMs - first.ms >= PREROLL_MS; first = this.#held[0]) {
+      this.#held.shift();
+      this.#heldMs -= first.ms;
+    }
+  }
+
+  clear(): void {
+    this.#held = [];
+    this.#heldMs = 0;
   }
 }
 

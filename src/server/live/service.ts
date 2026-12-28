@@ -24,7 +24,7 @@ import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, OriginalRelay, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
-import { LevelStats, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
+import { LevelStats, SendGate, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
 import { cleanDetail, closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
@@ -277,6 +277,8 @@ export class LiveService {
   #silence: SilenceGate;
   readonly #silenceOptions: SilenceOptions;
   #sourceTurns: OutputTurns;
+  /** Holds the microphone back during a long quiet (GEMINI-SAVE). */
+  readonly #gate = new SendGate();
   readonly #levels = new LevelStats();
   readonly #sessions = new Map<string, LanguageSession>();
   readonly #source: SourceLanguageState;
@@ -368,7 +370,11 @@ export class LiveService {
   setSongPause(view: SongPauseView): void {
     const was = this.#songPause;
     this.#songPause = view;
-    if (view.paused && !was.paused) this.#flushLeftMs = PAUSE_FLUSH_MS;
+    if (view.paused && !was.paused) {
+      this.#flushLeftMs = PAUSE_FLUSH_MS;
+      // What was held before the song is not said again after it.
+      this.#gate.clear();
+    }
     // Back from a song: the minutes of the song are not a silence to filter.
     if (!view.paused && was.paused) this.#silence.markVoice(this.#o.now());
     if (view.song !== was.song || view.paused !== was.paused) this.#emitState();
@@ -443,9 +449,9 @@ export class LiveService {
       // In the server log: what the threshold is set from on a real system.
       this.#o.events.onNotice?.({ message: `microphone level over the last minute: quietest second ${String(minute.quietestDb)} dBFS, loudest ${String(minute.loudestDb)} dBFS`, level: 'info' });
     }
-    const buf = int16ToBuffer(pcm);
-    for (const session of this.#sessions.values()) {
-      session.engine?.sendAudio(buf);
+    for (const frame of this.#gate.pass(pcm, frameMs, this.#silence.quietForMs(now))) {
+      const buf = int16ToBuffer(frame);
+      for (const session of this.#sessions.values()) session.engine?.sendAudio(buf);
     }
   }
 
