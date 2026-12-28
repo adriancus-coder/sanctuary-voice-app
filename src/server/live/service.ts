@@ -24,7 +24,7 @@ import { SourceLanguageState } from './language.ts';
 import type { MediaTransport, MicStream, OriginalRelay, TrackSink } from './transport.ts';
 import { SpeechOnsetDetector, FirstAudioLatency } from './latency.ts';
 import { ParagraphFlow } from './paragraphs.ts';
-import { LevelStats, SendGate, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
+import { CLOSE_AFTER_SILENCE_MS, LevelStats, REOPEN_HOLD_MS, SendGate, SilenceGate, type OutputTurns, type SilenceOptions } from './silence.ts';
 import { cleanDetail, closeCodeOf, engineErrorCode, type LiveEventInput } from './event-log.ts';
 
 export type ConsumerKind = 'listener' | 'line-out' | 'worship';
@@ -133,13 +133,19 @@ export interface ServiceSnapshot {
    * translation is paused.
    */
   readonly halted: boolean;
+  /**
+   * GEMINI-SAVE: nobody has spoken for a long while, so the engine sessions are
+   * closed; they open again by themselves at the next word.
+   */
+  readonly waitingForVoice: boolean;
 }
 
 /**
  * LIVE-STATUS: one stream (one per language) as the operator's status
  * card shows it. Not part of the snapshot every phone gets.
  */
-export type StreamState = 'starting' | 'running' | 'reconnecting' | 'stopped' | 'error';
+/** `waiting`: closed because nobody speaks; opens by itself when somebody does. */
+export type StreamState = 'starting' | 'running' | 'reconnecting' | 'waiting' | 'stopped' | 'error';
 export interface StreamDiagnostics {
   /** The language: a language never has more than one stream. */
   readonly key: string;
@@ -260,6 +266,11 @@ interface LanguageSession {
   /** The silence filter's turns for this stream's translated audio and its text. */
   audioTurns: OutputTurns;
   textTurns: OutputTurns;
+  /**
+   * The speech of the last moments while the engine opens again after a long
+   * silence; sent first once it is open. Null when nothing is being kept.
+   */
+  held: { readonly buf: Buffer; readonly ms: number }[] | null;
   /** Cancels the scheduled retry, if one is waiting. */
   cancelRetry: (() => void) | null;
   /** Cancels the stop scheduled after the last consumer left, if one is waiting. */
@@ -304,6 +315,10 @@ export class LiveService {
   #originalOpening: Promise<void> | null = null;
   /** Google refused over billing: no engine is opened until the team restarts (see `#halt`). */
   #halted = false;
+  /** Nobody has spoken for CLOSE_AFTER_SILENCE_MS: no engine is open until somebody does. */
+  #asleep = false;
+  /** When a song was last on; its minutes are not silence. */
+  #songAt = 0;
   /** Silence still to send to the engines after a pause began (ms). */
   #flushLeftMs = 0;
 
@@ -457,10 +472,52 @@ export class LiveService {
       // In the server log: what the threshold is set from on a real system.
       this.#o.events.onNotice?.({ message: `microphone level over the last minute: quietest second ${String(minute.quietestDb)} dBFS, loudest ${String(minute.loudestDb)} dBFS`, level: 'info' });
     }
+    if (this.#asleep && this.#silence.isVoice(level)) this.#wake();
     for (const frame of this.#gate.pass(pcm, frameMs, this.#silence.quietForMs(now))) {
       const buf = int16ToBuffer(frame);
-      for (const session of this.#sessions.values()) session.engine?.sendAudio(buf);
+      const ms = (frame.length / 16000) * 1000;
+      for (const session of this.#sessions.values()) {
+        if (session.engine) session.engine.sendAudio(buf);
+        else if (session.held) hold(session.held, buf, ms);
+      }
     }
+  }
+
+  /**
+   * GEMINI-SAVE: closes the engine sessions once nobody has spoken for
+   * CLOSE_AFTER_SILENCE_MS. A song on screen, and the time it was on, is no
+   * silence. The languages keep their listeners, tracks and places.
+   */
+  #closeIfSilent(now: number): void {
+    if (this.#songPause.song || this.#songPause.paused) this.#songAt = now;
+    if (this.#asleep || !this.#running) return;
+    if (now - Math.max(this.#silence.lastVoiceAt, this.#songAt) < CLOSE_AFTER_SILENCE_MS) return;
+    this.#asleep = true;
+    let closed = 0;
+    for (const s of this.#sessions.values()) {
+      if (s.engine !== null) closed++;
+      this.#closeEngine(s);
+      s.pacer = null;
+      s.held = null;
+      s.startFailures = 0;
+      if (!s.capped && !this.#halted) s.problem = null;
+    }
+    this.#event({ kind: 'silence_close', ms: CLOSE_AFTER_SILENCE_MS, detail: `sessions=${String(closed)}` });
+    this.#emitState();
+  }
+
+  /** Somebody speaks again: every language people listen to opens again, and nothing said meanwhile is lost. */
+  #wake(): void {
+    this.#asleep = false;
+    let opened = 0;
+    for (const s of this.#sessions.values()) {
+      this.#beginStart(s);
+      if (s.starting === null) continue;
+      s.held = [];
+      opened++;
+    }
+    this.#event({ kind: 'silence_reopen', detail: `sessions=${String(opened)}` });
+    this.#emitState();
   }
 
   /** Registers a consumer for a language, starting its engine session if needed. Everyone on a language shares its one session. */
@@ -477,7 +534,7 @@ export class LiveService {
       if (capped) {
         this.#o.events.onNotice?.({ language, message: `waiting: already ${String(this.#o.maxSessions)} translation streams running, the most allowed; starts when one stops`, level: 'warn' });
       }
-      session = { language, voice: this.#o.voiceFor(language), key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns(), lastOutputAtMs: null, problem: capped ? { code: 'capped', detail: null, atMs: this.#o.now() } : null, dropAtMs: null, dropCode: null, reconnects: 0 };
+      session = { language, voice: this.#o.voiceFor(language), key, consumers: new Set(), engine: null, pacer: null, sink: null, starting: null, connected: false, muted: this.#source.stateFor(language).muted, latency: new FirstAudioLatency(), restarting: false, pacerRate: null, generation: 0, flow: new ParagraphFlow((this.#flowsOpened++ * ENTRIES_PER_FLOW) + 1), markSeq: 0, msSinceMark: MARK_EVERY_MS, startFailures: 0, reconnectFailing: false, capped, held: null, cancelRetry: null, cancelLinger: null, audioTurns: this.#silence.turns(), textTurns: this.#silence.turns(), lastOutputAtMs: null, problem: capped ? { code: 'capped', detail: null, atMs: this.#o.now() } : null, dropAtMs: null, dropCode: null, reconnects: 0 };
       this.#sessions.set(key, session);
       this.#event({ kind: 'lang_start', lang: key, detail: `consumers=1${capped ? ' capped' : ''}` });
       if (capped) this.#event({ kind: 'stream_capped', lang: key, code: 'capped', detail: `max ${String(this.#o.maxSessions)} streams` });
@@ -553,7 +610,7 @@ export class LiveService {
       if (session.engine === null) session.problem ??= { code: 'credits', detail: null, atMs: this.#o.now() };
       return;
     }
-    if (!this.#running || session.capped || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
+    if (!this.#running || this.#asleep || session.capped || session.engine || session.starting || session.cancelRetry || session.consumers.size === 0) return;
     const run = this.#startSession(session);
     session.starting = run;
     // Cleared once settled (and only if no later start replaced it), so a failed start never looks in flight.
@@ -592,6 +649,12 @@ export class LiveService {
       }
       session.engine = engineSession;
       session.pacer = this.#newPacer(session, engineSession.outputSampleRate);
+      if (session.held) {
+        for (const h of session.held) engineSession.sendAudio(h.buf);
+        session.held = null;
+        // Said before the engine was there: it would measure the opening, not the translation.
+        session.latency.skipOnsetsUpTo(this.#onsets.onset?.seq ?? 0);
+      }
       session.startFailures = 0;
       session.reconnectFailing = false;
       session.problem = null;
@@ -638,6 +701,7 @@ export class LiveService {
     for (const s of this.#sessions.values()) {
       s.cancelRetry?.();
       s.cancelRetry = null;
+      s.held = null; // stale by the time somebody restarts
     }
     this.#o.events.onNotice?.({ message: `Google refused over billing, not trying again until the team restarts: ${reason}`, level: 'warn' });
     this.#event({ kind: 'credits_out', lang: key, code: 'credits', detail: reason });
@@ -655,6 +719,7 @@ export class LiveService {
   async resume(): Promise<boolean> {
     if (!this.#running) return false;
     this.#halted = false;
+    this.#stayAwake();
     for (const s of this.#sessions.values()) {
       s.cancelRetry?.();
       s.cancelRetry = null;
@@ -665,6 +730,13 @@ export class LiveService {
     await Promise.all([...this.#sessions.values()].map((s) => s.starting).filter((p): p is Promise<void> => p !== null));
     this.#emitState();
     return !this.halted;
+  }
+
+  /** The team restarts something during a long silence: that counts as somebody being there. */
+  #stayAwake(): void {
+    if (!this.#asleep) return;
+    this.#silence.markVoice(this.#o.now());
+    this.#wake();
   }
 
   /** Closes a session's engine without letting go of the language: its listeners, its track and its place stay. */
@@ -772,8 +844,8 @@ export class LiveService {
   async restartLanguage(language: string): Promise<boolean> {
     const session = this.#sessions.get(language);
     if (!session || !this.#running || session.starting || session.capped) return false;
-    // Stopped over Google's credit: this is the team's Restart, for every language.
-    if (this.#halted) {
+    // Stopped over Google's credit, or closed for silence: this is the team's Restart, for every language.
+    if (this.#halted || this.#asleep) {
       await this.resume();
       return session.engine !== null;
     }
@@ -995,6 +1067,7 @@ export class LiveService {
 
   /** Drives one output frame per active, unmuted language. Called on a timer (or by tests). */
   pump(): void {
+    this.#closeIfSilent(this.#o.now());
     for (const session of this.#sessions.values()) {
       if (session.muted || !session.pacer || !session.sink) continue;
       session.sink.writeFrame(session.pacer.pull(this.#o.frameMs));
@@ -1024,7 +1097,7 @@ export class LiveService {
       reconnectFailing: s.reconnectFailing,
       capped: s.capped,
     }));
-    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null, halted: this.#halted };
+    return { churchId: this.#o.churchId, running: this.#running, startedAtMs: this.#startedAtMs, source: this.#source.source, languages, songPause: this.#songPause, songOriginal: this.#original !== null, halted: this.#halted, waitingForVoice: this.#asleep };
   }
 
   /**
@@ -1038,7 +1111,7 @@ export class LiveService {
       language: s.language,
       voice: s.voice,
       consumers: s.consumers.size,
-      state: streamState(s, this.#halted),
+      state: streamState(s, this.#halted, this.#asleep),
       problem: s.problem !== null ? { ...s.problem, detail: cleanDetail(s.problem.detail) } : null,
       latencyMs: s.latency.valueMs,
       lastOutputAgoMs: s.lastOutputAtMs !== null ? Math.max(0, now - s.lastOutputAtMs) : null,
@@ -1071,9 +1144,10 @@ export class LiveService {
 }
 
 /** The stream's state for the status card. */
-function streamState(s: LanguageSession, halted: boolean): StreamState {
+function streamState(s: LanguageSession, halted: boolean, asleep: boolean): StreamState {
   if (s.capped) return 'stopped';
   if (halted && s.engine === null) return 'error';
+  if (asleep) return 'waiting';
   if (s.restarting) return 'starting';
   if (s.engine === null) return s.startFailures > 0 ? 'error' : 'starting';
   if (s.reconnectFailing) return 'error';
@@ -1086,6 +1160,13 @@ async function closeQuietly(engine: EngineSession): Promise<void> {
   } catch {
     /* already closed or never fully opened */
   }
+}
+
+/** Keeps a piece of speech, the newest REOPEN_HOLD_MS at most. */
+function hold(held: { readonly buf: Buffer; readonly ms: number }[], buf: Buffer, ms: number): void {
+  held.push({ buf, ms });
+  let total = held.reduce((sum, h) => sum + h.ms, 0);
+  while (total > REOPEN_HOLD_MS && held.length > 1) total -= held.shift()?.ms ?? 0;
 }
 
 function errorText(err: unknown): string {

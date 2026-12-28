@@ -11,6 +11,7 @@ export const ko: Strings = {
   'listen.speakingNow': '지금 말하는 언어: {language}',
   'listen.yourLanguage': '설교자가 당신의 언어로 말하고 있습니다',
   'listen.waitingPlace': '곧 당신의 언어가 시작됩니다. 교회가 지금 여러 언어로 통역하고 있습니다.',
+  'listen.waitingSpeaker': '말씀하실 분을 기다리고 있습니다',
   'listen.paused': '통역이 잠시 중단되었습니다. 이 페이지에 그대로 계시면 자동으로 다시 시작됩니다.',
   'listen.showText': '텍스트도 보기',
   'listen.voiceAtSongs': '찬양 중 음성',

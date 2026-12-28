@@ -49,6 +49,7 @@ const STATUS_KEY: Record<Exclude<MonitorStatus, 'off' | 'playing'>, string> = {
   'not-running': 'monitor.status.notRunning',
   capped: 'monitor.status.capped',
   halted: 'monitor.status.halted',
+  'waiting-voice': 'monitor.status.waitingVoice',
   'same-language': 'monitor.status.sameLanguage',
   'engine-reconnecting': 'monitor.status.engineReconnecting',
   'waiting-track': 'monitor.status.waitingTrack',

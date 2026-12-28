@@ -46,6 +46,9 @@ export const LIVE_EVENT_KINDS = [
   'engine_failing',
   'engine_start_failed',
   'engine_restart',
+  // Nobody spoke for five minutes: every session closed; and opened again at the next word
+  'silence_close',
+  'silence_reopen',
   // Google's credit is spent: nothing is tried again until the team presses Restart
   'credits_out',
   'jump_live',

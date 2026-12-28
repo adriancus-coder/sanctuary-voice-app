@@ -84,4 +84,9 @@ describe('operator status bar alerts', () => {
       [['credits', 'problem', CARD_IDS.credits]],
     );
   });
+
+  it('GEMINI-SAVE a language closed because nobody speaks is no alert', () => {
+    const waiting = { ...service([lang('en', { active: false, connected: false })]), waitingForVoice: true };
+    assert.deepEqual(statusAlerts(input({ service: waiting })), []);
+  });
 });

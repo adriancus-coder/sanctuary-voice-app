@@ -15,7 +15,7 @@ export type Tr = (key: string, params?: Record<string, string | number>) => stri
 export type Tone = 'ok' | 'warn' | 'bad' | 'idle';
 
 // ── What the server sends (GET /api/live/status) ──────────────────────────
-export type StreamState = 'starting' | 'running' | 'reconnecting' | 'stopped' | 'error';
+export type StreamState = 'starting' | 'running' | 'reconnecting' | 'waiting' | 'stopped' | 'error';
 export interface StreamDiagnostics {
   readonly key: string;
   readonly language: string;
@@ -185,7 +185,7 @@ export function senderFigures(prev: SenderReading | null, cur: SenderReading): {
 }
 
 // Translation engine: one row per stream
-const STATE_TONE: Readonly<Record<StreamState, Tone>> = { running: 'ok', starting: 'warn', reconnecting: 'warn', stopped: 'idle', error: 'bad' };
+const STATE_TONE: Readonly<Record<StreamState, Tone>> = { running: 'ok', starting: 'warn', reconnecting: 'warn', waiting: 'idle', stopped: 'idle', error: 'bad' };
 /** Translated audio this long ago, while people listen, is worth a look (a quiet speaker also explains it). */
 export const QUIET_OUTPUT_MS = 60_000;
 

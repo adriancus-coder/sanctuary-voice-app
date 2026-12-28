@@ -640,6 +640,7 @@ export function ListenerApp(): JSX.Element {
       muted: langState?.muted ?? false,
       capped: langState?.capped ?? false,
       paused: S.pausedNote() === 'listen.paused',
+      waitingSpeaker: S.pausedNote() === 'listen.waitingSpeaker',
       languageActive: langState?.active ?? null,
       heldForHeadphones: S.heldForHeadphones.value,
       playing: S.playing.value && !S.awaitingTap.value,

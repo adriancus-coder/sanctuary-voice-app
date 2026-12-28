@@ -11,6 +11,7 @@ export const fa: Strings = {
   'listen.speakingNow': 'زبان سخنران در این لحظه: {language}',
   'listen.yourLanguage': 'سخنران به زبان تو صحبت می‌کند',
   'listen.waitingPlace': 'زبانت به‌زودی شروع می‌شود: کلیسا الان به زبان‌های زیادی ترجمه می‌کند.',
+  'listen.waitingSpeaker': 'منتظر سخنران هستیم',
   'listen.paused': 'ترجمه فعلاً متوقف است. در همین صفحه بمان، خودش دوباره شروع می‌شود.',
   'listen.showText': 'متن را هم نشان بده',
   'listen.voiceAtSongs': 'صدا هنگام سرودها',

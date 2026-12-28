@@ -80,7 +80,7 @@ interface Entry {
 }
 
 function stoppedSnapshot(churchId: string, songPause: SongPauseView = NO_SONG_PAUSE): ServiceSnapshot {
-  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause, songOriginal: false, halted: false };
+  return { churchId, running: false, startedAtMs: null, source: null, languages: [], songPause, songOriginal: false, halted: false, waitingForVoice: false };
 }
 
 /**

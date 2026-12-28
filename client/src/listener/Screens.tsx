@@ -594,7 +594,7 @@ function SpeakingArea({
   awaiting: boolean;
   control: JSX.Element | null;
 }): JSX.Element {
-  const moving = playing && !muted && pausedNote !== 'listen.paused';
+  const moving = playing && !muted && (pausedNote === null || pausedNote === 'listen.waitingPlace');
   return (
     <section class="lv-speaking">
       {/* The play control in the middle of the voice: bars on both sides move only while the translation plays. */}
@@ -620,7 +620,7 @@ function SpeakingArea({
       ) : (
         // Until the engine has recognised the speaker's language there is nothing true to say.
         source !== null &&
-        pausedNote !== 'listen.paused' && (
+        (pausedNote === null || pausedNote === 'listen.waitingPlace') && (
           <p class="lv-speakerpill">
             <Icon name="mic" size={16} />
             <span>{t('listen.speakingNow', { language: sourceName(source) })}</span>

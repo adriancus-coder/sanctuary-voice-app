@@ -11,6 +11,7 @@ export const de: Strings = {
   'listen.speakingNow': 'Der Redner spricht jetzt {language}',
   'listen.yourLanguage': 'Der Redner spricht deine Sprache',
   'listen.waitingPlace': 'Deine Sprache beginnt gleich: Die Gemeinde übersetzt gerade in viele Sprachen.',
+  'listen.waitingSpeaker': 'Wir warten auf den Sprecher',
   'listen.paused': 'Die Übersetzung ist im Moment angehalten. Bleib auf dieser Seite, sie geht von selbst weiter.',
   'listen.showText': 'Auch den Text zeigen',
   'listen.voiceAtSongs': 'Stimme bei Liedern',

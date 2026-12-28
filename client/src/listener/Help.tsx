@@ -19,6 +19,7 @@ import * as S from './state.ts';
 const STEP_KEY: Partial<Record<HelpStep, string>> = {
   waitingPlace: 'listen.waitingPlace',
   paused: 'listen.paused',
+  waitingSpeaker: 'listen.waitingSpeaker',
   connectHeadphones: 'headphones.connect',
 };
 export function stepText(step: HelpStep): string {

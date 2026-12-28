@@ -209,7 +209,8 @@ export function registerOperatorRoutes(app: FastifyInstance, ctx: AppContext): v
     const done: DelayFix[] = [];
     const failed: DelayFix[] = [];
     const planned = planDelayFix({
-      engineDown: timing !== undefined && !timing.active,
+      // Closed because nobody speaks is not down: it opens by itself at the next word.
+      engineDown: timing !== undefined && !timing.active && !ctx.live.snapshot(account.churchId).waitingForVoice,
       queuedMs: timing?.lagMs ?? null,
       engineMs: timing?.latencyMs ?? null,
       deliveryMs: listener?.delivery?.totalMs ?? null,

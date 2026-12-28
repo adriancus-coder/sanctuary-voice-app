@@ -160,11 +160,12 @@ export const chat = signal<readonly ChatLine[]>([]);
  * Why nothing is translated for this phone right now although the service
  * runs, as the string that says it; null when it is being translated.
  */
-export function pausedNote(): 'listen.paused' | 'listen.waitingPlace' | null {
+export function pausedNote(): 'listen.paused' | 'listen.waitingSpeaker' | 'listen.waitingPlace' | null {
   const s = service.value;
   if (s?.running !== true) return null;
   const mine = streamOf(s, language.value);
   if (s.halted === true && mine?.active !== true) return 'listen.paused';
+  if (s.waitingForVoice === true) return 'listen.waitingSpeaker';
   if (mine?.capped === true) return 'listen.waitingPlace';
   return null;
 }

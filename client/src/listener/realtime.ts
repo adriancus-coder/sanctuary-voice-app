@@ -50,6 +50,8 @@ export interface ServiceSnapshot {
   readonly songOriginal?: boolean;
   /** Google's credit ran out: nothing is tried again until the team presses Restart (absent from an older server). */
   readonly halted?: boolean;
+  /** Nobody has spoken for a long while: the translation opens again by itself at the next word (absent from an older server). */
+  readonly waitingForVoice?: boolean;
 }
 export type ListenerStatus = 'opened' | 'listening' | 'listening-reading' | 'reading' | 'away';
 export interface ListenerHealth {

@@ -29,6 +29,7 @@ export const HELP_STEPS = [
   'speakerYours',
   'waitingPlace',
   'paused',
+  'waitingSpeaker',
   'langStarting',
   'connectHeadphones',
   'weak',
@@ -62,6 +63,8 @@ export interface HelpView {
   readonly capped: boolean;
   /** The translation is stopped until the team restarts it (Google's credit ran out). */
   readonly paused?: boolean;
+  /** Nobody has spoken for a long while: the translation starts by itself at the next word. */
+  readonly waitingSpeaker?: boolean;
   /** This language's translation is running (false: starting or reconnecting; null: unknown). */
   readonly languageActive: boolean | null;
   /** The installed app holds the sound until headphones are connected. */
@@ -97,7 +100,8 @@ export function helpSteps(issue: HelpIssue, v: HelpView): HelpStep[] {
       add('speakerYours', v.running && v.muted);
       add('waitingPlace', v.running && v.capped);
       add('paused', v.running && v.paused === true);
-      add('langStarting', v.running && v.languageActive === false && !v.capped && v.paused !== true);
+      add('waitingSpeaker', v.running && v.waitingSpeaker === true);
+      add('langStarting', v.running && v.languageActive === false && !v.capped && v.paused !== true && v.waitingSpeaker !== true);
       add('connectHeadphones', v.heldForHeadphones);
       add('startSound', !v.playing && !v.heldForHeadphones);
       add('testTone', !v.heldForHeadphones);

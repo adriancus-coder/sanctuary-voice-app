@@ -9,7 +9,7 @@ import { FakeClock } from '../../engine-test/fake-clock.ts';
 import type { EngineSession, SessionListener, SessionOptions } from '../../engine-test/types.ts';
 import { LiveService, NO_SONG_PAUSE, type LiveServiceOptions, type ServiceSnapshot } from './service.ts';
 import { MockTransport } from './transport.ts';
-import { PREROLL_MS, STOP_SENDING_AFTER_MS } from './silence.ts';
+import { CLOSE_AFTER_SILENCE_MS, PREROLL_MS, STOP_SENDING_AFTER_MS } from './silence.ts';
 import type { LiveEventInput } from './event-log.ts';
 
 const FRAME_MS = 100;
@@ -199,6 +199,74 @@ describe('GEMINI-SAVE Google credit spent', () => {
     engine.failOpens = SPENT;
     await service.addConsumer('ru', 'b', 'listener');
     assert.equal(retries.length, 0);
+    await service.stop();
+  });
+});
+
+describe('GEMINI-SAVE long silence', () => {
+  it('closes every session after 5 minutes without a voice and opens them again at the next word, losing none of it', async () => {
+    assert.equal(CLOSE_AFTER_SILENCE_MS, 5 * 60_000);
+    const { engine, transport, service, speak, events, states } = make();
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    await service.addConsumer('ru', 'b', 'listener');
+    speak(VOICE, 1000);
+    speak(1, CLOSE_AFTER_SILENCE_MS - 1000);
+    assert.equal(engine.open, 2, 'not before 5 minutes');
+    speak(1, 1000);
+    assert.equal(engine.open, 0);
+    assert.equal(states.at(-1)?.waitingForVoice, true);
+    assert.deepEqual(states.at(-1)?.languages.map((l) => [l.language, l.consumers, l.active]), [['en', 1, false], ['ru', 1, false]], 'the listeners stay');
+    assert.deepEqual(service.diagnostics().map((d) => d.state), ['waiting', 'waiting']);
+
+    // Somebody opens the page meanwhile: still nothing is paid for.
+    await service.addConsumer('nb', 'c', 'listener');
+    speak(1, 60_000);
+    assert.equal(engine.opens.length, 2);
+
+    // Google takes a second to open; the first words are kept.
+    engine.holdOpens = true;
+    speak((i) => i + 1, 2000);
+    speak((i) => VOICE + i, 1000);
+    assert.equal(engine.opens.length, 5, 'all three open, once');
+    assert.equal(service.snapshot().waitingForVoice, false);
+    engine.releaseOpens();
+    await new Promise((resolve) => setImmediate(resolve));
+    speak(VOICE + 10, 100);
+    const expected = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, ...Array.from({ length: 11 }, (_, i) => VOICE + i)];
+    assert.deepEqual(engine.sent.slice(2), [expected, expected, expected], 'the second before, the words said while opening, then live');
+    assert.equal(transport.opened.length, 3, 'the same tracks go on: phones did not have to reconnect');
+    assert.deepEqual(events.filter((e) => e.kind.startsWith('silence_')).map((e) => [e.kind, e.detail]), [['silence_close', 'sessions=2'], ['silence_reopen', 'sessions=3']]);
+    await service.stop();
+  });
+
+  it('a song on screen is no silence, and the 5 minutes start again after it', async () => {
+    const { engine, service, speak } = make();
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    speak(VOICE, 1000);
+    service.setSongPause({ song: true, paused: true });
+    speak(1, 2 * CLOSE_AFTER_SILENCE_MS);
+    assert.equal(engine.open, 1);
+    service.setSongPause(NO_SONG_PAUSE);
+    speak(1, CLOSE_AFTER_SILENCE_MS - 1000);
+    assert.equal(engine.open, 1);
+    speak(1, 2000);
+    assert.equal(engine.open, 0);
+    await service.stop();
+  });
+
+  it('closes too when no microphone frames arrive at all; the team can open it again by hand', async () => {
+    let now = 1_000_000;
+    const { engine, service } = make({ now: () => now });
+    await service.start();
+    await service.addConsumer('en', 'a', 'listener');
+    now += CLOSE_AFTER_SILENCE_MS;
+    service.pump();
+    assert.equal(engine.open, 0);
+    // The team's Restart counts as somebody being there.
+    assert.equal(await service.restartLanguage('en'), true);
+    assert.equal(engine.open, 1);
     await service.stop();
   });
 });

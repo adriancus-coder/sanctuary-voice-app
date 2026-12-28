@@ -11,6 +11,7 @@ export const uk: Strings = {
   'listen.speakingNow': 'Промовець зараз говорить мовою: {language}',
   'listen.yourLanguage': 'Промовець говорить вашою мовою',
   'listen.waitingPlace': 'Ваша мова скоро почнеться: зараз церква перекладає багатьма мовами.',
+  'listen.waitingSpeaker': 'Чекаємо на промовця',
   'listen.paused': 'Переклад тимчасово призупинено. Залишайтеся на цій сторінці, він відновиться сам.',
   'listen.showText': 'Показувати й текст',
   'listen.voiceAtSongs': 'Голос під час пісень',

@@ -108,6 +108,7 @@ export type MonitorStatus =
   | 'not-running'
   | 'capped'
   | 'halted'
+  | 'waiting-voice'
   | 'same-language'
   | 'engine-reconnecting'
   | 'waiting-track'
@@ -130,7 +131,7 @@ export function monitorStatus(input: MonitorStatusInput): MonitorStatus {
   // Stopped, or nobody listens any more: the monitor waits and comes back when it runs again.
   if (service?.running !== true || state === undefined) return 'not-running';
   if (state.capped === true) return 'capped';
-  if (!state.active) return service.halted === true ? 'halted' : 'not-running';
+  if (!state.active) return service.halted === true ? 'halted' : service.waitingForVoice === true ? 'waiting-voice' : 'not-running';
   if (link === 'connecting') return 'connecting';
   if (link === 'reconnecting') return 'reconnecting';
   if (state.muted) return 'same-language';

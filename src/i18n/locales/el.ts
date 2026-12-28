@@ -11,6 +11,7 @@ export const el: Strings = {
   'listen.speakingNow': 'Ο ομιλητής μιλά τώρα {language}',
   'listen.yourLanguage': 'Ο ομιλητής μιλά τη γλώσσα σου',
   'listen.waitingPlace': 'Η γλώσσα σου ξεκινά σε λίγο: η εκκλησία μεταφράζει τώρα σε πολλές γλώσσες.',
+  'listen.waitingSpeaker': 'Περιμένουμε τον ομιλητή',
   'listen.paused': 'Η μετάφραση έχει σταματήσει προσωρινά. Μείνε σε αυτή τη σελίδα, θα συνεχίσει μόνη της.',
   'listen.showText': 'Δείξε και το κείμενο',
   'listen.voiceAtSongs': 'Φωνή στους ύμνους',

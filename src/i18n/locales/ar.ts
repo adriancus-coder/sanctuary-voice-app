@@ -11,6 +11,7 @@ export const ar: Strings = {
   'listen.speakingNow': 'لغة المتحدث الآن: {language}',
   'listen.yourLanguage': 'المتحدث يتكلم بلغتك',
   'listen.waitingPlace': 'تبدأ لغتك بعد قليل: الكنيسة تترجم الآن إلى لغات كثيرة.',
+  'listen.waitingSpeaker': 'في انتظار المتحدث',
   'listen.paused': 'الترجمة متوقفة مؤقتًا. ابقَ في هذه الصفحة، ستعود من تلقاء نفسها.',
   'listen.showText': 'اعرض النص أيضًا',
   'listen.voiceAtSongs': 'الصوت أثناء الترانيم',

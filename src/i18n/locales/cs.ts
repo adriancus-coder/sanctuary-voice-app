@@ -11,6 +11,7 @@ export const cs: Strings = {
   'listen.speakingNow': 'Řečník teď mluví jazykem: {language}',
   'listen.yourLanguage': 'Řečník mluví vaším jazykem',
   'listen.waitingPlace': 'Váš jazyk za chvíli začne: církev teď překládá do mnoha jazyků.',
+  'listen.waitingSpeaker': 'Čekáme na řečníka',
   'listen.paused': 'Překlad je na chvíli pozastaven. Zůstaňte na této stránce, obnoví se sám.',
   'listen.showText': 'Zobrazit i text',
   'listen.voiceAtSongs': 'Hlas při písních',

@@ -292,6 +292,7 @@ function LanguagesCard({
           else if (capped) note = t('langs.capped');
           else if (notStarting) note = t('langs.notStarting');
           else if (reconnectFailing) note = t('langs.reconnectFailing');
+          else if (service.waitingForVoice === true && state !== undefined) note = t('langs.waitingVoice');
           else if (state?.muted === true) note = t('langs.sameLanguage');
           else if (state?.active === true && !state.connected) note = t('langs.reconnecting');
           else if (translationMs !== null) note = t('langs.translationDelay', { seconds: secondsText(translationMs) });
@@ -309,7 +310,7 @@ function LanguagesCard({
               </span>
               {note !== null ? <span class={failing ? 'tm-langrow__note is-problem' : 'tm-langrow__note'}>{note}</span> : null}
               <VoiceSelect language={l} />
-              {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0)} variant="outline" /> : null}
+              {state !== undefined ? <FixDelayButton language={l.code} eligible={(state.active && translationMs !== null && levelOf(translationMs) !== 'ok') || (!state.active && state.consumers > 0 && service.waitingForVoice !== true)} variant="outline" /> : null}
             </li>
           );
         })}

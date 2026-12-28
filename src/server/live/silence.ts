@@ -108,6 +108,11 @@ export const STOP_SENDING_AFTER_MS = 3_000;
 /** The last quiet audio kept meanwhile, and sent first when voice returns, so a soft first word is not cut. */
 export const PREROLL_MS = 1_000;
 
+/** GEMINI-SAVE: after this long without any voice (songs do not count as silence) the engine sessions are closed. */
+export const CLOSE_AFTER_SILENCE_MS = 5 * 60_000;
+/** Speech kept while the sessions open again after such a silence, so its first sentence is translated too. */
+export const REOPEN_HOLD_MS = 10_000;
+
 /** Decides, frame by frame, what of the microphone goes to the engines. One per service. */
 export class SendGate {
   #held: { readonly pcm: Int16Array; readonly ms: number }[] = [];

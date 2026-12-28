@@ -11,6 +11,7 @@ export const zh: Strings = {
   'listen.speakingNow': '讲员现在说的是{language}',
   'listen.yourLanguage': '讲员正在说你的语言',
   'listen.waitingPlace': '你的语言马上开始：教会现在正在翻译成多种语言。',
+  'listen.waitingSpeaker': '正在等待讲员',
   'listen.paused': '翻译暂时停止。请留在此页面，它会自动恢复。',
   'listen.showText': '同时显示文字',
   'listen.voiceAtSongs': '唱诗时的语音',

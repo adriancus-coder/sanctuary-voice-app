@@ -11,6 +11,7 @@ export const ja: Strings = {
   'listen.speakingNow': '話し手は今{language}で話しています',
   'listen.yourLanguage': '話し手はあなたの言語で話しています',
   'listen.waitingPlace': 'まもなくあなたの言語が始まります。教会は今、多くの言語に通訳しています。',
+  'listen.waitingSpeaker': '話し手を待っています',
   'listen.paused': '通訳は一時停止しています。このページを開いたままお待ちください。自動的に再開します。',
   'listen.showText': '文字も表示する',
   'listen.voiceAtSongs': '賛美のときの音声',
