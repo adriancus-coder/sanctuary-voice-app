@@ -27,6 +27,7 @@ import './styles/components.css';
 
 import { render } from 'preact';
 import { lastChurch } from './listener/device.ts';
+import { watchInstall } from './listener/install.ts';
 import { servedAtTeamRoot, setTeamBase, teamPageOf } from './team/base.ts';
 
 /**
@@ -36,7 +37,10 @@ import { servedAtTeamRoot, setTeamBase, teamPageOf } from './team/base.ts';
  * answers with the team's manifest, which starts at its root).
  */
 function setChurchManifest(slug: string): void {
-  document.querySelector('link[rel="manifest"]')?.setAttribute('href', `/api/churches/${encodeURIComponent(slug)}/manifest.webmanifest`);
+  // The server already names it (routes/church-shell.ts); this covers development and the kept shell of another page.
+  const link = document.querySelector('link[rel="manifest"]');
+  const href = `/api/churches/${encodeURIComponent(slug)}/manifest.webmanifest`;
+  if (link !== null && link.getAttribute('href') !== href) link.setAttribute('href', href);
 }
 
 // The service worker keeps the app's own files so it opens at once; production builds only.
@@ -81,7 +85,10 @@ if (root) {
     // The listener world is dark; the screen stays on in the room.
     document.documentElement.dataset['theme'] = 'dark';
     const noChurch = first === '' || first === 'listen';
-    if (!noChurch) setChurchManifest(first);
+    if (!noChurch) {
+      setChurchManifest(first);
+      watchInstall();
+    }
     // Opened without an address (the installed app's icon): go to the church this phone used last.
     const last = noChurch ? lastChurch() : null;
     if (last !== null) location.replace(`/${encodeURIComponent(last)}`);

@@ -210,6 +210,49 @@
   color: var(--sv-on-accent-tint);
 }
 
+/* PWA-INSTALL: the card that puts the page on the phone's home screen. */
+.lv-install {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  padding: var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+}
+.lv-install__top,
+.lv-install__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sv-space-3);
+}
+.lv-install__words {
+  min-width: 0;
+}
+.lv-install__title {
+  font-size: var(--sv-text-base);
+  font-weight: var(--sv-weight-semibold);
+}
+.lv-install__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: var(--sv-leading-normal);
+}
+.lv-install__steps svg {
+  flex: none;
+  color: var(--sv-on-accent-tint);
+}
+.lv-install__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sv-space-2);
+}
+
 .lv-note {
   color: var(--sv-text-muted);
   font-size: var(--sv-text-sm);
