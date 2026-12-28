@@ -23,7 +23,7 @@ second, in and out.
 
 That is the ceiling: it assumes translated speech fills the whole hour. Output
 is billed only while the translation is speaking; input is billed for all the
-audio sent, silence included (which is why the app does not send it). Google's own summary is about $0.037 per minute.
+audio sent, silence included (which is why the app can hold it back). Google's own summary is about $0.037 per minute.
 
 What this means in the app:
 
@@ -36,10 +36,12 @@ What this means in the app:
 - **One session per language, whatever the voice** (GEMINI-SAVE). The team
   chooses each language's voice on the Live screen; listeners no longer do, so
   a language is never paid for twice.
-- **Silence is not sent.** After 3 seconds under the silence threshold
-  (`LIVE_SILENCE_THRESHOLD_DB`) no audio goes to the engine; the sessions stay
-  open and the last second is sent first when voice returns.
-- **After 5 minutes without a voice** (songs do not count) the sessions are
+- **Silence is not sent**, by the church's "Economie la liniște" (Setări →
+  Consum): after 10 seconds (Ușor, the default) or 5 seconds (Normal) under the
+  silence threshold (`LIVE_SILENCE_THRESHOLD_DB`) no audio goes to the engine.
+  The sessions stay open and the last 3 or 2 seconds are sent first when voice
+  returns. With Oprit everything is sent and paid for.
+- **After 5 minutes without a voice** (not with Oprit; songs do not count) the sessions are
   closed, and opened again by themselves at the next word.
 - **Engine-minutes** (audio sent, added up over the languages) are counted per
   church and day: Setări → Consum, and today's on the "Stare live" card. The

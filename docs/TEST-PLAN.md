@@ -55,6 +55,7 @@ wrong. Write down what happens; the notes column is there for that.
 | 14f | Text on: turn the phone on its side | The text takes the whole height; the church, the text size, play / stop and **Options** stand in a column beside it. The live line is still in view | |
 | 14g | Text on, phone B in Russian (or another non-Latin language) and one phone in Norwegian or German | Same as 14a to 14c; long compound words are divided with a hyphen, not cut mid-syllable | |
 | 14h | Live screen, English card: choose another **Voice** (**first time**) | A moment of silence, then phone A hears English in that voice; no reload needed. The status card's details name the voice | |
+| 14i | Speak, be quiet for 20 s, speak again (**first time**) | The status card's row "Economie la liniște" says the gate closed after 10 s and opened again; the first words after the pause are translated and the voice is not choppy | |
 | 14i | Nobody speaks for 5 minutes, then somebody does | The phones say **Waiting for the speaker**; at the first words the translation comes back by itself within a few seconds, first sentence included | |
 | 15 | Open phone A in the listeners list | State, delay split into translation and delivery, a chart after a short while. Total under 5 s is normal | |
 | 16 | Send a quick signal | Both phones show it in their language within about a second, with its voice, and the translation is lowered while it plays | |

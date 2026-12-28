@@ -909,11 +909,11 @@ in the middle of a service.
   (`PUT /api/live/voice`, column `church_language.voice`, migration 23; null = the speaker's own
   voice, the default). This reverses PR 22. Track names are `tr_<lang>`. A phone with an older page
   that asks for a voice gets the language's stream (`src/lib/voices.ts`).
-- **Silence is not sent** (`SendGate`, `silence.ts`): `STOP_SENDING_AFTER_MS` 3 s, `PREROLL_MS` 1 s sent
-  first when voice returns. It uses the silence filter's threshold (`LIVE_SILENCE_THRESHOLD_DB`), also
+- **Silence is not sent** (`SendGate`, `silence.ts`); how eagerly is set per church, see SILENCE-GENTLE
+  below. It uses the silence filter's threshold (`LIVE_SILENCE_THRESHOLD_DB`), also
   when that filter is off. The pause at songs keeps its own `PAUSE_FLUSH_MS`.
 - **Closed after `CLOSE_AFTER_SILENCE_MS`** (5 min; songs do not count), opened by the next voice frame;
-  up to `REOPEN_HOLD_MS` (10 s) of speech is kept until the engine is open. Snapshot
+  up to `REOPEN_HOLD_MS` (20 s) of speech is kept until the engine is open. Snapshot
   `waitingForVoice`, stream state `waiting`, events `silence_close` / `silence_reopen`.
 - **Usage** (`engine-usage.ts`, table `engine_usage`, migration 24): audio sent to a connected session,
   per church, Oslo day and language, written every 15 s. `GET /api/live/usage` (team), inside
@@ -924,8 +924,28 @@ in the middle of a service.
   (team), or a new Start, asks Google again. The ordinary 429 "check your plan and billing details" is
   not one of these and is still retried. Event `credits_out`.
 - **Browser pass**: `LIVEKIT_SERVER=<binary> node scripts/browser-gemini-save.ts [out]`.
-- **Not verified**: anything against real Gemini: the speaker's-own-voice default in a real session, up
-  to 10 s of kept speech sent at once, wordings of billing refusals other than "prepayment credits are
+- **Not verified**: anything against real Gemini: the speaker's-own-voice default in a real session, wordings of billing refusals other than "prepayment credits are
   depleted"; whether −50 dBFS suits each church's mixer (a speaker quieter than that is not translated).
 - `listen.waitingSpeaker` and `listen.paused` are in the 26 built-in languages; a language generated
   earlier for a church shows them in English until its strings are generated again.
+
+## SILENCE-GENTLE (2026-12-28)
+
+Holding back silence after 3 s, and sending the kept second in one burst, made the translation choppy.
+
+- **"Economie la liniște"** (Setări → Consum), per church: `church_settings.silence_mode`, migration 25,
+  rules in `src/lib/silence-saving.ts`. `off`: always sent, never closed. `light` (default): held back after
+  10 s of quiet, the last 3 s kept. `normal`: 5 s and 2 s. The 5-minute close is in `light` and `normal`.
+  The owner changes it (`PATCH /api/team/settings`), a running service follows at once
+  (`registry.setSilenceMode`); the operator sees it.
+- **Paced resume** (`paced-outbox.ts`, one per language): the kept audio goes out at real time, the live
+  audio waits behind it and goes out at `CATCH_UP_RATE` (1.25) until nothing waits. At exactly real time
+  the translation would stay 3 s late until the next long silence. With 3 s kept it is live again after
+  about 16 s. The same queue is used after the 5-minute close. Nothing is dropped or reordered, except by
+  the operator's "Repară întârzierea", which starts afresh, and speech beyond 20 s if Google does not open.
+- **Event** `silence_gate`, code `closed` / `open`, detail `quiet=<s>s buffer=<ms>ms`, no language (one
+  gate for all). On closing, `buffer` is how much it will keep; on opening, how much is sent first.
+- **Status card**: row "Economie la liniște" (`silence: { mode, open }` in `GET /api/live/status`).
+- **Browser pass**: `LIVEKIT_SERVER=<binary> node scripts/browser-silence-gentle.ts [out]`.
+- **Not verified**: how it sounds with real Gemini. The Gemini adapter's own reconnect still replays up to
+  3 s (`MAX_PENDING_AUDIO_MS`) at once.
