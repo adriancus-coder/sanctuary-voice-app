@@ -9,11 +9,12 @@
  * audio, the connection and the realtime channel.
  */
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HELP_ACTIONS, HELP_ISSUES, HELP_TRIAGE_MAX, HELP_MESSAGE_MAX, type HelpIssue, type HelpStep } from '../../../src/lib/help.ts';
 import { Button, Icon } from '../ui/index.ts';
 import { t } from './i18n.ts';
 import * as S from './state.ts';
+import { BottomSheet } from './BottomSheet.tsx';
 
 /** Steps worded by strings the app already has. */
 const STEP_KEY: Partial<Record<HelpStep, string>> = {
@@ -40,58 +41,43 @@ export interface HelpProps {
 
 export function Help(props: HelpProps): JSX.Element | null {
   const state = S.help.value;
-  const box = useRef<HTMLDivElement>(null);
-  const returnTo = useRef<Element | null>(null);
-  const open = state !== null;
-  // Focus moves into the sheet when it opens or changes stage, and back to where the person was when it closes.
-  useEffect(() => {
-    if (!open) return;
-    returnTo.current = document.activeElement;
-    return () => {
-      const back = returnTo.current;
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
-    };
-  }, [open]);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-  }, [state?.stage, state?.index]);
   if (state === null) return null;
-
   return (
-    <div class="lv-help" role="dialog" aria-modal="true" aria-labelledby="lv-help-title">
-      <div class="lv-help__box" ref={box}>
-        <header class="lv-help__top">
-          {state.stage !== 'choose' ? (
-            <button type="button" class="lv-help__icon" aria-label={t('help.back')} onClick={props.onBack}>
-              <Icon name="arrow-left" />
-            </button>
-          ) : (
-            <span class="lv-help__icon lv-help__icon--mark" aria-hidden="true">
-              <Icon name="alert" />
-            </span>
-          )}
-          <h2 class="lv-help__title" id="lv-help-title" tabIndex={-1}>
-            {state.stage === 'chat' ? t('help.toTeam') : state.stage === 'choose' || state.stage === 'finding' ? t('help.title') : t(`help.issue.${state.issue ?? 'other'}`)}
-          </h2>
-          <button type="button" class="lv-help__icon" aria-label={t('help.close')} onClick={props.onClose}>
-            <Icon name="close" />
+    <BottomSheet
+      titleId="lv-help-title"
+      title={state.stage === 'chat' ? t('help.toTeam') : state.stage === 'choose' || state.stage === 'finding' ? t('help.title') : t(`help.issue.${state.issue ?? 'other'}`)}
+      pageKey={`${state.stage}-${String(state.index)}`}
+      onClosed={props.onClose}
+      start={
+        state.stage !== 'choose' ? (
+          <button type="button" class="lv-help__icon" aria-label={t('help.back')} onClick={props.onBack}>
+            <Icon name="arrow-left" />
           </button>
-        </header>
-        {state.stage === 'choose' || state.stage === 'finding' ? <Choose {...props} finding={state.stage === 'finding'} draft={state.draft} /> : null}
-        {state.stage === 'steps' ? <Steps {...props} state={state} /> : null}
-        {state.stage === 'solved' ? (
-          <div class="lv-help__body">
-            <p class="lv-help__done" role="status">
-              <Icon name="check" /> {t('help.solved')}
-            </p>
-            <Button variant="primary" size="lg" block onClick={props.onClose}>
-              {t('help.close')}
-            </Button>
-          </div>
-        ) : null}
-        {state.stage === 'chat' ? <Chat {...props} draft={state.draft} /> : null}
-      </div>
-    </div>
+        ) : (
+          <span class="lv-help__icon lv-help__icon--mark" aria-hidden="true">
+            <Icon name="alert" />
+          </span>
+        )
+      }
+    >
+      {(close) => (
+        <>
+          {state.stage === 'choose' || state.stage === 'finding' ? <Choose {...props} finding={state.stage === 'finding'} draft={state.draft} /> : null}
+          {state.stage === 'steps' ? <Steps {...props} state={state} /> : null}
+          {state.stage === 'solved' ? (
+            <div class="lv-help__body">
+              <p class="lv-help__done" role="status">
+                <Icon name="check" /> {t('help.solved')}
+              </p>
+              <Button variant="primary" size="lg" block onClick={close}>
+                {t('help.close')}
+              </Button>
+            </div>
+          ) : null}
+          {state.stage === 'chat' ? <Chat {...props} draft={state.draft} /> : null}
+        </>
+      )}
+    </BottomSheet>
   );
 }
 

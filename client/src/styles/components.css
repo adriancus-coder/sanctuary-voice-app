@@ -103,6 +103,9 @@
 .sv-round:active {
   transform: scale(0.95);
 }
+.sv-round__icon {
+  display: grid;
+}
 
 /* ---- Brand mark ---------------------------------------------------------- */
 .sv-mark {
@@ -487,15 +490,15 @@
   background: var(--sv-off);
 }
 .sv-bars.is-active .sv-bars__bar {
+  /* Scaled, not resized: the bars move for the whole service, and a new height
+     would lay the page out again on every frame. */
+  height: 92%;
   animation: sv-bar 900ms var(--sv-ease) infinite alternate;
   animation-delay: calc(var(--i) * -140ms);
 }
 @keyframes sv-bar {
-  0% {
-    height: 18%;
-  }
-  100% {
-    height: 92%;
+  from {
+    transform: scaleY(0.2);
   }
 }
 @media (prefers-reduced-motion: reduce) {
