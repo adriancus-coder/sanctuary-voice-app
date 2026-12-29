@@ -145,15 +145,6 @@
   color: var(--sv-text);
   text-align: start;
   cursor: pointer;
-  transition:
-    transform var(--sv-dur-fast) var(--sv-ease),
-    border-color var(--sv-dur) var(--sv-ease);
-}
-.lv-lang:hover {
-  border-color: var(--sv-text-muted);
-}
-.lv-lang:active {
-  transform: scale(0.98);
 }
 /* The phone's language or the remembered one: an amber outline, a soft glow
    and a warm tint, with headphones in its corner. */
@@ -179,6 +170,7 @@
   font-size: var(--sv-text-lg);
   font-weight: var(--sv-weight-semibold);
   line-height: var(--sv-leading-tight);
+  letter-spacing: var(--sv-tracking-tight);
   overflow-wrap: anywhere;
 }
 .lv-lang__line {
@@ -350,24 +342,34 @@
   width: 112px;
   height: 112px;
 }
-/* The glow ring: still while paused, breathing slowly while the translation plays. */
+/* The glow ring: still while paused, breathing slowly while the translation
+   plays. The wide ring is painted once and only fades in and out, so a phone
+   that shows this screen for a whole service does not repaint it every frame. */
 .lv-stage .sv-round {
+  position: relative;
   box-shadow:
     var(--sv-glow-ring),
     var(--sv-shadow);
 }
-.lv-stage.is-playing .sv-round {
-  animation: lv-glow 2.4s var(--sv-ease) infinite alternate;
+.lv-stage .sv-round::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--sv-glow-ring-wide);
+  opacity: 0;
+  pointer-events: none;
+}
+.lv-stage.is-playing .sv-round::after {
+  animation: lv-glow 1.6s ease-in-out infinite alternate;
 }
 @keyframes lv-glow {
   to {
-    box-shadow:
-      var(--sv-glow-ring-wide),
-      var(--sv-shadow);
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lv-stage.is-playing .sv-round {
+  .lv-stage.is-playing .sv-round::after {
     animation: none;
   }
 }
@@ -417,9 +419,6 @@
   text-align: start;
   cursor: pointer;
 }
-.lv-livetext:hover {
-  border-color: var(--sv-text-muted);
-}
 .lv-livetext__title {
   display: inline-flex;
   align-items: center;
@@ -464,8 +463,14 @@
 .lv-heading {
   font-size: var(--sv-text-2xl);
   font-weight: var(--sv-weight-semibold);
-  letter-spacing: var(--sv-tracking-tight);
+  line-height: 1.12;
+  letter-spacing: calc(var(--sv-tracking-tight) * 1.25);
   margin: 0;
+}
+/* Arabic, Thai, Devanagari … reach further above and below the line. */
+:lang(ar) .lv-heading, :lang(fa) .lv-heading, :lang(ur) .lv-heading,
+:lang(hi) .lv-heading, :lang(th) .lv-heading, :lang(am) .lv-heading {
+  line-height: var(--sv-leading-snug);
 }
 .lv-speakingline {
   color: var(--sv-text-muted);
@@ -712,7 +717,7 @@
   margin-inline: calc(var(--sv-space-4) * -1);
   padding: var(--sv-space-2) var(--sv-space-4) calc(var(--sv-space-2) + env(safe-area-inset-bottom, 0px));
   background: var(--sv-surface-raised);
-  border-top: 1px solid var(--sv-hairline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .lv-readbar__row {
   display: flex;
@@ -827,7 +832,7 @@
     margin-inline: 0;
     padding: 0;
     background: none;
-    border-top: 0;
+    box-shadow: none;
   }
   .lv-readbar__row {
     flex-wrap: wrap;
@@ -853,13 +858,20 @@
   padding: var(--sv-space-1) var(--sv-space-4);
 }
 .lv-option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sv-space-3);
   padding-block: var(--sv-space-2);
 }
-.lv-option + .lv-option {
-  border-top: 1px solid var(--sv-hairline);
+/* The line starts where the words start: the pictures read as one column. */
+.lv-option + .lv-option::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(40px + var(--sv-space-3)) 0;
+  height: 1px;
+  background: var(--sv-hairline);
 }
 .lv-option__control {
   flex: 1 1 auto;
@@ -926,8 +938,25 @@
   flex-wrap: wrap;
   gap: var(--sv-space-2) var(--sv-space-3);
   padding: var(--sv-space-3) var(--sv-space-4) calc(var(--sv-space-3) + env(safe-area-inset-bottom, 0px));
-  background: var(--sv-bg);
-  border-top: 1px solid var(--sv-hairline);
+}
+/* The page passes under the bar: it blurs and dissolves into it instead of
+   being cut by a line. On a layer of its own, because a mask on the bar would
+   also fade the buttons. */
+.lv-bottombar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--sv-space-5) * -1) 0 0;
+  background: color-mix(in srgb, var(--sv-bg) 84%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--sv-space-5));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--sv-space-5));
+  pointer-events: none;
+}
+.lv-bottombar .lv-phonechip,
+.lv-bottombar .sv-btn {
+  background: var(--sv-surface-raised);
 }
 /* The button takes the room the code leaves; in a long language it gets a row of its own. */
 .lv-bottombar > .sv-btn {
@@ -1149,7 +1178,23 @@
   /* Never taller than the screen: a long message scrolls inside the sheet and
      the button stays in reach on a small phone. */
   max-height: calc(100dvh - 2 * var(--sv-space-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  animation: lv-teammsg-in var(--sv-dur) var(--sv-ease);
+  animation: lv-teammsg-in 380ms var(--lv-glide);
+}
+.lv-teammsg.is-leaving {
+  animation: lv-teammsg-out 200ms ease-in forwards;
+}
+/* A question that has to be answered first: the screen behind it steps back. */
+.lv-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  background: color-mix(in srgb, var(--sv-bg) 70%, transparent);
+  animation: lv-fade-in var(--sv-dur) ease-out;
+}
+.lv-dim.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-in;
 }
 .lv-teammsg > * {
   flex: none;
@@ -1179,10 +1224,15 @@
   /* Above a team message and the help sheet: it answers the tap that is happening now. */
   z-index: 12;
 }
+/* Up from below the screen, and back down the same way. */
 @keyframes lv-teammsg-in {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(calc(100% + var(--sv-space-6)));
+  }
+}
+@keyframes lv-teammsg-out {
+  to {
+    transform: translateY(calc(100% + var(--sv-space-6)));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1202,32 +1252,58 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: color-mix(in srgb, var(--sv-bg) 70%, transparent);
-  animation: lv-teammsg-in var(--sv-dur) var(--sv-ease);
+  overflow: hidden;
 }
+/* Leaving, only the sheet itself can still be caught; the screen under it is free again. */
+.lv-help.is-leaving {
+  pointer-events: none;
+}
+.lv-help.is-leaving .lv-help__box {
+  pointer-events: auto;
+}
+.lv-help__scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--sv-bg) 70%, transparent);
+}
+/* Moved by BottomSheet.tsx. The long flat shadow is the sheet carrying on
+   below the screen: pulled up, no gap opens under it. */
 .lv-help__box {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--sv-space-4);
   width: 100%;
   max-width: 34rem;
-  max-height: 100dvh;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--sv-space-5));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--sv-space-4) var(--sv-space-4) calc(var(--sv-space-5) + env(safe-area-inset-bottom, 0px));
+  padding: 0 var(--sv-space-4) calc(var(--sv-space-5) + env(safe-area-inset-bottom, 0px));
   background: var(--sv-surface);
-  border-top: 2px solid var(--sv-accent);
-  border-radius: var(--sv-radius-lg) var(--sv-radius-lg) 0 0;
-  box-shadow: var(--sv-shadow);
+  border-radius: 28px 28px 0 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12rem 0 0 var(--sv-surface),
+    0 -16px 48px -12px rgba(0, 0, 0, 0.55);
+}
+/* On its way it belongs to the finger wherever it is touched. */
+.lv-help__box.is-moving,
+.lv-help__box.is-moving * {
+  touch-action: none;
 }
 @media (min-width: 40rem) {
   .lv-help {
     align-items: center;
   }
   .lv-help__box {
-    border: 2px solid var(--sv-accent);
-    border-radius: var(--sv-radius-lg);
+    border-radius: 28px;
     max-height: 90dvh;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 24px 64px -16px rgba(0, 0, 0, 0.65);
+  }
+  .lv-help__grab {
+    visibility: hidden;
   }
 }
 /* "Opțiuni" on the reading screen: the listening screen's rows and footer, in the same sheet as the help. */
@@ -1244,10 +1320,34 @@
 .lv-options .lv-screennote {
   margin: 0;
 }
+/* The part the finger holds. It stays at the top while a long sheet scrolls,
+   so the way out never scrolls away. */
 .lv-help__top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--sv-space-2);
+  margin-inline: calc(var(--sv-space-4) * -1);
+  padding: var(--sv-space-5) var(--sv-space-4) var(--sv-space-1);
+  border-radius: 28px 28px 0 0;
+  background: var(--sv-surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lv-help__grab {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: 40px;
+  height: 5px;
+  border-radius: var(--sv-radius-round);
+  background: var(--sv-off);
 }
 .lv-help__title {
   flex: 1;
@@ -1305,10 +1405,6 @@ button.lv-help__icon:hover {
   line-height: var(--sv-leading-snug);
   text-align: start;
   cursor: pointer;
-  transition: border-color var(--sv-dur-fast) var(--sv-ease);
-}
-.lv-help__issue:hover {
-  border-color: var(--sv-accent);
 }
 .lv-help__issue:disabled {
   opacity: 0.5;
@@ -1411,8 +1507,168 @@ button.lv-help__icon:hover {
   color: var(--sv-problem);
   font-size: var(--sv-text-xs);
 }
-@media (prefers-reduced-motion: reduce) {
-  .lv-help {
-    animation: none;
+
+/* ── Touch, arrival, small type (LISTENER-FEEL) ────────────────────────────
+   Every control answers on the press, at once, and lets go softly. Nothing
+   here decides colour. Reduced motion is honoured in global.css. */
+:root {
+  /* Fast away, long soft landing: a spring that never passes its place. */
+  --lv-glide: cubic-bezier(0.32, 0.72, 0, 1);
+}
+.lv button,
+.lv a,
+.lv label,
+.lv input,
+.lv-help button,
+.lv-help label,
+.lv-help input {
+  /* No wait for a second tap. */
+  touch-action: manipulation;
+}
+.lv .sv-btn,
+.lv .sv-pill,
+.lv .sv-round,
+.lv-lang,
+.lv-livetext,
+.lv-sizebtn > span,
+.lv-help .sv-btn,
+.lv-help .sv-pill,
+.lv-help__issue,
+.lv-help__icon {
+  transition:
+    transform 380ms var(--lv-glide),
+    background-color var(--sv-dur) ease-out,
+    border-color var(--sv-dur) ease-out,
+    opacity var(--sv-dur) ease-out;
+}
+.lv .sv-btn:active:not(:disabled),
+.lv .sv-pill:active,
+.lv-lang:active,
+.lv-help .sv-btn:active:not(:disabled),
+.lv-help .sv-pill:active,
+.lv-help__issue:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 80ms;
+}
+.lv-livetext:active {
+  transform: scale(0.98);
+  transition-duration: 80ms;
+}
+.lv .sv-round:active {
+  transform: scale(0.92);
+  transition-duration: 80ms;
+}
+.lv-sizebtn > span {
+  display: inline-block;
+}
+.lv-sizebtn:active:not(:disabled) > span,
+button.lv-help__icon:active {
+  transform: scale(0.86);
+  transition-duration: 80ms;
+}
+.lv-lang:active,
+.lv-livetext:active,
+.lv-help__issue:active:not(:disabled) {
+  background-color: var(--sv-surface-2);
+}
+@media (hover: hover) {
+  .lv-lang:hover,
+  .lv-livetext:hover {
+    border-color: var(--sv-text-muted);
+  }
+  .lv-help__issue:hover:not(:disabled) {
+    border-color: var(--sv-accent);
+  }
+}
+/* A finger does not hover: after a tap the "hover" colour would stay on. */
+@media (hover: none) {
+  .lv .sv-round:hover,
+  .lv .sv-btn--primary:hover:not(:disabled),
+  .lv-help .sv-btn--primary:hover:not(:disabled) {
+    background: var(--sv-accent);
+  }
+}
+
+/* The tapped language, while the server is being asked for it. */
+.lv-lang.is-asked .lv-lang__chosen {
+  animation: lv-asked 700ms ease-in-out infinite alternate;
+}
+@keyframes lv-asked {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* The switch's knob leans towards where it is going while it is held. */
+.lv .sv-switch__knob,
+.lv-help .sv-switch__knob {
+  transition:
+    transform 320ms var(--lv-glide),
+    width 320ms var(--lv-glide);
+}
+.lv .sv-switch:active:not(.is-disabled) .sv-switch__knob,
+.lv-help .sv-switch:active:not(.is-disabled) .sv-switch__knob {
+  width: 32px;
+}
+.lv .sv-switch:active:not(.is-disabled) .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob,
+.lv-help .sv-switch:active:not(.is-disabled) .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob {
+  transform: translateX(14px);
+}
+[dir='rtl'] .lv .sv-switch:active:not(.is-disabled) .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob,
+[dir='rtl'] .lv-help .sv-switch:active:not(.is-disabled) .sv-switch__input:checked ~ .sv-switch__track .sv-switch__knob {
+  transform: translateX(-14px);
+}
+
+/* A screen, and the live text's card, come up out of the dark rather than
+   snapping in. Opacity only: the screen holds fixed sheets, which a transform
+   would drag along. */
+@keyframes lv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.lv {
+  animation: lv-fade-in 260ms ease-out;
+}
+.lv-livetext {
+  animation: lv-fade-in 420ms ease-out;
+}
+/* Play turns into pause under the finger. */
+.lv .sv-round__icon {
+  animation: lv-icon-in 240ms var(--lv-glide);
+}
+@keyframes lv-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Small words breathe a little, large ones are drawn together. Through the
+   token, so joined scripts and CJK keep their own spacing. */
+.lv-lang__line,
+.lv-note,
+.lv-device,
+.lv-speakerpill,
+.lv-livetext__title,
+.lv-voice__label {
+  letter-spacing: calc(var(--sv-tracking-tight) * -0.4);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .lv-bottombar::before {
+    background: var(--sv-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .lv-help__scrim,
+  .lv-dim {
+    background: color-mix(in srgb, var(--sv-bg) 92%, transparent);
+  }
+}
+@media (prefers-contrast: more) {
+  .lv-help__box,
+  .lv-help__top {
+    box-shadow: inset 0 2px 0 var(--sv-text-muted);
   }
 }

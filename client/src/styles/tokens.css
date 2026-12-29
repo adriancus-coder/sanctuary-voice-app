@@ -41,7 +41,7 @@
   --sv-leading-read: 1.65; /* serif reading text gets more air */
 
   --sv-tracking-tight: -0.02em;
-  --sv-tracking-normal: 0;
+  --sv-tracking-normal: 0em; /* with its unit, so it can stand in a calc() */
 
   /* Spacing — an 8px rhythm with a couple of half-steps for tight groups. */
   --sv-space-1: 0.25rem;

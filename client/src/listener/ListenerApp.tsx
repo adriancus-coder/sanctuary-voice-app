@@ -84,6 +84,15 @@ export function ListenerApp(): JSX.Element {
   /** Whether audio data was arriving at the last look (null = unknown). */
   const audioOk = useRef<boolean | null>(null);
 
+  // Safari on iPhone shows a pressed state (:active) only on a page that listens for touches.
+  useEffect(() => {
+    const nothing = (): void => undefined;
+    document.addEventListener('touchstart', nothing, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', nothing);
+    };
+  }, []);
+
   useEffect(() => {
     void bootstrap();
     // Tell the team's panel what this phone is doing: on every change, when the

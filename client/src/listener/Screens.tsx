@@ -12,6 +12,7 @@ import { Balance, Button, RoundButton, Pill, Switch, VoiceBars, Icon, BrandMark,
 import { t, bundle } from './i18n.ts';
 import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
+import { BottomSheet } from './BottomSheet.tsx';
 import { InstallCard } from './InstallCard.tsx';
 import type { EventLanguage } from './api.ts';
 
@@ -72,8 +73,12 @@ function AndroidAppLink(): JSX.Element | null {
 }
 
 export function ChooseLanguage({ languages, remembered, preselect, onChoose }: ChooseProps): JSX.Element {
+  // The order is settled when the screen opens: a tapped tile lights up where it is instead of jumping to the front.
+  const [first] = useState(remembered);
+  /** The language tapped, while the server is being asked for it. */
+  const [asked, setAsked] = useState<string | null>(null);
   const ordered = [...languages].sort((a, b) => {
-    const rank = (c: string) => (c === remembered ? 0 : c === preselect ? 1 : 2);
+    const rank = (c: string) => (c === first ? 0 : c === preselect ? 1 : 2);
     return rank(a.code) - rank(b.code);
   });
   const churchName = S.church.value?.church.name ?? '';
@@ -101,10 +106,12 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
             <button
               key={lang.code}
               type="button"
-              class={['lv-lang', highlighted ? 'is-highlighted' : ''].filter(Boolean).join(' ')}
+              aria-busy={asked === lang.code}
+              class={['lv-lang', highlighted ? 'is-highlighted' : '', asked === lang.code ? 'is-asked' : ''].filter(Boolean).join(' ')}
               lang={lang.code}
               dir={lang.dir}
               onClick={() => {
+                setAsked(lang.code);
                 onChoose(lang.code);
               }}
             >
@@ -173,14 +180,14 @@ export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): J
  * remotely, so this is their tool.
  */
 function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | null {
-  const message = S.operatorMessage.value;
+  const [message, leaving] = useLeaving(S.operatorMessage.value);
   if (message === null) return null;
   const presetKey: Record<string, string> = { 'start-audio': 'msg.startAudio', volume: 'msg.volume', headphones: 'msg.headphones' };
   const key = message.preset !== null ? presetKey[message.preset] : undefined;
   const text = message.text ?? (key !== undefined ? t(key) : '');
   if (text === '') return null;
   return (
-    <Sheet class="lv-teammsg" labelledBy="lv-teammsg-label" describedBy="lv-teammsg-text" focusKey={text}>
+    <Sheet class="lv-teammsg" labelledBy="lv-teammsg-label" describedBy="lv-teammsg-text" focusKey={text} leaving={leaving}>
       <p class="lv-teammsg__label" id="lv-teammsg-label">
         <Icon name="alert" size={18} /> {t('msg.fromTeam')}
       </p>
@@ -194,29 +201,59 @@ function TeamMessage({ onDismiss }: { onDismiss: () => void }): JSX.Element | nu
   );
 }
 
+/** How long a message takes to leave; the same as `lv-teammsg-out` in listener.css. */
+const LEAVE_MS = 200;
+
+/** Keeps the last value for the moment it takes to leave the screen: [what to show, whether it is leaving]. */
+function useLeaving<T>(value: T | null): readonly [T | null, boolean] {
+  const [last, setLast] = useState<T | null>(value);
+  useEffect(() => {
+    if (value !== null) {
+      setLast(value);
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        setLast(null);
+      },
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LEAVE_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value]);
+  return [value ?? last, value === null];
+}
+
 /**
  * The raised sheet a team message or the headphones question stands in. While
  * it is open the keyboard / screen-reader focus is on its first button (a new
  * message moves it there again), and when it closes focus goes back to where
- * the person was, instead of being lost at the top of the page.
+ * the person was, instead of being lost at the top of the page. It leaves the
+ * way it came; meanwhile it takes no taps. `dim`: the screen behind steps back,
+ * for a question that has to be answered first.
  */
-function Sheet({ class: className, labelledBy, describedBy, focusKey, children }: { class: string; labelledBy: string; describedBy: string; focusKey: string; children: ComponentChildren }): JSX.Element {
+function Sheet({ class: className, labelledBy, describedBy, focusKey, leaving, dim, children }: { class: string; labelledBy: string; describedBy: string; focusKey: string; leaving: boolean; dim?: boolean; children: ComponentChildren }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
-  const returnTo = useRef<Element | null>(null);
   useEffect(() => {
-    returnTo.current = document.activeElement;
+    if (leaving) return;
+    const returnTo = document.activeElement;
     return () => {
-      const back = returnTo.current;
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      const active = document.activeElement;
+      const free = active === null || active === document.body || box.current?.contains(active) === true;
+      if (free && returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
     };
-  }, []);
+  }, [leaving]);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-  }, [focusKey]);
+    if (!leaving) box.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [focusKey, leaving]);
   return (
-    <div class={className} ref={box} role="alertdialog" aria-labelledby={labelledBy} aria-describedby={describedBy}>
-      {children}
-    </div>
+    <>
+      {dim === true ? <div class={leaving ? 'lv-dim is-leaving' : 'lv-dim'} /> : null}
+      <div class={leaving ? `${className} is-leaving` : className} ref={box} role="alertdialog" inert={leaving} aria-labelledby={labelledBy} aria-describedby={describedBy}>
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -226,9 +263,10 @@ function Sheet({ class: className, labelledBy, describedBy, focusKey, children }
  * headphones, so this is the person's word, not a measurement.)
  */
 function ConfirmHeadphones({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }): JSX.Element | null {
-  if (!S.askingHeadphones.value) return null;
+  const [asking, leaving] = useLeaving(S.askingHeadphones.value ? true : null);
+  if (asking === null) return null;
   return (
-    <Sheet class="lv-teammsg lv-hpconfirm" labelledBy="lv-hp-title" describedBy="lv-hp-text" focusKey="headphones">
+    <Sheet dim leaving={leaving} class="lv-teammsg lv-hpconfirm" labelledBy="lv-hp-title" describedBy="lv-hp-text" focusKey="headphones">
       <p class="lv-teammsg__label" id="lv-hp-title">
         <Icon name="headphones" size={18} /> {t('headphones.confirmTitle')}
       </p>
@@ -460,55 +498,35 @@ function PhoneAndHelp({ onProblem }: { onProblem: () => void }): JSX.Element {
  * and the same footer as on the listening screen.
  */
 function Options({ onClose, ...props }: ListenProps & { onClose: () => void }): JSX.Element {
-  const box = useRef<HTMLDivElement>(null);
-  // Focus goes to the sheet's title, and back to where the person was when it closes. Escape closes it.
-  useEffect(() => {
-    const returnTo = document.activeElement;
-    box.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-    };
-  }, []);
   return (
-    <div
-      class="lv-help lv-options"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="lv-options-title"
-      onClick={(e) => {
-        // A tap beside the sheet closes it.
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <BottomSheet
+      class="lv-options"
+      titleId="lv-options-title"
+      title={t('read.options')}
+      onClosed={onClose}
+      closeBeside
+      start={
+        <span class="lv-help__icon lv-help__icon--mark" aria-hidden="true">
+          <Icon name="settings" />
+        </span>
+      }
     >
-      <div class="lv-help__box" ref={box}>
-        <header class="lv-help__top">
-          <span class="lv-help__icon lv-help__icon--mark" aria-hidden="true">
-            <Icon name="settings" />
-          </span>
-          <h2 class="lv-help__title" id="lv-options-title" tabIndex={-1}>
-            {t('read.options')}
-          </h2>
-          <button type="button" class="lv-help__icon" aria-label={t('help.close')} onClick={onClose}>
-            <Icon name="close" />
-          </button>
-        </header>
-        <OptionRows {...props} songRow languageRow />
-        <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
-        <div class="lv-options__foot">
-          <PhoneAndHelp
-            onProblem={() => {
-              onClose();
-              props.onProblem();
-            }}
-          />
-        </div>
-      </div>
-    </div>
+      {(close) => (
+        <>
+          <OptionRows {...props} songRow languageRow />
+          <p class="lv-note lv-screennote">{t('listen.screenStaysOn')}</p>
+          <div class="lv-options__foot">
+            <PhoneAndHelp
+              onProblem={() => {
+                // The help rises over the options while they leave.
+                props.onProblem();
+                close();
+              }}
+            />
+          </div>
+        </>
+      )}
+    </BottomSheet>
   );
 }
 

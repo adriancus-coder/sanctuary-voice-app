@@ -949,3 +949,22 @@ Holding back silence after 3 s, and sending the kept second in one burst, made t
 - **Browser pass**: `LIVEKIT_SERVER=<binary> node scripts/browser-silence-gentle.ts [out]`.
 - **Not verified**: how it sounds with real Gemini. The Gemini adapter's own reconnect still replays up to
   3 s (`MAX_PENDING_AUDIO_MS`) at once.
+
+## LISTENER-FEEL (2026-12-29)
+
+How the participant page moves and answers the finger, after the `apple-design` skill. The look
+(navy, tiles, the amber button) is the owner's mockup and stays.
+
+- **Sheets** (`client/src/listener/BottomSheet.tsx`, numbers in `src/lib/spring.ts`): "Opțiuni" and
+  "Am o problemă" rise on a spring, are dragged by their header 1:1, are judged by where a flick is
+  heading, and can be caught anywhere while moving. `onClosed` fires when the sheet has left. From
+  40rem up it is a centred card, not dragged.
+- **Team message and headphones question**: come from below and leave the same way; they are not dragged
+  away, because they need an answer. The headphones question dims the screen behind.
+- **Touch**: every control answers on the press. iPhone Safari shows `:active` only on a page with a touch
+  listener, hence the empty one in `ListenerApp.tsx`. Hover colours only where there is hover.
+- **Choose screen**: the tapped tile stays where it is and shows it is being fetched (`aria-busy`).
+- **Battery**: the voice bars and the glow animate transform and opacity only, no layout while playing.
+- **Letter spacing** goes through `--sv-tracking-tight`, so Arabic, CJK etc. keep theirs.
+- **Browser pass**: `node scripts/browser-listener-feel.ts [out] [--pictures]`.
+- **Not verified**: a real iPhone or Android (feel, `:active` in Safari, blur speed on an old phone).
