@@ -245,6 +245,20 @@
   gap: var(--sv-space-2);
 }
 
+/* NEXT-START-NOTICE: the button, or that it is on with the way back. */
+.lv-notify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-1);
+}
+.lv-notify__on {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+}
+
 /* NEXT-PROGRAM: when the church's next program is. */
 .lv-program {
   display: flex;

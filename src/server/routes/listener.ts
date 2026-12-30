@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.ts';
 import { notFound } from '../errors.ts';
 import { LISTENER_LOCALES } from '../../i18n/catalog.ts';
-import { resolveBundle, nativeName, listenLine, chooseLine, builtInLocale } from '../../i18n/resolve.ts';
+import { resolveBundle, nativeName, listenLine, chooseLine } from '../../i18n/resolve.ts';
 import { directionOf } from '../../i18n/catalog.ts';
 import { resolveTeamBundle } from '../../i18n/team-catalog.ts';
 import type { ListenerLanguage } from '../live/realtime.ts';
@@ -34,10 +34,7 @@ function demoView(ctx: AppContext, churchId: string): { demoEnded?: true; liveLi
 /** The church's event languages as the listener's choose-language screen shows them. */
 export function listenerLanguages(ctx: AppContext, churchId: string): ListenerLanguage[] {
   return ctx.churchLanguages.list(churchId).map((l) => {
-    // The church's own strings for the language, as its bundle would carry them:
-    // reviewed edits over a built-in catalog, generated drafts for any other.
-    const code = l.code.toLowerCase();
-    const overrides = builtInLocale(code) !== null ? ctx.interfaceStrings.reviewedBundle(churchId, code) : ctx.interfaceStrings.bundle(churchId, code);
+    const overrides = ctx.interfaceStrings.overrides(churchId, l.code);
     return {
       code: l.code,
       nativeName: l.nativeName ?? nativeName(l.code),
@@ -70,6 +67,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       songOriginal: ctx.churchSettings.get(church.id).songOriginal,
       // NEXT-PROGRAM: the coming programs from the worship app; a few, so an open page can move on to the next by itself.
       programs: ctx.bridgeStore.programs(church.id, 3),
+      // NEXT-START-NOTICE: what a phone subscribes with.
+      pushKey: ctx.startNotice.publicKey,
       // DEMO-CHURCH: the demo's last day has passed (the page says so); today's live minutes are spent.
       ...demoView(ctx, church.id),
     });

@@ -27,6 +27,8 @@ export interface ChurchInfo {
   readonly songOriginal?: boolean;
   /** NEXT-PROGRAM: the church's coming programs, the soonest first (absent from an older server). */
   readonly programs?: readonly Program[];
+  /** NEXT-START-NOTICE: the server's key for notifications (absent from an older server: none are offered). */
+  readonly pushKey?: string;
   /** DEMO-CHURCH: the church's demo has ended (absent otherwise). */
   readonly demoEnded?: boolean;
   /** DEMO-CHURCH: today's live translation time of the demo is spent (absent otherwise). */

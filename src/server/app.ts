@@ -23,6 +23,7 @@ import { registerLiveRoutes } from './routes/live.ts';
 import { registerLiveStatusRoutes } from './routes/live-status.ts';
 import { registerOperatorRoutes } from './routes/operator.ts';
 import { registerListenerRoutes } from './routes/listener.ts';
+import { registerNotifyRoutes } from './routes/notify.ts';
 import { registerBridgeRoutes } from './routes/bridge.ts';
 import { registerLineOutRoutes } from './routes/lineout.ts';
 import { registerFrontRoutes } from './routes/front.ts';
@@ -123,6 +124,7 @@ export async function buildApp(ctx: AppContext, options: BuildOptions = {}): Pro
   registerLiveStatusRoutes(app, ctx);
   registerOperatorRoutes(app, ctx);
   registerListenerRoutes(app, ctx);
+  registerNotifyRoutes(app, ctx);
   registerBridgeRoutes(app, ctx);
   registerWorshipPanelRoutes(app, ctx);
   registerLineOutRoutes(app, ctx);

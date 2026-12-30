@@ -25,6 +25,8 @@ providers named below.
 | The language chosen on the front page, if the visitor changed it | The browser's own storage (`localStorage`) | Until the person clears the site's data |
 | The device code, the language last used, first and last time seen, number of services, and a name **if the team typed one** for that phone | The app's database (`device_history`) | Deleted 30 days after the phone was last seen |
 | Per connection: device code, language, the kind of phone and browser, start and end time, last state (listening, reading, left), whether a problem was reported, whether the connection was weak, and the measured delivery delay (average, maximum, number of samples) | The app's database (`listener_diagnostic`) | Deleted after 30 days (a daily job) |
+| Only if the person taps "Tell me when it starts": the phone's push address and keys (made by its browser), the language and the device code | The app's database (`push_subscription`) | Until the person turns it off, or the push service says the address is gone |
+| The notification itself (the church's name and "the translation has started"), encrypted for that phone | Passes through the browser maker's push service (Apple, Google, Mozilla or Microsoft) | At most an hour, if the phone is off |
 | A blocked phone's device code | The app's database (`blocked_device`) | Until the team unblocks it |
 | Live state while connected (playing, visible, audio arriving, playback delay) | Memory only | Gone when the phone disconnects |
 

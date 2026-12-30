@@ -8,6 +8,7 @@
 import type { DB } from '../db/db.ts';
 import { nowIso } from '../ids.ts';
 import type { Strings } from '../../i18n/catalog.ts';
+import { builtInLocale } from '../../i18n/resolve.ts';
 
 export interface InterfaceStringRow {
   readonly key: string;
@@ -45,6 +46,12 @@ export class InterfaceStringStore {
     const out: Strings = {};
     for (const r of rows) out[r.key] = r.value;
     return out;
+  }
+
+  /** What the church's bundle carries: reviewed edits over a built-in catalog, generated drafts for any other. */
+  overrides(churchId: string, lang: string): Strings {
+    const code = lang.toLowerCase();
+    return builtInLocale(code) !== null ? this.reviewedBundle(churchId, code) : this.bundle(churchId, code);
   }
 
   /** Everything for a language (reviewed or not), for the owner's review screen. */

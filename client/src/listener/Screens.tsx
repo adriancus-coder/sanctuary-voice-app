@@ -15,6 +15,7 @@ import { isNativeApp } from '../native.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { InstallCard } from './InstallCard.tsx';
 import { NextProgram } from './NextProgram.tsx';
+import { NotifyCard } from './NotifyCard.tsx';
 import type { EventLanguage } from './api.ts';
 
 /** Only when the church's languages are not known (yet): the four the app started with. */
@@ -162,6 +163,7 @@ export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): J
         <h2 class="lv-heading">{t('waiting.none')}</h2>
         <p class="lv-note">{t(S.dayLimit.value ? 'waiting.dayLimit' : 'waiting.note')}</p>
         <NextProgram />
+        <NotifyCard />
       </div>
       <InstallCard />
       <div class="lv-foot">
