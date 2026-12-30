@@ -25,7 +25,7 @@ describe('migrate', () => {
 
   it('only applies outstanding migrations', () => {
     const db = new Database(':memory:');
-    db.pragma('user_version = 1');
+    migrate(db, MIGRATIONS.slice(0, 1));
     const result = migrate(db);
     assert.ok(!result.applied.includes('1:church'));
     db.close();

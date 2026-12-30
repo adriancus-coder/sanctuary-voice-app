@@ -623,6 +623,18 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec("ALTER TABLE church_settings ADD COLUMN silence_mode TEXT NOT NULL DEFAULT 'light' CHECK (silence_mode IN ('off', 'light', 'normal'))");
     },
   },
+  {
+    // CHURCH-ICON: which drawn icon set the participant app has on the home screen; NULL = the usual mark.
+    version: 26,
+    name: 'church_app_icon',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE church ADD COLUMN app_icon TEXT;
+        -- The owner asked for "BPMS translate" on their own church's icon only.
+        UPDATE church SET app_icon = 'bpms' WHERE name LIKE 'Maranata-Over%';
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
