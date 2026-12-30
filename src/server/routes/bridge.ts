@@ -9,6 +9,7 @@
  *   GET  /api/bridge/events    Bearer pairingToken             → the church's single live service
  *   POST /api/bridge/connect   Bearer pairingToken { svEventId, worshipEventName } → bridgeToken …
  *   POST /api/bridge/unpair    Bearer pairingToken
+ *   POST /api/bridge/programs  Bearer pairingToken { programs } → the coming programs, for the participant page
  *   POST /api/bridge/exchange  { code }                        → bridgeToken … (connect with a typed code)
  *   POST /api/bridge/revoke    Bearer bridgeToken
  *   GET  /api/bridge/status    Bearer bridgeToken
@@ -29,6 +30,27 @@ import type { BridgeConnection } from '../bridge/store.ts';
 const WIRE_LIMIT = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
 /** Guessing a 6-character code must not be practical. */
 const CODE_LIMIT = { config: { rateLimit: { max: 8, timeWindow: '1 minute' } } };
+
+/** NEXT-PROGRAM: name, date and time only; nothing else of the worship app's event is taken. */
+const programSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  date: z.iso.date(),
+  time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable(),
+  startsAt: z.int().nonnegative(),
+  timeZone: z.string().max(64).refine(isTimeZone),
+});
+const programsSchema = z.object({ programs: z.array(programSchema).max(20) });
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function bearer(request: FastifyRequest): string | null {
   const header = request.headers.authorization;
@@ -94,6 +116,16 @@ export function registerBridgeRoutes(app: FastifyInstance, ctx: AppContext): voi
     if (!pairing) return fail(reply, 401, 'unpaired');
     ctx.bridgeStore.releasePairing(pairing.churchId, pairing.id);
     return reply.send({ ok: true });
+  });
+
+  app.post('/api/bridge/programs', WIRE_LIMIT, (request, reply) => {
+    const token = bearer(request);
+    const pairing = token !== null ? ctx.bridgeStore.pairingByToken(token) : undefined;
+    if (!pairing) return fail(reply, 401, 'unpaired');
+    const body = programsSchema.safeParse(request.body);
+    if (!body.success) return fail(reply, 400, 'invalid_programs');
+    ctx.bridgeStore.setPrograms(pairing.id, body.data.programs);
+    return reply.send({ ok: true, count: body.data.programs.length });
   });
 
   // ── Wire: one event ──────────────────────────────────────────────────────

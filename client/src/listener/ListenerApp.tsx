@@ -29,6 +29,8 @@ import { helpSteps, type HelpIssue, type HelpStep, type HelpView } from '../../.
 
 /** How often the choose-language screen checks for a language added since it opened. */
 const CHOOSE_REFRESH_MS = 30_000;
+/** How old the church's coming programs may get on a page that stays open. */
+const PROGRAMS_REFRESH_MS = 10 * 60_000;
 
 function slugFromPath(): string {
   const seg = location.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
@@ -143,6 +145,12 @@ export function ListenerApp(): JSX.Element {
         document.removeEventListener('visibilitychange', onShow);
       };
     });
+    // NEXT-PROGRAM: a page left open (or an installed app returned to days later) learns of a changed program.
+    const onReturn = (): void => {
+      if (document.visibilityState === 'visible' && S.phase.peek() === 'live' && Date.now() - languagesFetchedAt.current > PROGRAMS_REFRESH_MS) void refreshLanguages();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    const programsTimer = setInterval(onReturn, PROGRAMS_REFRESH_MS);
     const timer = setInterval(() => {
       void audio.current?.playout().then((p) => {
         audioOk.current = p.audioOk;
@@ -158,6 +166,8 @@ export function ListenerApp(): JSX.Element {
       stopWatching();
       strings.current?.stop();
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', onReturn);
+      clearInterval(programsTimer);
       clearInterval(timer);
       teardown();
     };
@@ -255,6 +265,8 @@ export function ListenerApp(): JSX.Element {
       const info = await fetchChurch(slug.current);
       languagesFetchedAt.current = Date.now();
       setLanguages(info.languages);
+      const current = S.church.peek();
+      if (current !== null) S.church.value = { ...current, programs: info.programs ?? [] };
     } catch {
       /* keep what is on screen */
     }

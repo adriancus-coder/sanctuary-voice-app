@@ -636,6 +636,46 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    // NEXT-PROGRAM: the church's coming programs as its worship app sent them (JSON: name, date,
+    // time), shown on the participant page. They live and end with the pairing.
+    version: 27,
+    name: 'bridge_programs',
+    up: (db) => {
+      db.exec('ALTER TABLE bridge_pairing ADD COLUMN programs TEXT');
+    },
+  },
+  {
+    // NEXT-START-NOTICE: the phones that asked to be told when the church's translation starts.
+    version: 28,
+    name: 'start_notice',
+    up: (db) => {
+      db.exec(`
+        -- A phone's push address (made by its browser), with the language to write in.
+        CREATE TABLE push_subscription (
+          church_id   TEXT NOT NULL REFERENCES church(id) ON DELETE CASCADE,
+          endpoint    TEXT NOT NULL,
+          p256dh      TEXT NOT NULL,
+          auth        TEXT NOT NULL,
+          language    TEXT NOT NULL,
+          device_code TEXT,
+          created_at  TEXT NOT NULL,
+          PRIMARY KEY (church_id, endpoint)
+        ) STRICT;
+        -- When the church's last announced event started or stopped (ms).
+        CREATE TABLE push_notice (
+          church_id TEXT PRIMARY KEY REFERENCES church(id) ON DELETE CASCADE,
+          last_at   INTEGER NOT NULL
+        ) STRICT;
+        -- This server's key pair for the push services: one row, made when first needed.
+        CREATE TABLE push_key (
+          id          INTEGER PRIMARY KEY CHECK (id = 1),
+          public_key  TEXT NOT NULL,
+          private_key TEXT NOT NULL
+        ) STRICT;
+      `);
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */

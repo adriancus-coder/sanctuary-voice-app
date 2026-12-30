@@ -54,6 +54,7 @@ Server to server, called by the worship app's server. Answers are
 | `POST /api/bridge/exchange` `{ code }` | a typed connection code | Same result as connect |
 | `GET /api/bridge/status` | bridge token | Whether the connection is still valid, and `songTranslation: { available, quotaSpentUntil }`: whether song lyrics can be translated now, and if the Google key's daily limit is spent, until when (ms) |
 | `POST /api/bridge/revoke` | bridge token | Ends this connection |
+| `POST /api/bridge/programs` `{ programs: [{ name, date, time, startsAt, timeZone }] }` | pairing token | The church's coming programs (at most 20), shown publicly on the participant page; replaces the last list, empty shows nothing |
 | `POST /api/bridge/unpair` | pairing token | Ends the pairing |
 
 Live events use Socket.IO, namespace `/bridge`, with the bridge token in the

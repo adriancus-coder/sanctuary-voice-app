@@ -39,6 +39,9 @@ import { SongPause } from './live/song-pause.ts';
 import { EngineUsage } from './live/engine-usage.ts';
 import { DemoMinutes } from './live/demo-minutes.ts';
 import { LiveEventLog } from './live/event-log.ts';
+import { StartNotice, type StartNoticeDeps } from './push/start-notice.ts';
+import { resolveBundle } from '../i18n/resolve.ts';
+import { churchIcon } from '../lib/church-icon.ts';
 import { GlossaryStore, hintsFor, liveInstruction } from './glossary/glossary.ts';
 
 export interface AppContext {
@@ -97,6 +100,8 @@ export interface AppContext {
   readonly engineUsage: EngineUsage;
   /** LIVE-STATUS: every live event as a log line and, the last 500 per church for 7 days, in the database. */
   readonly liveEvents: LiveEventLog;
+  /** NEXT-START-NOTICE: tells the phones that asked when the live translation starts. */
+  readonly startNotice: StartNotice;
 }
 
 export interface ContextOverrides {
@@ -117,6 +122,8 @@ export interface ContextOverrides {
   readonly helpTriage?: HelpTriage | null;
   /** The clock of the demo minutes and of the engine-minutes (tests move it by hand). */
   readonly demoNow?: () => number;
+  /** The push services, the clock and the first minute of the start notice (tests replace them). */
+  readonly startNotice?: Pick<StartNoticeDeps, 'fetch' | 'now' | 'announceAfterMs'>;
 }
 
 export function createContext(input: { config: Config; db: DB; log: Logger }, overrides: ContextOverrides = {}): AppContext {
@@ -195,6 +202,28 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     ...(overrides.demoNow !== undefined ? { now: overrides.demoNow } : {}),
   });
   const bridge = new BridgeHub({ store: bridgeStore, songs, songPause, live, log, languagesOf, sendsText: (churchId) => churchSettings.get(churchId).bridgeText });
+  const startNotice = new StartNotice({
+    db,
+    log,
+    subject: config.publicBaseUrl,
+    isRunning: (churchId) => live.isRunning(churchId),
+    watching: (churchId) => new Set(hub.listeners(churchId).filter((l) => l.role === 'listener' && l.diag?.['visible'] === true).map((l) => l.deviceCode)),
+    message: (churchId, language) => {
+      const church = churches.getById(churchId);
+      if (!church) return null;
+      const body = resolveBundle(language, interfaceStrings.overrides(churchId, language)).strings['push.started'] ?? '';
+      return { title: church.name, body, url: `/${church.slug}`, icon: churchIcon(church.appIcon).small };
+    },
+    ...overrides.startNotice,
+  });
+  live.tap({
+    onStarted: (churchId) => {
+      startNotice.started(churchId);
+    },
+    onStopped: (churchId) => {
+      startNotice.stopped(churchId);
+    },
+  });
   return {
     config,
     db,
@@ -237,5 +266,6 @@ export function createContext(input: { config: Config; db: DB; log: Logger }, ov
     demoMinutes,
     engineUsage,
     liveEvents,
+    startNotice,
   };
 }

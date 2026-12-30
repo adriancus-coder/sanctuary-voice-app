@@ -3,6 +3,8 @@
  * resolved string bundle in the chosen language, and the exchange of a language
  * for a LiveKit token + device code. All public (no account).
  */
+import type { Program } from '../../../src/lib/program.ts';
+
 export interface EventLanguage {
   readonly code: string;
   readonly nativeName: string;
@@ -23,6 +25,10 @@ export interface ChurchInfo {
   readonly showFlags?: boolean;
   /** The team allows the mixer's own sound at songs (absent from an older server: not allowed). */
   readonly songOriginal?: boolean;
+  /** NEXT-PROGRAM: the church's coming programs, the soonest first (absent from an older server). */
+  readonly programs?: readonly Program[];
+  /** NEXT-START-NOTICE: the server's key for notifications (absent from an older server: none are offered). */
+  readonly pushKey?: string;
   /** DEMO-CHURCH: the church's demo has ended (absent otherwise). */
   readonly demoEnded?: boolean;
   /** DEMO-CHURCH: today's live translation time of the demo is spent (absent otherwise). */

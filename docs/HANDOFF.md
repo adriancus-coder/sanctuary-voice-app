@@ -980,3 +980,28 @@ How the participant page moves and answers the finger, after the `apple-design` 
 - Another set: `node scripts/draw-church-icon.ts <set> <row 1> <row 2>`, add the name to
   `CHURCH_ICON_SETS`, set the column.
 - An icon already on an iPhone does not change: remove it and add it again.
+
+## PROGRAM and START-NOTICE (2026-12-30)
+
+**The next program.** The worship app sends its coming events (`POST /api/bridge/programs`, pairing
+token; name, date, time, moment, time zone) when its owner turns that on (Setări → Sanctuary Voice there;
+off by default). Kept as JSON on the pairing (`bridge_pairing.programs`, migration 27), so unpairing ends
+it. `GET /api/churches/:slug` gives the next three; the page picks the first by its own clock
+(`src/lib/program.ts`), so it moves on without asking. A program stays "next" for an hour after its start.
+Times are the church's, wherever the phone is. The name is shown as written, not translated.
+
+**The waiting screen** says "No event has started yet" (`waiting.none`; "Starting soon" is gone, it was
+shown days ahead too).
+
+**The start notice** (`src/server/push/`): "Tell me when it starts" on the waiting screen.
+
+- Web push with `node:crypto`, ported from the worship app. The server makes its key pair on first use and
+  keeps it in the database (`push_key`, migration 28): no Render setting. Losing that row silences every
+  phone until its page is opened again.
+- Sent a minute after the live translation starts, if it still runs. Not again when the last announced
+  event stopped less than 30 minutes ago (`push_notice`). A sound check longer than a minute is announced.
+- A phone with the page open on its screen is left out. An address the push service calls gone is deleted.
+- Only the browsers' own push hosts are accepted (`isPushEndpoint`): the address comes from the phone.
+- iPhone: only in the app on the home screen (iOS 16.4+). In Safari and in the Android shell app nothing is offered.
+- **Browser pass**: `node scripts/browser-next-program.ts [out]` (stand-in for the push service).
+- **Not verified**: a notice through Apple's or Google's real service, on a real phone.

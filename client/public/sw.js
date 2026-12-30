@@ -93,3 +93,33 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// "Tell me when it starts": the server's notice, already in the person's language.
+self.addEventListener('push', (event) => {
+  let notice = {};
+  try {
+    notice = event.data ? event.data.json() : {};
+  } catch {
+    /* shown with the app's name alone: a push that shows nothing costs the phone's permission */
+  }
+  event.waitUntil(
+    self.registration.showNotification(notice.title || 'Sanctuary Voice', {
+      body: notice.body || '',
+      icon: notice.icon || '/icons/icon-192.png',
+      tag: `start:${notice.url || ''}`,
+      data: { url: notice.url || '/' },
+    }),
+  );
+});
+
+// A tap brings the church's page back, or opens it.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/', self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).pathname === target.pathname);
+      return open ? open.focus() : self.clients.openWindow(target.href);
+    }),
+  );
+});

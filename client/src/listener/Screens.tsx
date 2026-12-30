@@ -14,6 +14,8 @@ import * as S from './state.ts';
 import { isNativeApp } from '../native.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { InstallCard } from './InstallCard.tsx';
+import { NextProgram } from './NextProgram.tsx';
+import { NotifyCard } from './NotifyCard.tsx';
 import type { EventLanguage } from './api.ts';
 
 /** Only when the church's languages are not known (yet): the four the app started with. */
@@ -130,6 +132,7 @@ export function ChooseLanguage({ languages, remembered, preselect, onChoose }: C
           );
         })}
       </div>
+      <NextProgram />
       <div class="lv-hint">
         <span class="lv-tileicon" aria-hidden="true">
           <Icon name="headphones" size={22} />
@@ -157,8 +160,10 @@ export function Waiting({ onChangeLanguage, onDismissMessage }: WaitingProps): J
         </div>
       </header>
       <div class="lv-waiting-body">
-        <h2 class="lv-heading">{t('waiting.heading')}</h2>
+        <h2 class="lv-heading">{t('waiting.none')}</h2>
         <p class="lv-note">{t(S.dayLimit.value ? 'waiting.dayLimit' : 'waiting.note')}</p>
+        <NextProgram />
+        <NotifyCard />
       </div>
       <InstallCard />
       <div class="lv-foot">

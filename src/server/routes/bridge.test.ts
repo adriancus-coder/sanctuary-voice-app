@@ -528,3 +528,33 @@ describe('worship bridge: the /bridge socket', () => {
     await t.app.close();
   });
 });
+
+describe('NEXT-PROGRAM: the coming programs from the worship app', () => {
+  const soon = (hours: number, name: string) => {
+    const startsAt = Date.now() + hours * 3_600_000;
+    const iso = new Date(startsAt).toISOString();
+    return { name, date: iso.slice(0, 10), time: iso.slice(11, 16), startsAt, timeZone: 'UTC' };
+  };
+  const shown = async (t: TestApp, slug: string) => (await t.app.inject({ method: 'GET', url: `/api/churches/${slug}` })).json<{ programs: { name: string }[] }>().programs;
+
+  it('are public on the participant page, name and time only, the soonest first, and end with the pairing', async () => {
+    const t = await freshApp({}, stand());
+    const { jar, slug } = await setup(t, ['nb']);
+    assert.deepEqual(await shown(t, slug), []);
+    const { pairingToken } = await pairAndConnect(t, jar);
+    const send = (programs: object[], token: string | null = pairingToken) => wire(t.app, 'POST', '/api/bridge/programs', token, { programs });
+    assert.equal((await send([{ ...soon(48, 'Rugăciune'), notes: 'secret' }, soon(24, 'Serviciu'), soon(-3, 'Trecut')])).statusCode, 200);
+    const list = await shown(t, slug);
+    assert.deepEqual(list.map((p) => p.name), ['Serviciu', 'Rugăciune']);
+    assert.deepEqual(Object.keys(list[1] ?? {}).sort(), ['date', 'name', 'startsAt', 'time', 'timeZone']);
+
+    assert.equal((await send([soon(1, 'X')], 'wrong')).statusCode, 401);
+    assert.equal((await send([{ ...soon(1, 'X'), timeZone: 'Mars/Base' }])).statusCode, 400);
+    assert.equal((await send([{ ...soon(1, 'X'), date: 'tomorrow' }])).statusCode, 400);
+    assert.equal((await shown(t, slug)).length, 2, 'a refused list changes nothing');
+
+    await wire(t.app, 'POST', '/api/bridge/unpair', pairingToken, {});
+    assert.deepEqual(await shown(t, slug), []);
+    await t.app.close();
+  });
+});

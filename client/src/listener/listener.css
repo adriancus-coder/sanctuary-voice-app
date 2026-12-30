@@ -245,6 +245,53 @@
   gap: var(--sv-space-2);
 }
 
+/* NEXT-START-NOTICE: the button, or that it is on with the way back. */
+.lv-notify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-1);
+}
+.lv-notify__on {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-2);
+  margin: 0;
+}
+
+/* NEXT-PROGRAM: when the church's next program is. */
+.lv-program {
+  display: flex;
+  align-items: center;
+  gap: var(--sv-space-3);
+  width: 100%;
+  padding: var(--sv-space-4);
+  border-radius: var(--sv-radius);
+  border: 1px solid var(--sv-hairline);
+  background: var(--sv-surface-raised);
+  box-shadow: var(--sv-raise);
+  text-align: start;
+}
+.lv-program__words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+}
+.lv-program__when {
+  margin: 0;
+  font-size: var(--sv-text-lg);
+  font-weight: var(--sv-weight-semibold);
+  line-height: var(--sv-leading-snug);
+}
+.lv-program__when::first-letter {
+  text-transform: uppercase;
+}
+.lv-program__name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .lv-note {
   color: var(--sv-text-muted);
   font-size: var(--sv-text-sm);
