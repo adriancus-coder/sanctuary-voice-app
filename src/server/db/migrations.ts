@@ -630,8 +630,9 @@ export const MIGRATIONS: readonly Migration[] = [
     up: (db) => {
       db.exec(`
         ALTER TABLE church ADD COLUMN app_icon TEXT;
-        -- The owner asked for "BPMS translate" on their own church's icon only.
-        UPDATE church SET app_icon = 'bpms' WHERE name LIKE 'Maranata-Over%';
+        -- The owner asked for "BPMS translate" on their own church's icon only: its address on
+        -- the main site, or the name their phone shows (perhaps from the test server).
+        UPDATE church SET app_icon = 'bpms' WHERE slug = 'maranata-stavanger' OR name LIKE 'Maranata-Over%';
       `);
     },
   },

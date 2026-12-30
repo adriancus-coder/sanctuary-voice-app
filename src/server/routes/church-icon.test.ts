@@ -23,10 +23,12 @@ describe("CHURCH-ICON: a church's own home-screen icon", () => {
     const add = db.prepare("INSERT INTO church (id, slug, name, created_at, updated_at) VALUES (?, ?, ?, '', '')");
     add.run('a', 'maranata', 'Maranata-Oversettelse');
     add.run('b', 'maranata-oslo', 'Maranata Oslo');
+    add.run('c', 'maranata-stavanger', 'Maranata Stavanger');
     migrate(db);
     assert.deepEqual(db.prepare('SELECT id, app_icon FROM church ORDER BY id').all(), [
       { id: 'a', app_icon: 'bpms' },
       { id: 'b', app_icon: null },
+      { id: 'c', app_icon: 'bpms' },
     ]);
     db.close();
   });
