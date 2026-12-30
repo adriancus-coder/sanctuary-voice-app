@@ -968,3 +968,15 @@ How the participant page moves and answers the finger, after the `apple-design` 
 - **Letter spacing** goes through `--sv-tracking-tight`, so Arabic, CJK etc. keep theirs.
 - **Browser pass**: `node scripts/browser-listener-feel.ts [out] [--pictures]`.
 - **Not verified**: a real iPhone or Android (feel, `:active` in Safari, blur speed on an old phone).
+
+## CHURCH-ICON (2026-12-30)
+
+- A church can have its own icon on the home screen: `church.app_icon` names a drawn set
+  (`src/lib/church-icon.ts`), used by the church's page (iPhone) and its manifest (Android). NULL is
+  the usual mark. Only `bpms` ("BPMS" over "translate") exists.
+- Migration 26 gives it to the owner's own church: address `maranata-stavanger`, or a name that begins
+  "Maranata-Over" (what their phone shows). There is
+  no switch for it in Setări.
+- Another set: `node scripts/draw-church-icon.ts <set> <row 1> <row 2>`, add the name to
+  `CHURCH_ICON_SETS`, set the column.
+- An icon already on an iPhone does not change: remove it and add it again.

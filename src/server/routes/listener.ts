@@ -19,6 +19,7 @@ import { resolveBundle, nativeName, listenLine, chooseLine, builtInLocale } from
 import { directionOf } from '../../i18n/catalog.ts';
 import { resolveTeamBundle } from '../../i18n/team-catalog.ts';
 import type { ListenerLanguage } from '../live/realtime.ts';
+import { churchIcon } from '../../lib/church-icon.ts';
 import { isValidLanguage } from '../churches/language-code.ts';
 
 const PUBLIC_LIMIT = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
@@ -95,6 +96,7 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
     const slug = (request.params as { slug: string }).slug;
     const church = ctx.churches.getBySlug(slug);
     if (!church) throw notFound('No church at this address.');
+    const icon = churchIcon(church.appIcon);
     return reply.type('application/manifest+json').send({
       name: `${church.name} · Sanctuary Voice`,
       short_name: church.name.slice(0, 24),
@@ -105,9 +107,9 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       background_color: '#15193a',
       theme_color: '#15193a',
       icons: [
-        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: icon.small, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: icon.large, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: icon.maskable, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     });
   });

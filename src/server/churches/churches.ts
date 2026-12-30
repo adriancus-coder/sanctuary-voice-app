@@ -18,6 +18,8 @@ export interface Church {
   readonly demoUntil: string | null;
   /** Minutes of live translation allowed per day (Europe/Oslo); null = no limit. */
   readonly liveMinutesPerDay: number | null;
+  /** CHURCH-ICON: the church's own home-screen icon set (src/lib/church-icon.ts); null = the usual mark. */
+  readonly appIcon: string | null;
 }
 
 /** What the church account says about a church (claim `church_info`). */
@@ -34,6 +36,7 @@ interface ChurchRow {
   updated_at: string;
   demo_until: string | null;
   live_minutes_per_day: number | null;
+  app_icon: string | null;
 }
 
 const rowToChurch = (r: ChurchRow): Church => ({
@@ -44,6 +47,7 @@ const rowToChurch = (r: ChurchRow): Church => ({
   updatedAt: r.updated_at,
   demoUntil: r.demo_until,
   liveMinutesPerDay: r.live_minutes_per_day,
+  appIcon: r.app_icon,
 });
 
 /** A church with its demo row (DEMO-CHURCH), if any. */
@@ -88,7 +92,7 @@ export class ChurchStore {
     assertValidSlug(slug);
     if (this.getBySlug(slug)) throw conflict(`The address "${slug}" is already taken.`, 'slug_taken');
     const now = nowIso();
-    const church: Church = { id: newId('ch'), slug, name, createdAt: now, updatedAt: now, demoUntil: null, liveMinutesPerDay: null };
+    const church: Church = { id: newId('ch'), slug, name, createdAt: now, updatedAt: now, demoUntil: null, liveMinutesPerDay: null, appIcon: null };
     this.#db
       .prepare('INSERT INTO church (id, slug, name, created_at, updated_at) VALUES (@id, @slug, @name, @createdAt, @updatedAt)')
       .run(church);
