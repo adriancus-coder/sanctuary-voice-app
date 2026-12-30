@@ -7,6 +7,7 @@ import { randomInt } from 'node:crypto';
 import type { DB } from '../db/db.ts';
 import { newId, nowIso } from '../ids.ts';
 import { hashToken, issueToken } from '../auth/tokens.ts';
+import { upcomingPrograms, type Program } from '../../lib/program.ts';
 
 /** The worship app accepts 6–8 characters from this alphabet (no 0/1/I/L/O). */
 export const BRIDGE_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -137,6 +138,23 @@ export class BridgeStore {
       .prepare('SELECT id, church_id, worship_name, created_at, last_seen_at FROM bridge_pairing WHERE church_id = ? AND revoked_at IS NULL ORDER BY created_at')
       .all(churchId) as PairingRow[];
     return rows.map(toPairing);
+  }
+
+  // ── The coming programs (NEXT-PROGRAM) ───────────────────────────────────
+  /** What the worship app sent replaces what it sent before; an empty list shows nothing. */
+  setPrograms(pairingId: string, programs: readonly Program[]): void {
+    this.#db.prepare('UPDATE bridge_pairing SET programs = ? WHERE id = ? AND revoked_at IS NULL').run(programs.length > 0 ? JSON.stringify(programs) : null, pairingId);
+  }
+
+  /** The church's coming programs, the soonest first; the ones that have passed are left out. */
+  programs(churchId: string, limit: number): Program[] {
+    const rows = this.#db
+      .prepare('SELECT programs FROM bridge_pairing WHERE church_id = ? AND revoked_at IS NULL AND programs IS NOT NULL')
+      .all(churchId) as { programs: string }[];
+    return upcomingPrograms(
+      rows.flatMap((r) => JSON.parse(r.programs) as Program[]),
+      this.#now(),
+    ).slice(0, limit);
   }
 
   /** Ends a pairing and every event connection made through it. Returns those connections' ids. */

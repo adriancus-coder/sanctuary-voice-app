@@ -41,7 +41,7 @@ export const en: Strings = {
   'song.readAgain': 'Read again',
   'song.voiceReadsVerses': 'The voice reads the verses — once, at the start of the verse',
   // Waiting screen
-  'waiting.heading': 'Starting soon',
+  'waiting.none': 'No event has started yet',
   'waiting.note': 'The translation has not started yet. This screen will begin by itself.',
   'error.demoEnded': 'This church\'s demo has ended. The translation is no longer available here.',
   'waiting.dayLimit': 'The translation has ended for today.',
@@ -75,6 +75,7 @@ export const en: Strings = {
   'error.retry': 'Try again',
   'error.noAddress': "Scan the church's QR code, or open the link the church gave you.",
   'app.android': 'Get the Android app',
+  'program.next': 'Next gathering',
   'install.title': 'Keep it on your phone',
   'install.text': 'Put the app on your home screen and open it next time without scanning the code.',
   'install.button': 'Add to home screen',

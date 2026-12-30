@@ -68,6 +68,8 @@ export function registerListenerRoutes(app: FastifyInstance, ctx: AppContext): v
       showFlags: ctx.churchSettings.get(church.id).showFlags,
       // The team allows the mixer's own sound at songs (the line-out offers its balance before the service).
       songOriginal: ctx.churchSettings.get(church.id).songOriginal,
+      // NEXT-PROGRAM: the coming programs from the worship app; a few, so an open page can move on to the next by itself.
+      programs: ctx.bridgeStore.programs(church.id, 3),
       // DEMO-CHURCH: the demo's last day has passed (the page says so); today's live minutes are spent.
       ...demoView(ctx, church.id),
     });

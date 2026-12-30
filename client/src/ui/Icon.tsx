@@ -17,6 +17,7 @@ export type IconName =
   | 'alert'
   | 'arrow-left'
   | 'plus'
+  | 'calendar'
   | 'qr'
   | 'headphones'
   | 'text'
@@ -85,6 +86,12 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <path d="M12 3.5L21 19.5H3L12 3.5z" />
       <path d="M12 10v4.5M12 17.4v.1" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4" />
     </>
   ),
   'arrow-left': <path d="M11 5l-7 7 7 7M4 12h16" />,

@@ -636,6 +636,15 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    // NEXT-PROGRAM: the church's coming programs as its worship app sent them (JSON: name, date,
+    // time), shown on the participant page. They live and end with the pairing.
+    version: 27,
+    name: 'bridge_programs',
+    up: (db) => {
+      db.exec('ALTER TABLE bridge_pairing ADD COLUMN programs TEXT');
+    },
+  },
 ];
 
 /** Highest version defined. The database is "current" when user_version equals this. */
