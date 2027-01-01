@@ -1,16 +1,10 @@
 # Handoff: `next`, 2026-12-13
 
-**Branch rule since 2026-12-16 (the owner's words):** all work goes to
-`main`; `dev` is paused. A pull request goes into `main` and is merged when the
-checks pass; production deploys from `main`. This overrides the `dev` rule below
-and in CLAUDE.md.
-
-**Branch roles since 2026-12-14.** `main` is production (sanctuaryvoice.com).
-`dev` is the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and
-reaches `main` only by a fast-forward from `dev`, never on a Sunday. The old
-app is preserved on `archive/main-old-app-2026-12` and
-`archive/dev-old-app-2026-12`. The branch `next` is retired: where this document says `next`, it is recording what happened
-there; new work and new pull requests go to `dev`.
+**Branch rule (the owner's, 2027-01-01):** checked work goes to `main` through a
+pull request, and `dev` is kept identical to it. The full rule is in `CLAUDE.md`.
+The old app is preserved on `archive/main-old-app-2026-12` and
+`archive/dev-old-app-2026-12`. The branch `next` is gone: where this document
+says `next`, it is recording what happened there.
 
 Status of the `next` branch at the end of 2026-12-13. The audit this refers to
 is `AUDIT_NEXT.md` (in the project files, not in the repo; Romanian).

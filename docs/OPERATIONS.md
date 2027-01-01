@@ -140,8 +140,9 @@ a running translation. Deploy on weekdays. On production keep auto-deploy off
 and deploy by hand.
 
 Production runs the branch `main` (sanctuaryvoice.com) and the test address
-runs `dev` (dev.sanctuaryvoice.com). Changes are made on `dev`; `main` moves
-only by a fast-forward from `dev`, never on a Sunday. To go back to the old
+runs `dev` (dev.sanctuaryvoice.com). Checked work goes to `main` through a pull
+request and `dev` is kept identical; `main` does not move on a Sunday (the full
+rule is in `CLAUDE.md`). To go back to the old
 app, see "Going back" in `DEPLOY.md`: it is preserved on
 `archive/main-old-app-2026-12` (the old `dev` is on
 `archive/dev-old-app-2026-12`).

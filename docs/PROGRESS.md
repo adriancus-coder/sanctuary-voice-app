@@ -1,14 +1,10 @@
 # Sanctuary Voice — progress
 
-**Since 2026-12-16 (the owner's rule): all work goes to `main`; `dev` is
-paused.** Pull requests go into `main` and are merged when the checks pass.
-
-Branches since 2026-12-14: `main` is production (sanctuaryvoice.com); `dev` is
-the test branch (dev.sanctuaryvoice.com). Work happens on `dev` and reaches
-`main` only by a fast-forward from `dev`, never on a Sunday. The old app is
-preserved on `archive/main-old-app-2026-12` and
-`archive/dev-old-app-2026-12`. The branch `next`, where
-everything below was built, is retired.
+**Branch rule (the owner's, 2027-01-01):** checked work goes to `main` through a
+pull request, and `dev` is kept identical to it. The full rule is in `CLAUDE.md`.
+The old app is preserved on `archive/main-old-app-2026-12` and
+`archive/dev-old-app-2026-12`. The branch `next`, where everything below was
+built, is gone.
 
 One line per stage. Update at the end of every stage: status, commit SHAs, and
 what is still unverified. Status values: **done** / **in progress** /
