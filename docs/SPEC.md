@@ -3,18 +3,15 @@
 This file is the authoritative, self-contained record of the instructions that
 drive this app, so that no later session depends on a chat transcript.
 It holds the original prompts **word for word**. Standing rules and per-stage
-status live in `CLAUDE.md` and `docs/PROGRESS.md`; read all three at the start of
-every stage, and re-read this file at the start of each stage.
+status live in `CLAUDE.md` and `docs/PROGRESS.md`; where a prompt below and
+`CLAUDE.md` differ, `CLAUDE.md` wins.
 
-**Branch roles (owner's decision, 2026-12-14).** The prompts below were written
-while the app was built on the branch `next`, and they are kept word for word,
-so they still say "work on `next`" and "never touch `main` / `dev`". Those
-two instructions are superseded: `main` is production (sanctuaryvoice.com);
-`dev` is the test branch (dev.sanctuaryvoice.com); work happens on `dev` and
-reaches `main` only by a fast-forward from `dev`, never on a Sunday; the old
-app is preserved on `archive/main-old-app-2026-12` and
-`archive/dev-old-app-2026-12`; the branch `next` is retired. Wherever a prompt below tells a session to work on or push to `next`,
-read `dev`. Nothing is taken from the old app: that part stands.
+**Branches.** The prompts below were written while the app was built on the
+branch `next`, and they are kept word for word, so they still say "work on
+`next`" and "never touch `main` / `dev`". Those instructions are superseded by
+the branch rule in `CLAUDE.md`, and `next` is gone. Nothing is taken from the
+old app (`archive/main-old-app-2026-12`, `archive/dev-old-app-2026-12`): that
+part stands.
 
 Scope note: this file holds the prompts word for word. **Prompt 0 — Project
 genesis** below is the authoritative definition of the full Sanctuary Voice

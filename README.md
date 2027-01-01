@@ -12,13 +12,12 @@ with the old app, which is preserved on the branches
 
 | | |
 | --- | --- |
-| `main` | Production, sanctuaryvoice.com. Never committed to directly |
-| `dev` | The test branch, dev.sanctuaryvoice.com. Work happens here |
+| `main` | Production, sanctuaryvoice.com. Checked work lands here through pull requests |
+| `dev` | dev.sanctuaryvoice.com. Kept identical to `main` |
 | `archive/main-old-app-2026-12` | The old app (its `main`), kept as an archive |
 | `archive/dev-old-app-2026-12` | The old app's `dev`, kept as an archive |
-| `next` | Retired. Where this app was built; no work goes there |
 
-`dev` reaches `main` only by a fast-forward from `dev`, never on a Sunday.
+The full rule is in `CLAUDE.md`. `main` does not move on a Sunday.
 
 ## Where to read
 

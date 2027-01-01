@@ -7,12 +7,12 @@ the production service at the branch `main`; the public domain stays the same.
 ## Branches
 
 - `main` is production (sanctuaryvoice.com).
-- `dev` is the test branch (dev.sanctuaryvoice.com).
-- Work happens on `dev` and reaches `main` only by a fast-forward from `dev`,
-  never on a Sunday.
+- `dev` runs on dev.sanctuaryvoice.com and is kept identical to `main`.
+- Checked work goes to `main` through a pull request, never on a Sunday (the
+  full rule is in `CLAUDE.md`).
 - The old app is preserved on `archive/main-old-app-2026-12` (its `main`) and
   `archive/dev-old-app-2026-12` (its `dev`).
-- The branch `next` is retired; no Render service deploys it.
+- The branch `next` is gone; no Render service deploys it.
 
 Since 2026-12-14 `render.yaml` describes production: `branch: main` and the
 domain `sanctuaryvoice.com` (a test in `src/server/deploy.test.ts` checks the
