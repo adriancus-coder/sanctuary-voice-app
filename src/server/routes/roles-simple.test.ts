@@ -281,4 +281,49 @@ describe('ROLES-SIMPLE', () => {
     assert.equal(roleOf(r, OWNER.email), 'owner');
     assert.equal(r.t.ctx.accounts.getByEmail(OWNER.email)?.accountSub, null);
   });
+
+  it('TEAM-ROLES-01 church_roles: Owner → owner, the translation tick → operator, anyone else looks; it wins over app_roles', () => {
+    const roles = (church_roles: unknown, app_roles?: unknown) => rolesFromClaims({ church_roles, ...(app_roles !== undefined ? { app_roles } : {}) });
+    assert.deepEqual(
+      roles({
+        a: { role: 'owner', duties: [] },
+        b: { role: 'operator', duties: ['songs', 'translation'] },
+        c: { role: 'leader', duties: ['translation'] },
+        d: { role: 'operator', duties: ['songs', 'live', 'projector'] },
+        e: { role: 'member', duties: ['translation'] },
+        f: { role: 'root', duties: ['translation'] },
+        g: 'owner',
+        h: { role: 'leader' },
+      }),
+      { a: 'admin', b: 'member', c: 'member', d: 'guest', e: 'guest', h: 'guest' },
+    );
+    assert.deepEqual(roles({ a: { role: 'operator', duties: ['live'] } }, { a: 'member', z: 'member' }), { a: 'guest', z: 'member' }, 'a church with no role set yet keeps the older one');
+    assert.deepEqual(roles({}, { a: 'member' }), { a: 'member' });
+    assert.equal(rolesFromClaims({}), null);
+  });
+
+  it('TEAM-ROLES-02 at sign-in and refresh the translation tick gives and takes the translation', async () => {
+    const r = await rig();
+    person(r, 'sub-t', 't@example.org', 'member');
+    const p = r.provider.people.get('sub-t');
+    assert.ok(p);
+    p.churchRoles = {};
+    const browser = new TestBrowser();
+    await signIn(r, browser, 'sub-t');
+    assert.equal(roleOf(r, 't@example.org'), 'operator', 'no role set yet: as until now');
+    const sso = r.t.ctx.accountSignIn;
+    assert.ok(sso);
+    const refresher = new AccountRefresher(r.t.ctx, sso);
+    const t0 = Date.now();
+    p.churchRoles = { [r.slug]: { role: 'operator', duties: ['songs', 'live'] } };
+    await refresher.round(new Date(t0 + HOUR));
+    assert.equal(roleOf(r, 't@example.org'), 'guest', 'no tick: looks');
+    p.churchRoles = { [r.slug]: { role: 'leader', duties: ['songs', 'translation'] } };
+    await refresher.round(new Date(t0 + 2 * HOUR));
+    assert.equal(roleOf(r, 't@example.org'), 'operator');
+    p.churchRoles = { [r.slug]: { role: 'owner', duties: [] } };
+    await refresher.round(new Date(t0 + 3 * HOUR));
+    assert.equal(roleOf(r, 't@example.org'), 'owner');
+    assert.equal(await me(r, browser), 200, 'still signed in');
+  });
 });

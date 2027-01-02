@@ -13,7 +13,7 @@
  * The account service says who the person is and in which churches they may
  * use Sanctuary Voice (claim `apps`, the church keys = church slugs). With
  * ROLES_FROM_ACCOUNT on, the app also asks for the scope `roles` and reads the
- * one role per church (claim `app_roles`: guest, member or admin), which
+ * role per church (claims `church_roles` and `app_roles`, rolesFromClaims), which
  * account-roles.ts turns into this app's roles. Off, roles stay this app's own.
  */
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
@@ -22,12 +22,14 @@ import type { Config } from '../config.ts';
 
 /** The four scopes the account service expects (INTEGRATION.md, section 3). */
 export const ACCOUNT_SCOPES = 'openid profile email access';
-/** With ROLES_FROM_ACCOUNT on: the same plus `roles`, which brings the claim `app_roles`. */
+/** With ROLES_FROM_ACCOUNT on: the same plus `roles`, which brings the claims `app_roles` and `church_roles`. */
 export const ACCOUNT_SCOPES_WITH_ROLES = `${ACCOUNT_SCOPES} roles`;
 
 /** The one role a person has in an app in a church at the account service. */
 export type AccountRole = 'guest' | 'member' | 'admin';
 const ACCOUNT_ROLES: readonly string[] = ['guest', 'member', 'admin'];
+/** TEAM-ROLES: the one role a person has in a church, the same for every app. */
+const TEAM_ROLES: readonly string[] = ['owner', 'leader', 'operator', 'member'];
 const LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 /** How long a request to the account service may take before it counts as unreachable. */
 const TIMEOUT_SECONDS = 8;
@@ -50,7 +52,7 @@ export interface AccountIdentity {
   readonly emailVerified: boolean;
   /** The church keys this person may use Sanctuary Voice in; null when the app was not given to them. */
   readonly churches: readonly string[] | null;
-  /** Church key → the role set at the account service (claim `app_roles`); null when the token carries none. */
+  /** Church key → the role set at the account service (rolesFromClaims); null when the token carries none. */
   readonly roles: Readonly<Record<string, AccountRole>> | null;
   /**
    * DEMO-CHURCH: church key → name, demo end date and daily live minutes (claim
@@ -105,15 +107,36 @@ export function churchesFromClaims(claims: Record<string, unknown>, clientId: st
   return entry.filter((k): k is string => typeof k === 'string');
 }
 
-/** Church key → role from the `app_roles` claim; unknown roles are left out; null when there is no such claim. */
+/**
+ * Church key → role, from two claims of the scope `roles`; null when the token has neither.
+ *
+ *   - `church_roles` (TEAM-ROLES): the person's one role in the church, with ticks,
+ *     `{ role, duties }`. Owner → admin; the tick `translation` → member (runs the
+ *     translation); anyone else → guest (looks). It wins where it names the church.
+ *   - `app_roles` (ROLES-SIMPLE): the older role of this app only, for churches whose
+ *     person has no role set yet, and for an account service that sends nothing newer.
+ *
+ * Unknown values are left out.
+ */
 export function rolesFromClaims(claims: Record<string, unknown>): Readonly<Record<string, AccountRole>> | null {
-  const raw = claims['app_roles'];
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const older = record(claims['app_roles']);
+  const newer = record(claims['church_roles']);
+  if (older === null && newer === null) return null;
   const out: Record<string, AccountRole> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(older ?? {})) {
     if (typeof value === 'string' && ACCOUNT_ROLES.includes(value)) out[key] = value as AccountRole;
   }
+  for (const [key, value] of Object.entries(newer ?? {})) {
+    const entry = record(value);
+    if (entry === null || typeof entry['role'] !== 'string' || !TEAM_ROLES.includes(entry['role'])) continue;
+    const ticks: readonly unknown[] = Array.isArray(entry['duties']) ? entry['duties'] : [];
+    out[key] = entry['role'] === 'owner' ? 'admin' : entry['role'] !== 'member' && ticks.includes('translation') ? 'member' : 'guest';
+  }
   return out;
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

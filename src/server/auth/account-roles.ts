@@ -1,13 +1,16 @@
 /**
  * ROLES-SIMPLE: the team role follows the one role set at the account service.
  *
- * The owner sets each person's role in one place, cont.sanctuaryvoice.com, with
- * the same three roles for every app (claim `app_roles`, church key → role).
- * This app translates them:
+ * The owner sets each person's role in one place, cont.sanctuaryvoice.com:
+ * Owner, Leader, Operator or Member, with ticks (TEAM-ROLES, claim
+ * `church_roles`). account-sso.ts reduces it to what matters here:
  *
- *   guest  → guest     (looks, changes nothing)
- *   member → operator  (the normal team role: runs services)
- *   admin  → owner     (the church's admin here: team, settings, everything)
+ *   no `translation` tick → guest  → guest     (looks; shown as Member)
+ *   the tick `translation` → member → operator  (runs services)
+ *   Owner                 → admin  → owner     (team, settings, everything)
+ *
+ * Where no such role is set yet, the older role of this app's access counts
+ * (claim `app_roles`: guest, member, admin).
  *
  * Applied at every church-account sign-in and every background refresh, only
  * while ROLES_FROM_ACCOUNT is on, and only to the person who signed in with the
@@ -21,7 +24,7 @@
  *   - a church is never left without an owner: when the account would take
  *     the owner role from the church's last active owner, they keep it, a
  *     warning is logged and the owners see a notice on the team pages until
- *     someone else is Admin at the account service.
+ *     someone else is Owner at the account service.
  */
 import type { AppContext } from '../context.ts';
 import type { Account, Role } from './accounts.ts';
