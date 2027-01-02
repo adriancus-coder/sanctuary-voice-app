@@ -24,6 +24,8 @@ export interface TestPerson {
   churches: string[] | null;
   /** Church key → guest | member | admin (claim `app_roles`, scope `roles`); left out when not set. */
   roles?: Record<string, string>;
+  /** TEAM-ROLES: church key → role and ticks (claim `church_roles`, scope `roles`); left out when not set. */
+  churchRoles?: Record<string, { role: string; duties: string[] }>;
   /** DEMO-CHURCH: church key → { name, demo_until, live_minutes_per_day } (claim `church_info`, scope `access`); left out when not set. */
   churchInfo?: Record<string, { name: string; demo_until: string | null; live_minutes_per_day: number | null }>;
   /** A disabled person: findAccount answers nothing, so a refresh fails with invalid_grant. */
@@ -84,7 +86,7 @@ export async function startTestProvider(options: TestProviderOptions): Promise<T
         backchannel_logout_session_required: true,
       },
     ],
-    claims: { openid: ['sub'], profile: ['name', 'locale'], email: ['email', 'email_verified'], access: ['apps', 'church_info'], roles: ['app_roles'] },
+    claims: { openid: ['sub'], profile: ['name', 'locale'], email: ['email', 'email_verified'], access: ['apps', 'church_info'], roles: ['app_roles', 'church_roles'] },
     scopes: ['openid', 'offline_access'],
     conformIdTokenClaims: false,
     responseTypes: ['code'],
@@ -123,6 +125,7 @@ export async function startTestProvider(options: TestProviderOptions): Promise<T
           locale: 'ro',
           ...(person.churches !== null ? { apps: { [options.clientId]: person.churches } } : {}),
           ...(person.roles !== undefined ? { app_roles: person.roles } : {}),
+          ...(person.churchRoles !== undefined ? { church_roles: person.churchRoles } : {}),
           ...(person.churchInfo !== undefined ? { church_info: person.churchInfo } : {}),
         }),
       };

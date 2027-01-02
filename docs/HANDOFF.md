@@ -705,16 +705,21 @@ verified**: Render, real phones, the real account service.
 
 ## 22. Roles from the church account (ROLES-SIMPLE)
 
-The owner sets each person's role in one place, cont.sanctuaryvoice.com: Guest,
-Member or Admin, the same for every app (account repo PR 7, claim `app_roles` =
-church key → role, scope `roles`). This app translates them
-(`src/server/auth/account-roles.ts`):
+**Since TEAM-ROLES (2027-01-02):** the owner sets one role per person in a church
+at cont.sanctuaryvoice.com, for every app: Owner, Leader, Operator or Member, with
+ticks (account repo PR 14, claim `church_roles` = church key → `{ role, duties }`,
+scope `roles`). Here (`rolesFromClaims` in `src/server/auth/account-sso.ts`):
 
-| Account | Here |
-| --- | --- |
-| guest | Guest (Oaspete) |
-| member | Operator |
-| admin | Owner (Proprietar) |
+| Account | Here (shown) | Internally |
+| --- | --- | --- |
+| Owner | Owner | `owner` |
+| Leader / Operator with the tick `translation` | Operator | `operator` |
+| anyone else | Member (looks, section 21) | `guest` |
+
+Where no such role is set yet, the older role of the app's access counts (claim
+`app_roles`, account repo PR 7): guest → Member, member → Operator, admin → Owner,
+so nothing changes for a person until their role is set. "Guest" / "Oaspete" is
+shown nowhere any more. Tests `TEAM-ROLES-01`, `-02`. The rules below hold for both.
 
 - **Off until `ROLES_FROM_ACCOUNT=true`** (and only with the account sign-in
   configured). Off: the app asks the same scopes as before and never changes a
@@ -730,7 +735,7 @@ church key → role, scope `roles`). This app translates them
   church's last active owner, they keep it; `account.role_kept_wanted` /
   `role_kept_at` (migration 20) note it, a warning is logged ("would leave the
   church without an owner") and owners see "Biserica ar rămâne fără
-  proprietar" on Echipă and on the live page (`/api/team/newcomers` →
+  Owner" on Echipă and on the live page (`/api/team/newcomers` →
   `roleKept`). It clears when the role can be applied.
 - **No role for this church in the token**: the role stays (logged).
 - **Echipă**: for church-account members (`account_sub` set) the role is shown

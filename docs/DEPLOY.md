@@ -279,10 +279,10 @@ The team sign-in page then shows **"Intră cu contul bisericii"** first, and
 the passkey and password under it ("sau ca până acum").
 
 **3b. Roles from the church account (ROLES-SIMPLE, optional):** once the
-account service has the roles (its PR 7: every access Guest, Member or Admin),
-set `ROLES_FROM_ACCOUNT=true`. From the next account sign-in, everyone who signs
-in with the church account gets the role set there: Guest → Guest, Member →
-Operator, Admin → Owner. Echipă then shows those roles with "Schimbă în contul
+account service has the roles (its PRs 7 and 14), set `ROLES_FROM_ACCOUNT=true`.
+From the next account sign-in, everyone who signs in with the church account gets
+the role set there: Owner → Owner, the Translation tick → Operator, anyone else →
+Member (looks; TEAM-ROLES, `HANDOFF.md` section 22). Echipă then shows those roles with "Schimbă în contul
 bisericii" instead of the role buttons. Sessions opened before the setting was
 turned on keep today's role until that person signs in again (their token was
 issued without the roles). Remove it (or `false`) to go back to setting roles here.
@@ -296,7 +296,7 @@ service cannot be reached, the page says so and offers the old sign-in.
 How it behaves (details in `HANDOFF.md`, section 19): the first account sign-in
 links the team member with the same email (their role stays); a person no team
 member matches, whom the account service gave Sanctuary Voice in a church this
-app knows, is **added to the team as Guest** (Oaspete: may look, not change anything; section 21; the owners see a notice of the
+app knows, is **added to the team as Member** (internally `guest`: may look, not change anything; section 21; the owners see a notice of the
 new people, with a way to set their role; no email is sent; section 20 of
 `HANDOFF.md`), so people are added only at the account service; no confirmed
 email, no church in the token or a church key this app does not know gets a
